@@ -109,6 +109,7 @@ class MainWindow(QMainWindow):
         self.last_results = []
         self.beats_per_line = 8
         self.worker = None
+        self.selected_first_beat_row = None
 
         central = QWidget()
         self.setCentralWidget(central)
@@ -205,6 +206,12 @@ class MainWindow(QMainWindow):
         self.beat_table.verticalHeader().setVisible(False)
         right_layout.addWidget(self.beat_table, 1)
 
+        self.set_first_beat_btn = QPushButton(
+            "선택한 박을 첫 박(1박)으로 지정하고 이후 번호 재정렬"
+        )
+        self.set_first_beat_btn.setEnabled(False)
+        right_layout.addWidget(self.set_first_beat_btn)
+
         self.save_edits_btn = QPushButton(
             "수정한 박자 판정 저장 및 TXT/SRT/CSV 다시 출력"
         )
@@ -225,6 +232,8 @@ class MainWindow(QMainWindow):
             self.show_selected_result
         )
         self.save_edits_btn.clicked.connect(self.save_manual_edits)
+        self.beat_table.cellClicked.connect(self.select_first_beat_row)
+        self.set_first_beat_btn.clicked.connect(self.set_selected_as_first_beat)
 
         self.setStyleSheet("""
             QMainWindow { background: #20242b; }
@@ -407,6 +416,8 @@ class MainWindow(QMainWindow):
     def show_selected_result(self, index: int):
         successful = self._successful()
         self.beat_table.setRowCount(0)
+        self.selected_first_beat_row = None
+        self.set_first_beat_btn.setEnabled(False)
         if index < 0 or index >= len(successful):
             return
 
@@ -432,6 +443,67 @@ class MainWindow(QMainWindow):
             choice.addItems(["○ 반주", "● 보컬"])
             choice.setCurrentIndex(1 if current_flag else 0)
             self.beat_table.setCellWidget(row, 3, choice)
+
+    def select_first_beat_row(self, row: int, column: int):
+        self.selected_first_beat_row = row
+        self.set_first_beat_btn.setEnabled(True)
+        self.log.append(
+            f"첫 박 후보 선택: {row + 1}번 박 "
+            f"({self.beat_table.item(row, 1).text()})"
+        )
+
+    def set_selected_as_first_beat(self):
+        successful = self._successful()
+        result_index = self.result_select.currentIndex()
+        row = self.selected_first_beat_row
+        if (
+            result_index < 0 or result_index >= len(successful)
+            or row is None
+        ):
+            return
+
+        analysis = successful[result_index][0]
+        if row < 0 or row >= len(analysis.beat_times):
+            return
+
+        # Preserve manual vocal edits before removing beats preceding the anchor.
+        for table_row in range(self.beat_table.rowCount()):
+            choice = self.beat_table.cellWidget(table_row, 3)
+            if choice is not None:
+                analysis.vocal_flags[table_row] = choice.currentIndex() == 1
+
+        if row > 0:
+            analysis.offset = analysis.beat_times[row]
+            analysis.beat_times = analysis.beat_times[row:]
+            analysis.vocal_flags = analysis.vocal_flags[row:]
+            analysis.auto_vocal_flags = analysis.auto_vocal_flags[row:]
+            analysis.energies = analysis.energies[row:]
+
+        outputs = export_analysis(
+            analysis,
+            analysis.path.parent / "output_timecodes",
+            self.beats_per_line,
+        )
+        self.last_results = [
+            (item[0], outputs if item[0] is analysis else item[1], item[2])
+            for item in self.last_results
+        ]
+        self.offset.setValue(analysis.offset)
+        self.selected_first_beat_row = None
+        self.set_first_beat_btn.setEnabled(False)
+        self.show_selected_result(result_index)
+        self.log.append(
+            f"첫 박 재설정 완료: {analysis.path.name} / "
+            f"새 1박 {analysis.offset:.3f}초 / "
+            f"남은 {len(analysis.beat_times)}박"
+        )
+        QMessageBox.information(
+            self,
+            "첫 박 재설정 완료",
+            "선택한 박을 1박으로 지정했습니다.\n"
+            "이전 박은 제외하고 이후 번호를 1부터 다시 매겼습니다.\n"
+            "TXT/SRT/CSV를 새 기준으로 출력했습니다.",
+        )
 
     def save_manual_edits(self):
         successful = self._successful()
