@@ -20,6 +20,15 @@ AUDIO_EXTS = {".wav", ".mp3", ".flac", ".m4a", ".aac", ".ogg"}
 SUPPORTED_EXTS = VIDEO_EXTS | AUDIO_EXTS
 
 
+class AnalysisCancelled(Exception):
+    """Raised when the user requests cancellation at a safe checkpoint."""
+
+
+def _check_cancel(cancel_check):
+    if cancel_check is not None and cancel_check():
+        raise AnalysisCancelled("사용자가 분석 중단을 요청했습니다.")
+
+
 @dataclass
 class Analysis:
     path: Path
@@ -56,9 +65,11 @@ def fold_bpm(bpm: float) -> float:
     return bpm
 
 
-def _load_audio(path: Path) -> tuple[np.ndarray, int, Path | None]:
+def _load_audio(path: Path, cancel_check=None) -> tuple[np.ndarray, int, Path | None]:
+    _check_cancel(cancel_check)
     if path.suffix.lower() in AUDIO_EXTS:
         y, sr = librosa.load(str(path), sr=SR, mono=True)
+        _check_cancel(cancel_check)
         return y, sr, None
 
     ffmpeg = shutil.which("ffmpeg")
@@ -75,10 +86,34 @@ def _load_audio(path: Path) -> tuple[np.ndarray, int, Path | None]:
         "-ar", str(SR), "-c:a", "pcm_s16le", str(temporary_path),
     ]
     try:
-        subprocess.run(
-            command, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, check=True
-        )
+        with tempfile.TemporaryFile() as error_output:
+            process = subprocess.Popen(
+                command, stdout=subprocess.DEVNULL, stderr=error_output
+            )
+            while process.poll() is None:
+                if cancel_check is not None and cancel_check():
+                    process.terminate()
+                    try:
+                        process.wait(timeout=5)
+                    except subprocess.TimeoutExpired:
+                        process.kill()
+                        process.wait()
+                    raise AnalysisCancelled("FFmpeg 오디오 추출을 중단했습니다.")
+                try:
+                    process.wait(timeout=0.2)
+                except subprocess.TimeoutExpired:
+                    pass
+
+            if process.returncode:
+                error_output.seek(0)
+                detail = error_output.read().decode("utf-8", errors="replace")
+                raise subprocess.CalledProcessError(
+                    process.returncode, command, stderr=detail
+                )
+
+        _check_cancel(cancel_check)
         y, sr = librosa.load(str(temporary_path), sr=SR, mono=True)
+        _check_cancel(cancel_check)
         return y, sr, temporary_path
     except Exception:
         temporary_path.unlink(missing_ok=True)
@@ -118,19 +153,23 @@ def analyze(
     offset: float | None = None,
     sensitivity: float = 0.85,
     min_run: int = 2,
+    cancel_check=None,
 ) -> Analysis:
     path = Path(path)
-    y, sr, temporary_path = _load_audio(path)
+    y, sr, temporary_path = _load_audio(path, cancel_check)
 
     try:
+        _check_cancel(cancel_check)
         if len(y) < sr * 2:
             raise ValueError("파일이 너무 짧습니다. 2초 이상의 음원을 사용하세요.")
 
         duration = len(y) / sr
         harmonic, percussive = librosa.effects.hpss(y)
+        _check_cancel(cancel_check)
         tempo, beat_frames = librosa.beat.beat_track(
             y=percussive, sr=sr, hop_length=HOP, start_bpm=120
         )
+        _check_cancel(cancel_check)
         raw_bpm = float(np.atleast_1d(tempo)[0])
         detected_bpm = fold_bpm(raw_bpm)
         final_bpm = float(bpm) if bpm is not None else detected_bpm
@@ -156,12 +195,15 @@ def analyze(
 
         grid = first_beat + beat_length * np.arange(beat_count + 1)
         spectrum = np.abs(librosa.stft(harmonic, hop_length=HOP))
+        _check_cancel(cancel_check)
         frequencies = librosa.fft_frequencies(sr=sr)
         vocal_band = (frequencies >= 300) & (frequencies <= 3400)
         frame_energy = spectrum[vocal_band].mean(axis=0)
 
         energies = []
         for index in range(beat_count):
+            if index % 64 == 0:
+                _check_cancel(cancel_check)
             frame_start = int(
                 librosa.time_to_frames(grid[index], sr=sr, hop_length=HOP)
             )
@@ -176,6 +218,7 @@ def analyze(
             )
             energies.append(value)
 
+        _check_cancel(cancel_check)
         positive_energies = [value for value in energies if value > 0]
         threshold = (
             float(np.median(positive_energies) * sensitivity)
