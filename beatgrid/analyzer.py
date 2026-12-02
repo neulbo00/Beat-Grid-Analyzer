@@ -277,7 +277,7 @@ def export_analysis(
         handle.write(
             f"파일명: {result.path.name}\n"
             f"BPM: {result.bpm:.2f} (자동 원값 {result.raw_bpm:.2f})"
-            f" | 첫 박: {format_tc(result.offset)}"
+            f" | 기준 1박: {format_tc(result.beat_times[result.first_beat_index])}"
             f" | 원본 {beat_count}박 / 똑딱 {group_count}개 / {line_count}줄\n"
         )
         handle.write(
