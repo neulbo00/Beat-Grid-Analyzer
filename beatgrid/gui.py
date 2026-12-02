@@ -430,7 +430,7 @@ class MainWindow(QMainWindow):
             analysis.vocal_flags,
         )):
             self.beat_table.setItem(
-                row, 0, QTableWidgetItem(str(row + 1))
+                row, 0, QTableWidgetItem(str(row - analysis.first_beat_index + 1))
             )
             self.beat_table.setItem(
                 row, 1, QTableWidgetItem(f"{time_sec:09.3f}s")
@@ -448,7 +448,7 @@ class MainWindow(QMainWindow):
         self.selected_first_beat_row = row
         self.set_first_beat_btn.setEnabled(True)
         self.log.append(
-            f"첫 박 후보 선택: {row + 1}번 박 "
+            f"첫 박 후보 선택: {row + 1}번째 행 "
             f"({self.beat_table.item(row, 1).text()})"
         )
 
