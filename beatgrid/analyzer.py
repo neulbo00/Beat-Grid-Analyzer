@@ -302,7 +302,6 @@ def export_analysis(
     srt_beats_per_circle = 4
     srt_circles_per_line = 4
     srt_group_count = math.ceil(beat_count / srt_beats_per_circle)
-    srt_line_count = math.ceil(srt_group_count / srt_circles_per_line)
 
     with srt_path.open("w", encoding="utf-8") as handle:
         cue_number = 1
