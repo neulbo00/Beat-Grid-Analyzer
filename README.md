@@ -38,12 +38,10 @@ Windows용 음원·동영상 BPM 분석 및 가사지 박자표 제작 도구입
 
 ```powershell
 py -3.13 -m venv .venv
-.venv\Scripts\activate
-python -m pip install --upgrade pip
-pip install -r requirements.txt
-python main.py
+.\.venv\Scripts\python.exe -m pip install --upgrade pip
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe main.py
 ```
-
 ## 사용 방법
 
 1. **파일 추가** 또는 **폴더 추가**로 분석할 미디어를 등록합니다.
