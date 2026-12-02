@@ -1,0 +1,289 @@
+from __future__ import annotations
+
+import csv
+import json
+import math
+import shutil
+import subprocess
+import tempfile
+from dataclasses import dataclass
+from pathlib import Path
+
+import librosa
+import numpy as np
+
+SR = 22050
+HOP = 512
+BPM_MIN, BPM_MAX = 70.0, 180.0
+VIDEO_EXTS = {".mp4", ".mov", ".mkv", ".avi", ".m4v", ".mxf", ".mts", ".m2ts", ".ts"}
+AUDIO_EXTS = {".wav", ".mp3", ".flac", ".m4a", ".aac", ".ogg"}
+SUPPORTED_EXTS = VIDEO_EXTS | AUDIO_EXTS
+
+
+@dataclass
+class Analysis:
+    path: Path
+    bpm: float
+    raw_bpm: float
+    offset: float
+    duration: float
+    beat_times: list[float]
+    vocal_flags: list[bool]
+    energies: list[float]
+    auto_vocal_flags: list[bool]
+
+
+def format_tc(seconds: float, srt: bool = False) -> str:
+    total_ms = int(round(max(seconds, 0) * 1000))
+    hours, remainder = divmod(total_ms, 3_600_000)
+    minutes, remainder = divmod(remainder, 60_000)
+    seconds_part, milliseconds = divmod(remainder, 1000)
+    if srt:
+        return f"{hours:02d}:{minutes:02d}:{seconds_part:02d},{milliseconds:03d}"
+    if hours:
+        return f"{hours}:{minutes:02d}:{seconds_part:02d}.{milliseconds // 100}"
+    return f"{minutes:02d}:{seconds_part:02d}.{milliseconds // 100}"
+
+
+def fold_bpm(bpm: float) -> float:
+    """Fold half/double-time estimates into the preferred BPM range."""
+    if bpm <= 0:
+        return bpm
+    while bpm < BPM_MIN:
+        bpm *= 2
+    while bpm > BPM_MAX:
+        bpm /= 2
+    return bpm
+
+
+def _load_audio(path: Path) -> tuple[np.ndarray, int, Path | None]:
+    if path.suffix.lower() in AUDIO_EXTS:
+        y, sr = librosa.load(str(path), sr=SR, mono=True)
+        return y, sr, None
+
+    ffmpeg = shutil.which("ffmpeg")
+    if not ffmpeg:
+        raise RuntimeError(
+            "동영상 분석에는 FFmpeg가 필요합니다. README의 설치 방법을 확인하세요."
+        )
+
+    temporary = tempfile.NamedTemporaryFile(suffix=".wav", delete=False)
+    temporary.close()
+    temporary_path = Path(temporary.name)
+    command = [
+        ffmpeg, "-y", "-i", str(path), "-vn", "-ac", "1",
+        "-ar", str(SR), "-c:a", "pcm_s16le", str(temporary_path),
+    ]
+    try:
+        subprocess.run(
+            command, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, check=True
+        )
+        y, sr = librosa.load(str(temporary_path), sr=SR, mono=True)
+        return y, sr, temporary_path
+    except Exception:
+        temporary_path.unlink(missing_ok=True)
+        raise
+
+
+def smooth_flags(flags: list[bool], min_run: int) -> list[bool]:
+    """Merge short classification runs into their neighboring state."""
+    result = list(flags)
+    if min_run <= 1:
+        return result
+
+    while True:
+        runs = []
+        start = 0
+        for index in range(1, len(result) + 1):
+            if index == len(result) or result[index] != result[start]:
+                runs.append((start, index))
+                start = index
+
+        short_runs = [run for run in runs if run[1] - run[0] < min_run]
+        if not short_runs:
+            return result
+
+        start, end = min(short_runs, key=lambda run: run[1] - run[0])
+        left = result[start - 1] if start > 0 else None
+        right = result[end] if end < len(result) else None
+        replacement = left if left is not None else right
+        if replacement is None:
+            return result
+        result[start:end] = [replacement] * (end - start)
+
+
+def analyze(
+    path: str | Path,
+    bpm: float | None = None,
+    offset: float | None = None,
+    sensitivity: float = 0.85,
+    min_run: int = 2,
+) -> Analysis:
+    path = Path(path)
+    y, sr, temporary_path = _load_audio(path)
+
+    try:
+        if len(y) < sr * 2:
+            raise ValueError("파일이 너무 짧습니다. 2초 이상의 음원을 사용하세요.")
+
+        duration = len(y) / sr
+        harmonic, percussive = librosa.effects.hpss(y)
+        tempo, beat_frames = librosa.beat.beat_track(
+            y=percussive, sr=sr, hop_length=HOP, start_bpm=120
+        )
+        raw_bpm = float(np.atleast_1d(tempo)[0])
+        detected_bpm = fold_bpm(raw_bpm)
+        final_bpm = float(bpm) if bpm is not None else detected_bpm
+
+        if not 30 <= final_bpm <= 300:
+            raise ValueError("BPM은 30~300 사이여야 합니다.")
+
+        detected_beat_times = librosa.frames_to_time(
+            beat_frames, sr=sr, hop_length=HOP
+        )
+        detected_offset = (
+            float(detected_beat_times[0]) if len(detected_beat_times) else 0.0
+        )
+        first_beat = float(offset) if offset is not None else detected_offset
+
+        if first_beat < 0 or first_beat >= duration:
+            raise ValueError("첫 박 위치는 곡 길이 안의 0초 이상 값이어야 합니다.")
+
+        beat_length = 60.0 / final_bpm
+        beat_count = max(0, int(math.floor((duration - first_beat) / beat_length)))
+        if beat_count < 1:
+            raise ValueError("분석할 박이 없습니다. BPM 또는 첫 박 위치를 확인하세요.")
+
+        grid = first_beat + beat_length * np.arange(beat_count + 1)
+        spectrum = np.abs(librosa.stft(harmonic, hop_length=HOP))
+        frequencies = librosa.fft_frequencies(sr=sr)
+        vocal_band = (frequencies >= 300) & (frequencies <= 3400)
+        frame_energy = spectrum[vocal_band].mean(axis=0)
+
+        energies = []
+        for index in range(beat_count):
+            frame_start = int(
+                librosa.time_to_frames(grid[index], sr=sr, hop_length=HOP)
+            )
+            frame_end = int(
+                librosa.time_to_frames(grid[index + 1], sr=sr, hop_length=HOP)
+            )
+            frame_start = min(max(frame_start, 0), len(frame_energy))
+            frame_end = min(max(frame_end, frame_start + 1), len(frame_energy))
+            value = (
+                float(frame_energy[frame_start:frame_end].mean())
+                if frame_end > frame_start else 0.0
+            )
+            energies.append(value)
+
+        positive_energies = [value for value in energies if value > 0]
+        threshold = (
+            float(np.median(positive_energies) * sensitivity)
+            if positive_energies else 0.0
+        )
+        automatic_flags = smooth_flags(
+            [value >= threshold for value in energies], min_run
+        )
+
+        return Analysis(
+            path=path,
+            bpm=final_bpm,
+            raw_bpm=raw_bpm,
+            offset=first_beat,
+            duration=duration,
+            beat_times=grid[:-1].tolist(),
+            vocal_flags=list(automatic_flags),
+            energies=energies,
+            auto_vocal_flags=list(automatic_flags),
+        )
+    finally:
+        if temporary_path:
+            temporary_path.unlink(missing_ok=True)
+
+
+def export_analysis(
+    result: Analysis,
+    output_dir: str | Path,
+    beats_per_line: int = 8,
+) -> list[Path]:
+    if beats_per_line < 1:
+        raise ValueError("한 줄 박 수는 1 이상이어야 합니다.")
+
+    output = Path(output_dir)
+    output.mkdir(parents=True, exist_ok=True)
+    tag = f"{result.path.stem}_{result.path.suffix.lstrip('.').lower()}"
+    text_path = output / f"{tag}_가사지용_{beats_per_line}박격자.txt"
+    srt_path = output / f"{tag}_보컬마커.srt"
+    csv_path = output / f"{tag}_박자데이터.csv"
+
+    beat_count = len(result.vocal_flags)
+    line_count = math.ceil(beat_count / beats_per_line)
+    beat_length = 60.0 / result.bpm
+
+    with text_path.open("w", encoding="utf-8") as handle:
+        handle.write(
+            f"파일명: {result.path.name}\n"
+            f"BPM: {result.bpm:.2f} (자동 원값 {result.raw_bpm:.2f})"
+            f" | 첫 박: {format_tc(result.offset)}"
+            f" | 총 {beat_count}박 / {line_count}줄\n"
+        )
+        handle.write("● 보컬  ○ 반주  · 곡 끝 이후\n" + "=" * 65 + "\n")
+        for line in range(line_count):
+            start = line * beats_per_line
+            chunk = result.vocal_flags[start:start + beats_per_line]
+            cells = ["●" if flag else "○" for flag in chunk]
+            cells.extend(["·"] * (beats_per_line - len(cells)))
+            handle.write(
+                f"[{line + 1:03d}줄] {format_tc(result.beat_times[start])}"
+                f" | {' '.join(cells)}\n"
+            )
+
+    with srt_path.open("w", encoding="utf-8") as handle:
+        for line in range(line_count):
+            start = line * beats_per_line
+            end_index = min(start + beats_per_line, beat_count)
+            end_time = min(
+                result.offset + end_index * beat_length, result.duration
+            )
+            chunk = result.vocal_flags[start:end_index]
+            cells = ["●" if flag else "○" for flag in chunk]
+            cells.extend(["·"] * (beats_per_line - len(cells)))
+            handle.write(
+                f"{line + 1}\n"
+                f"{format_tc(result.beat_times[start], True)} --> "
+                f"{format_tc(end_time, True)}\n"
+                f"[{line + 1:03d}줄] {' '.join(cells)}\n\n"
+            )
+
+    with csv_path.open("w", newline="", encoding="utf-8-sig") as handle:
+        writer = csv.writer(handle)
+        writer.writerow([
+            "beat", "time_seconds", "timecode",
+            "vocal_auto", "vocal_final", "energy",
+        ])
+        for index, (time_value, auto_flag, final_flag, energy) in enumerate(
+            zip(
+                result.beat_times,
+                result.auto_vocal_flags,
+                result.vocal_flags,
+                result.energies,
+            ),
+            start=1,
+        ):
+            writer.writerow([
+                index, f"{time_value:.3f}", format_tc(time_value),
+                int(auto_flag), int(final_flag), f"{energy:.6f}",
+            ])
+
+    return [text_path, srt_path, csv_path]
+
+
+def read_overrides(folder: Path) -> dict:
+    config_path = folder / "bpm.json"
+    if not config_path.exists():
+        return {}
+    try:
+        data = json.loads(config_path.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except (OSError, json.JSONDecodeError):
+        return {}
