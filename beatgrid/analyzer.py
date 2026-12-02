@@ -263,15 +263,23 @@ def export_analysis(
 
     beat_count = len(result.vocal_flags)
     group_size = 2
-    group_count = math.ceil(beat_count / group_size)
+    anchor = min(max(int(result.first_beat_index), 0), beat_count)
+
+    # Make every two-beat display group start from the selected first beat.
+    # The short remainder before the anchor is kept at the beginning.
+    display_groups: list[tuple[int, int]] = []
+    prefix_end = anchor
+    while prefix_end > 0:
+        prefix_start = max(0, prefix_end - group_size)
+        display_groups.append((prefix_start, prefix_end))
+        prefix_end = prefix_start
+    display_groups.reverse()
+    for start in range(anchor, beat_count, group_size):
+        display_groups.append((start, min(start + group_size, beat_count)))
+
+    group_count = len(display_groups)
     line_count = math.ceil(group_count / beats_per_line)
     beat_length = 60.0 / result.bpm
-
-    def grouped_flags(start: int, end: int) -> list[bool]:
-        return [
-            any(result.vocal_flags[index:min(index + group_size, end)])
-            for index in range(start, end, group_size)
-        ]
 
     with text_path.open("w", encoding="utf-8") as handle:
         handle.write(
@@ -286,44 +294,43 @@ def export_analysis(
         )
         for line in range(line_count):
             group_start = line * beats_per_line
-            first_beat_index = group_start * group_size
             group_end = min(group_start + beats_per_line, group_count)
-            beat_end = min(group_end * group_size, beat_count)
-            cells = ["●" if flag else "○" for flag in
-                     grouped_flags(first_beat_index, beat_end)]
+            line_groups = display_groups[group_start:group_end]
+            first_beat_index = line_groups[0][0]
+            beat_end = line_groups[-1][1]
+            cells = [
+                "●" if any(result.vocal_flags[start:end]) else "○"
+                for start, end in line_groups
+            ]
             cells.extend(["·"] * (beats_per_line - len(cells)))
-            first_beat_number = first_beat_index - result.first_beat_index + 1
-            last_beat_number = beat_end - result.first_beat_index
+            first_beat_number = first_beat_index - anchor + 1
+            last_beat_number = beat_end - anchor
             handle.write(
                 f"[{line + 1:03d}줄 | 박 {first_beat_number}~{last_beat_number}] "
                 f"{format_tc(result.beat_times[first_beat_index])}"
-                f" | {' '.join(cells)}\n"
+                f" | {' '.join(cells)}\\n"
             )
 
-    # SRT progress display: one circle represents four original beats.
-    # Each cue lasts four beats and highlights only the current circle.
-    srt_beats_per_circle = 4
-    srt_circles_per_line = 4
-    srt_group_count = math.ceil(beat_count / srt_beats_per_circle)
+    # SRT progress display: one circle represents two original beats.
+    # Each cue follows the same anchor-aligned groups as the TXT export.
+    srt_circles_per_line = beats_per_line
 
     with srt_path.open("w", encoding="utf-8") as handle:
         cue_number = 1
-        for group_index in range(srt_group_count):
+        for group_index, (first_beat_index, end_beat_index) in enumerate(
+            display_groups
+        ):
             line_index = group_index // srt_circles_per_line
             circle_index = group_index % srt_circles_per_line
-            first_beat_index = group_index * srt_beats_per_circle
             start_time = result.beat_times[first_beat_index]
-            end_beat_index = min(
-                first_beat_index + srt_beats_per_circle, beat_count
-            )
             end_time = min(
-                start_time + srt_beats_per_circle * beat_length,
+                start_time + (end_beat_index - first_beat_index) * beat_length,
                 result.duration,
             )
             if end_time <= start_time:
                 continue
-            first_beat_number = first_beat_index - result.first_beat_index + 1
-            last_beat_number = end_beat_index - result.first_beat_index
+            first_beat_number = first_beat_index - anchor + 1
+            last_beat_number = end_beat_index - anchor
 
             circles = []
             for index in range(srt_circles_per_line):
@@ -331,12 +338,12 @@ def export_analysis(
                 circles.append(f'<font color="{color}">〇</font>')
 
             handle.write(
-                f"{cue_number}\n"
+                f"{cue_number}\\n"
                 f"{format_tc(start_time, True)} --> "
-                f"{format_tc(end_time, True)}\n"
+                f"{format_tc(end_time, True)}\\n"
                 f"[{line_index + 1:03d}줄 | 박 "
                 f"{first_beat_number}~{last_beat_number}] "
-                f"{' '.join(circles)}\n\n"
+                f"{' '.join(circles)}\\n\\n"
             )
             cue_number += 1
 
