@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import sys
 from pathlib import Path
+from threading import Event
 
 from PySide6.QtCore import Qt, QThread, Signal
 from PySide6.QtWidgets import (
@@ -31,22 +32,32 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from .analyzer import SUPPORTED_EXTS, analyze, export_analysis, read_overrides
+from .analyzer import (
+    AnalysisCancelled, SUPPORTED_EXTS, analyze, export_analysis, read_overrides,
+)
 
 
 class Worker(QThread):
     message = Signal(str)
-    done = Signal(object)
+    done = Signal(object, bool)
 
     def __init__(self, paths: list[str], settings: dict):
         super().__init__()
         self.paths = paths
         self.settings = settings
+        self.cancel_event = Event()
+
+    def request_cancel(self):
+        self.cancel_event.set()
 
     def run(self):
         results = []
         total = len(self.paths)
+        cancelled = False
         for index, path in enumerate(self.paths, start=1):
+            if self.cancel_event.is_set():
+                cancelled = True
+                break
             self.message.emit(f"[{index}/{total}] 분석 중: {Path(path).name}")
             try:
                 path_obj = Path(path)
@@ -61,7 +72,10 @@ class Worker(QThread):
                     offset=override.get("offset", self.settings["offset"]),
                     sensitivity=self.settings["sensitivity"],
                     min_run=self.settings["min_run"],
+                    cancel_check=self.cancel_event.is_set,
                 )
+                if self.cancel_event.is_set():
+                    raise AnalysisCancelled("분석 중단 요청을 처리했습니다.")
                 outputs = export_analysis(
                     analysis,
                     Path(path).parent / "output_timecodes",
@@ -72,10 +86,18 @@ class Worker(QThread):
                     f"완료: {Path(path).name} / BPM {analysis.bpm:.2f}"
                     f" / {len(analysis.vocal_flags)}박"
                 )
+            except AnalysisCancelled:
+                cancelled = True
+                self.message.emit(
+                    f"중단됨: {Path(path).name} (현재 파일 결과는 출력하지 않음)"
+                )
+                break
             except Exception as error:
                 results.append((None, [], f"{Path(path).name}: {error}"))
                 self.message.emit(f"실패: {Path(path).name}: {error}")
-        self.done.emit(results)
+        if self.cancel_event.is_set():
+            cancelled = True
+        self.done.emit(results, cancelled)
 
 
 class MainWindow(QMainWindow):
@@ -145,9 +167,15 @@ class MainWindow(QMainWindow):
         )
         right_layout.addWidget(self.save_settings)
 
+        action_row = QHBoxLayout()
         self.analyze_btn = QPushButton("분석 시작 및 결과 출력")
         self.analyze_btn.setMinimumHeight(42)
-        right_layout.addWidget(self.analyze_btn)
+        self.cancel_btn = QPushButton("분석 중단")
+        self.cancel_btn.setMinimumHeight(42)
+        self.cancel_btn.setEnabled(False)
+        action_row.addWidget(self.analyze_btn, 2)
+        action_row.addWidget(self.cancel_btn, 1)
+        right_layout.addLayout(action_row)
 
         self.progress = QProgressBar()
         self.progress.setRange(0, 0)
@@ -192,6 +220,7 @@ class MainWindow(QMainWindow):
         self.remove_btn.clicked.connect(self.remove_selected)
         self.clear_btn.clicked.connect(self.clear_files)
         self.analyze_btn.clicked.connect(self.start_analysis)
+        self.cancel_btn.clicked.connect(self.cancel_analysis)
         self.result_select.currentIndexChanged.connect(
             self.show_selected_result
         )
@@ -300,6 +329,8 @@ class MainWindow(QMainWindow):
 
         self.beats_per_line = settings["beats_per_line"]
         self.analyze_btn.setEnabled(False)
+        self.cancel_btn.setEnabled(True)
+        self.cancel_btn.setText("분석 중단")
         self.save_edits_btn.setEnabled(False)
         self.progress.show()
         self.log.clear()
@@ -311,10 +342,22 @@ class MainWindow(QMainWindow):
         self.worker.done.connect(self.finished)
         self.worker.start()
 
-    def finished(self, results):
+    def cancel_analysis(self):
+        if self.worker is None or not self.worker.isRunning():
+            return
+        self.worker.request_cancel()
+        self.cancel_btn.setEnabled(False)
+        self.cancel_btn.setText("중단 요청 중...")
+        self.log.append(
+            "중단 요청: 현재 계산 단계가 끝나는 안전한 지점에서 중단합니다."
+        )
+
+    def finished(self, results, cancelled=False):
         self.last_results = results
         self.progress.hide()
         self.analyze_btn.setEnabled(True)
+        self.cancel_btn.setEnabled(False)
+        self.cancel_btn.setText("분석 중단")
         success_count = 0
 
         for analysis, outputs, error in results:
@@ -322,21 +365,38 @@ class MainWindow(QMainWindow):
                 success_count += 1
                 self.result_select.addItem(analysis.path.name)
 
-        self.log.append(
-            f"\n작업 종료: 성공 {success_count} / 전체 {len(results)}"
-        )
+        if cancelled:
+            self.log.append(
+                f"\n분석 중단: 성공 {success_count} / 처리 완료 {len(results)}"
+                f" / 전체 {len(self.paths)} (나머지 파일은 대기 상태)"
+            )
+        else:
+            self.log.append(
+                f"\n작업 종료: 성공 {success_count} / 전체 {len(self.paths)}"
+            )
         self.save_edits_btn.setEnabled(success_count > 0)
 
         if success_count:
             self.result_select.setCurrentIndex(0)
             self.show_selected_result(0)
 
-        QMessageBox.information(
-            self,
-            "분석 완료",
-            f"분석 완료: 성공 {success_count} / 전체 {len(results)}\n"
-            "각 파일 폴더의 output_timecodes를 확인하세요.",
-        )
+        if cancelled:
+            QMessageBox.information(
+                self,
+                "분석 중단",
+                f"분석을 중단했습니다.\n"
+                f"완료된 파일: {success_count}\n"
+                f"처리된 파일 수: {len(results)} / 전체 {len(self.paths)}\n"
+                "완료된 파일의 출력 결과는 유지됩니다.\n"
+                "나머지 파일은 분석하지 않았습니다.",
+            )
+        else:
+            QMessageBox.information(
+                self,
+                "분석 완료",
+                f"분석 완료: 성공 {success_count} / 전체 {len(self.paths)}\n"
+                "각 파일 폴더의 output_timecodes를 확인하세요.",
+            )
 
     def _successful(self):
         return [
