@@ -158,7 +158,7 @@ class MainWindow(QMainWindow):
 
         form.addRow("BPM (0=자동)", self.bpm)
         form.addRow("첫 박 Offset 초 (자동)", self.offset)
-        form.addRow("한 줄 박 수", self.beats)
+        form.addRow("한 줄 똑딱 수", self.beats)
         form.addRow("보컬 민감도", self.sensitivity)
         form.addRow("최소 유지 박 수", self.min_run)
         right_layout.addWidget(settings)
