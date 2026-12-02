@@ -1,0 +1,402 @@
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+
+from PySide6.QtCore import Qt, QThread, Signal
+from PySide6.QtWidgets import (
+    QApplication,
+    QCheckBox,
+    QComboBox,
+    QDoubleSpinBox,
+    QFileDialog,
+    QFormLayout,
+    QGroupBox,
+    QHeaderView,
+    QLabel,
+    QListWidget,
+    QListWidgetItem,
+    QMainWindow,
+    QMessageBox,
+    QProgressBar,
+    QPushButton,
+    QSplitter,
+    QSpinBox,
+    QTableWidget,
+    QTableWidgetItem,
+    QTextEdit,
+    QVBoxLayout,
+    QHBoxLayout,
+    QWidget,
+)
+
+from .analyzer import SUPPORTED_EXTS, analyze, export_analysis
+
+
+class Worker(QThread):
+    message = Signal(str)
+    done = Signal(object)
+
+    def __init__(self, paths: list[str], settings: dict):
+        super().__init__()
+        self.paths = paths
+        self.settings = settings
+
+    def run(self):
+        results = []
+        total = len(self.paths)
+        for index, path in enumerate(self.paths, start=1):
+            self.message.emit(f"[{index}/{total}] 분석 중: {Path(path).name}")
+            try:
+                analysis = analyze(
+                    path,
+                    bpm=self.settings["bpm"],
+                    offset=self.settings["offset"],
+                    sensitivity=self.settings["sensitivity"],
+                    min_run=self.settings["min_run"],
+                )
+                outputs = export_analysis(
+                    analysis,
+                    Path(path).parent / "output_timecodes",
+                    self.settings["beats_per_line"],
+                )
+                results.append((analysis, outputs, None))
+                self.message.emit(
+                    f"완료: {Path(path).name} / BPM {analysis.bpm:.2f}"
+                    f" / {len(analysis.vocal_flags)}박"
+                )
+            except Exception as error:
+                results.append((None, [], f"{Path(path).name}: {error}"))
+                self.message.emit(f"실패: {Path(path).name}: {error}")
+        self.done.emit(results)
+
+
+class MainWindow(QMainWindow):
+    def __init__(self):
+        super().__init__()
+        self.setWindowTitle("Beat Grid Analyzer | 가사지용 비트 분석기")
+        self.resize(1250, 820)
+        self.paths: list[str] = []
+        self.last_results = []
+        self.beats_per_line = 8
+        self.worker = None
+
+        central = QWidget()
+        self.setCentralWidget(central)
+        root = QVBoxLayout(central)
+
+        toolbar = QHBoxLayout()
+        self.add_files_btn = QPushButton("파일 추가")
+        self.add_folder_btn = QPushButton("폴더 추가")
+        self.remove_btn = QPushButton("선택 제거")
+        self.clear_btn = QPushButton("목록 비우기")
+        for button in (
+            self.add_files_btn, self.add_folder_btn,
+            self.remove_btn, self.clear_btn,
+        ):
+            toolbar.addWidget(button)
+        root.addLayout(toolbar)
+
+        splitter = QSplitter(Qt.Horizontal)
+        self.file_list = QListWidget()
+        self.file_list.setSelectionMode(QListWidget.ExtendedSelection)
+        splitter.addWidget(self.file_list)
+
+        right = QWidget()
+        right_layout = QVBoxLayout(right)
+
+        settings = QGroupBox("분석 설정")
+        form = QFormLayout(settings)
+        self.bpm = QDoubleSpinBox()
+        self.bpm.setRange(0, 300)
+        self.bpm.setDecimals(2)
+        self.bpm.setSpecialValueText("자동")
+        self.offset = QDoubleSpinBox()
+        self.offset.setRange(-1, 86400)
+        self.offset.setDecimals(3)
+        self.offset.setSpecialValueText("자동")
+        self.beats = QSpinBox()
+        self.beats.setRange(1, 32)
+        self.beats.setValue(8)
+        self.sensitivity = QDoubleSpinBox()
+        self.sensitivity.setRange(0.3, 1.5)
+        self.sensitivity.setSingleStep(0.05)
+        self.sensitivity.setValue(0.85)
+        self.min_run = QSpinBox()
+        self.min_run.setRange(1, 16)
+        self.min_run.setValue(2)
+
+        form.addRow("BPM (0=자동)", self.bpm)
+        form.addRow("첫 박 Offset 초 (자동)", self.offset)
+        form.addRow("한 줄 박 수", self.beats)
+        form.addRow("보컬 민감도", self.sensitivity)
+        form.addRow("최소 유지 박 수", self.min_run)
+        right_layout.addWidget(settings)
+
+        self.save_settings = QCheckBox(
+            "현재 BPM/Offset을 파일 폴더의 bpm.json에 저장"
+        )
+        right_layout.addWidget(self.save_settings)
+
+        self.analyze_btn = QPushButton("분석 시작 및 결과 출력")
+        self.analyze_btn.setMinimumHeight(42)
+        right_layout.addWidget(self.analyze_btn)
+
+        self.progress = QProgressBar()
+        self.progress.setRange(0, 0)
+        self.progress.hide()
+        right_layout.addWidget(self.progress)
+
+        right_layout.addWidget(QLabel("분석 로그"))
+        self.log = QTextEdit()
+        self.log.setReadOnly(True)
+        self.log.setMaximumHeight(115)
+        right_layout.addWidget(self.log)
+
+        edit_header = QHBoxLayout()
+        edit_header.addWidget(QLabel("박 단위 보컬 구간 검수"))
+        self.result_select = QComboBox()
+        self.result_select.setMinimumWidth(250)
+        edit_header.addWidget(self.result_select, 1)
+        right_layout.addLayout(edit_header)
+
+        self.beat_table = QTableWidget(0, 4)
+        self.beat_table.setHorizontalHeaderLabels([
+            "박 번호", "타임코드", "자동 판정", "최종 판정",
+        ])
+        self.beat_table.horizontalHeader().setSectionResizeMode(
+            QHeaderView.Stretch
+        )
+        self.beat_table.verticalHeader().setVisible(False)
+        right_layout.addWidget(self.beat_table, 1)
+
+        self.save_edits_btn = QPushButton(
+            "수정한 박자 판정 저장 및 TXT/SRT/CSV 다시 출력"
+        )
+        self.save_edits_btn.setEnabled(False)
+        right_layout.addWidget(self.save_edits_btn)
+
+        splitter.addWidget(right)
+        splitter.setSizes([340, 900])
+        root.addWidget(splitter, 1)
+
+        self.add_files_btn.clicked.connect(self.add_files)
+        self.add_folder_btn.clicked.connect(self.add_folder)
+        self.remove_btn.clicked.connect(self.remove_selected)
+        self.clear_btn.clicked.connect(self.clear_files)
+        self.analyze_btn.clicked.connect(self.start_analysis)
+        self.result_select.currentIndexChanged.connect(
+            self.show_selected_result
+        )
+        self.save_edits_btn.clicked.connect(self.save_manual_edits)
+
+        self.setStyleSheet("""
+            QMainWindow { background: #20242b; }
+            QWidget { color: #e8eaf0; font-size: 10pt; }
+            QGroupBox {
+                border: 1px solid #505866;
+                border-radius: 6px;
+                margin-top: 10px;
+                padding: 10px;
+            }
+            QGroupBox::title {
+                subcontrol-origin: margin;
+                left: 10px;
+                padding: 0 4px;
+            }
+            QListWidget, QTextEdit, QDoubleSpinBox, QSpinBox,
+            QTableWidget, QComboBox {
+                background: #15191f;
+                border: 1px solid #4b5563;
+                padding: 5px;
+            }
+            QTableWidget::item:selected { background: #344f70; }
+            QPushButton {
+                background: #344256;
+                border: 1px solid #53657d;
+                border-radius: 5px;
+                padding: 8px 12px;
+            }
+            QPushButton:hover { background: #40536c; }
+            QPushButton:disabled { color: #888; }
+        """)
+
+    def add_paths(self, values: list[str]):
+        known = set(self.paths)
+        for value in values:
+            path = str(Path(value).resolve())
+            if Path(path).suffix.lower() in SUPPORTED_EXTS and path not in known:
+                self.paths.append(path)
+                self.file_list.addItem(QListWidgetItem(path))
+                known.add(path)
+
+    def add_files(self):
+        paths, _ = QFileDialog.getOpenFileNames(
+            self,
+            "음원/동영상 선택",
+            "",
+            "미디어 파일 (*.mp3 *.wav *.flac *.m4a *.aac *.ogg "
+            "*.mp4 *.mov *.mkv *.avi *.mxf *.mts *.m2ts *.ts)",
+        )
+        self.add_paths(paths)
+
+    def add_folder(self):
+        folder = QFileDialog.getExistingDirectory(self, "미디어 폴더 선택")
+        if folder:
+            self.add_paths([
+                str(path)
+                for path in sorted(Path(folder).iterdir())
+                if path.is_file()
+            ])
+
+    def remove_selected(self):
+        for item in self.file_list.selectedItems():
+            path = item.text()
+            if path in self.paths:
+                self.paths.remove(path)
+            self.file_list.takeItem(self.file_list.row(item))
+
+    def clear_files(self):
+        self.paths.clear()
+        self.file_list.clear()
+
+    def start_analysis(self):
+        if not self.paths:
+            QMessageBox.information(
+                self, "파일 필요", "먼저 음원 또는 동영상을 추가하세요."
+            )
+            return
+
+        settings = {
+            "bpm": self.bpm.value() or None,
+            "offset": (
+                self.offset.value() if self.offset.value() >= 0 else None
+            ),
+            "sensitivity": self.sensitivity.value(),
+            "min_run": self.min_run.value(),
+            "beats_per_line": self.beats.value(),
+        }
+
+        if self.save_settings.isChecked():
+            for parent in {str(Path(path).parent) for path in self.paths}:
+                config = {}
+                for path in self.paths:
+                    if str(Path(path).parent) == parent:
+                        config[Path(path).name] = {
+                            "bpm": settings["bpm"],
+                            "offset": settings["offset"],
+                        }
+                (Path(parent) / "bpm.json").write_text(
+                    json.dumps(config, ensure_ascii=False, indent=2),
+                    encoding="utf-8",
+                )
+
+        self.beats_per_line = settings["beats_per_line"]
+        self.analyze_btn.setEnabled(False)
+        self.save_edits_btn.setEnabled(False)
+        self.progress.show()
+        self.log.clear()
+        self.result_select.clear()
+        self.beat_table.setRowCount(0)
+
+        self.worker = Worker(self.paths, settings)
+        self.worker.message.connect(self.log.append)
+        self.worker.done.connect(self.finished)
+        self.worker.start()
+
+    def finished(self, results):
+        self.last_results = results
+        self.progress.hide()
+        self.analyze_btn.setEnabled(True)
+        success_count = 0
+
+        for analysis, outputs, error in results:
+            if analysis is not None:
+                success_count += 1
+                self.result_select.addItem(analysis.path.name)
+
+        self.log.append(
+            f"\n작업 종료: 성공 {success_count} / 전체 {len(results)}"
+        )
+        self.save_edits_btn.setEnabled(success_count > 0)
+
+        if success_count:
+            self.result_select.setCurrentIndex(0)
+            self.show_selected_result(0)
+
+        QMessageBox.information(
+            self,
+            "분석 완료",
+            f"분석 완료: 성공 {success_count} / 전체 {len(results)}\n"
+            "각 파일 폴더의 output_timecodes를 확인하세요.",
+        )
+
+    def _successful(self):
+        return [
+            item for item in self.last_results
+            if item[0] is not None
+        ]
+
+    def show_selected_result(self, index: int):
+        successful = self._successful()
+        self.beat_table.setRowCount(0)
+        if index < 0 or index >= len(successful):
+            return
+
+        analysis = successful[index][0]
+        self.beat_table.setRowCount(len(analysis.vocal_flags))
+
+        for row, (time_sec, auto_flag, current_flag) in enumerate(zip(
+            analysis.beat_times,
+            analysis.auto_vocal_flags,
+            analysis.vocal_flags,
+        )):
+            self.beat_table.setItem(
+                row, 0, QTableWidgetItem(str(row + 1))
+            )
+            self.beat_table.setItem(
+                row, 1, QTableWidgetItem(f"{time_sec:09.3f}s")
+            )
+            self.beat_table.setItem(
+                row, 2,
+                QTableWidgetItem("● 보컬" if auto_flag else "○ 반주"),
+            )
+            choice = QComboBox()
+            choice.addItems(["○ 반주", "● 보컬"])
+            choice.setCurrentIndex(1 if current_flag else 0)
+            self.beat_table.setCellWidget(row, 3, choice)
+
+    def save_manual_edits(self):
+        successful = self._successful()
+        index = self.result_select.currentIndex()
+        if index < 0 or index >= len(successful):
+            return
+
+        analysis = successful[index][0]
+        for row in range(self.beat_table.rowCount()):
+            choice = self.beat_table.cellWidget(row, 3)
+            analysis.vocal_flags[row] = choice.currentIndex() == 1
+
+        export_analysis(
+            analysis,
+            analysis.path.parent / "output_timecodes",
+            self.beats_per_line,
+        )
+        self.log.append(f"수정 판정 저장 완료: {analysis.path.name}")
+        QMessageBox.information(
+            self,
+            "저장 완료",
+            "수정한 박 단위 판정을 반영해 TXT / SRT / CSV를 다시 출력했습니다.",
+        )
+
+
+def main():
+    app = QApplication(sys.argv)
+    window = MainWindow()
+    window.show()
+    sys.exit(app.exec())
+
+
+if __name__ == "__main__":
+    main()
