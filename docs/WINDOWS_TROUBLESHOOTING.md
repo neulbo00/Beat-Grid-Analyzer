@@ -29,10 +29,9 @@ cmd /k run_windows.bat
 
 ```powershell
 py -3.13 -m venv .venv
-.venv\Scripts\Activate.ps1
-python -m pip install --upgrade pip
-python -m pip install -r requirements.txt
-python main.py
+.\.venv\Scripts\python.exe -m pip install --upgrade pip
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe main.py
 ```
 
 PowerShell 실행 정책으로 가상환경 활성화가 차단되면 활성화 단계는 건너뛰고 가상환경의 Python을 직접 호출한다.
