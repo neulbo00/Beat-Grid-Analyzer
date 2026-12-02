@@ -473,6 +473,7 @@ class MainWindow(QMainWindow):
             if choice is not None:
                 analysis.vocal_flags[table_row] = choice.currentIndex() == 1
 
+        selected_beat_time = analysis.beat_times[row]
         analysis.first_beat_index = row
 
         outputs = export_analysis(
@@ -489,7 +490,7 @@ class MainWindow(QMainWindow):
         self.show_selected_result(result_index)
         self.log.append(
             f"첫 박 재설정 완료: {analysis.path.name} / "
-            f"새 1박 {analysis.offset:.3f}초 / "
+            f"새 1박 {selected_beat_time:.3f}초 / "
             f"전체 {len(analysis.beat_times)}박 보존"
         )
         QMessageBox.information(
