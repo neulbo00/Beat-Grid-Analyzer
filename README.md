@@ -22,7 +22,7 @@ Windows용 음원·동영상 BPM 분석 및 가사지 박자표 제작 도구입
 ### 요구 사항
 
 - Windows 10/11 64-bit
-- Python 3.11 64-bit
+- Python 3.13 64-bit
 - 동영상 파일 분석 시 FFmpeg
 
 ### 설치
@@ -37,7 +37,7 @@ Windows용 음원·동영상 BPM 분석 및 가사지 박자표 제작 도구입
 ### 수동 실행
 
 ```powershell
-py -3.11 -m venv .venv
+py -3.13 -m venv .venv
 .venv\Scripts\activate
 python -m pip install --upgrade pip
 pip install -r requirements.txt
