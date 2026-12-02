@@ -290,7 +290,7 @@ def export_analysis(
         )
         handle.write(
             "● 보컬  ○ 반주  · 빈 그룹  |  똑딱 1개 = 원본 2박"
-            " | 한 줄 8개(설정값)\n" + "=" * 65 + "\n"
+            f" | 한 줄 {beats_per_line}개\n" + "=" * 65 + "\n"
         )
         for line in range(line_count):
             group_start = line * beats_per_line
