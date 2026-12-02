@@ -9,7 +9,7 @@ echo.
 
 where py >nul 2>nul
 if errorlevel 1 (
-  echo [ERROR] Python Launcher (py) was not found.
+  echo [ERROR] Python Launcher was not found.
   echo Install Python 3.13 64-bit and try again.
   goto :error
 )
