@@ -116,3 +116,11 @@
 - 검증: GitHub에서 최신 작업 일지를 다시 읽어 변경 내용을 확인했다.
 - 코드/설정 변경: 없음.
 - 작업 후 기록 커밋: 이 항목을 포함한 최신 커밋 SHA는 저장소의 `docs/WORK_LOG.md` 이력에서 확인할 수 있다.
+
+
+## 2026-12-03 | 작업 시작 기록: BAT 파일 괄호 파싱 오류 수정
+- 사용자 보고: PowerShell에서 `cmd /k run_windows.bat` 실행 시 시작 배너 다음에 `was was unexpected at this time.`가 출력되고 BAT 실행이 중단된다. Python 명령어로 `main.py`를 직접 실행하면 GUI는 정상 실행된다.
+- 사전 확인: 현재 `run_windows.bat`의 `where py` 오류 처리용 괄호 블록 안에 `echo [ERROR] Python Launcher (py) was not found.` 문장이 있다. CMD 배치 파일에서 괄호 블록 내부의 괄호가 구문 해석을 깨뜨릴 수 있다.
+- 변경 목적: 해당 출력 문구에서 괄호를 제거해 BAT 파싱 오류 가능성을 없애고, 다른 실행 절차는 변경하지 않는다.
+- 변경 예정: `run_windows.bat`의 오류 안내 문장 한 줄만 수정한다.
+- 검증 계획: 수정된 BAT 파일을 GitHub에서 다시 읽어 해당 문구가 바뀌었는지 확인한다. 사용자 Windows에서 BAT 실기동은 수정 후 사용자가 재실행해 확인해야 하며, 이 환경에서는 실행 테스트를 수행할 수 없다.
