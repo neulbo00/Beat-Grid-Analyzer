@@ -466,18 +466,14 @@ class MainWindow(QMainWindow):
         if row < 0 or row >= len(analysis.beat_times):
             return
 
-        # Preserve manual vocal edits before removing beats preceding the anchor.
+        # Keep every original beat and its analysis arrays.
+        # Only move the numbering anchor; preceding beats become negative/zero.
         for table_row in range(self.beat_table.rowCount()):
             choice = self.beat_table.cellWidget(table_row, 3)
             if choice is not None:
                 analysis.vocal_flags[table_row] = choice.currentIndex() == 1
 
-        if row > 0:
-            analysis.offset = analysis.beat_times[row]
-            analysis.beat_times = analysis.beat_times[row:]
-            analysis.vocal_flags = analysis.vocal_flags[row:]
-            analysis.auto_vocal_flags = analysis.auto_vocal_flags[row:]
-            analysis.energies = analysis.energies[row:]
+        analysis.first_beat_index = row
 
         outputs = export_analysis(
             analysis,
@@ -488,21 +484,20 @@ class MainWindow(QMainWindow):
             (item[0], outputs if item[0] is analysis else item[1], item[2])
             for item in self.last_results
         ]
-        self.offset.setValue(analysis.offset)
         self.selected_first_beat_row = None
         self.set_first_beat_btn.setEnabled(False)
         self.show_selected_result(result_index)
         self.log.append(
             f"첫 박 재설정 완료: {analysis.path.name} / "
             f"새 1박 {analysis.offset:.3f}초 / "
-            f"남은 {len(analysis.beat_times)}박"
+            f"전체 {len(analysis.beat_times)}박 보존"
         )
         QMessageBox.information(
             self,
             "첫 박 재설정 완료",
             "선택한 박을 1박으로 지정했습니다.\n"
-            "이전 박은 제외하고 이후 번호를 1부터 다시 매겼습니다.\n"
-            "TXT/SRT/CSV를 새 기준으로 출력했습니다.",
+            "이전 박의 타임코드와 분석 데이터도 모두 보존했습니다.\n"
+            "이전 박은 음수 및 0번으로 표시하고, TXT/SRT/CSV를 다시 출력했습니다.",
         )
 
     def save_manual_edits(self):
