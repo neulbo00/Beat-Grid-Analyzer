@@ -249,55 +249,74 @@ def export_analysis(
     output_dir: str | Path,
     beats_per_line: int = 8,
 ) -> list[Path]:
+    """Export two original beats as one display cell; BPM and CSV stay unchanged."""
     if beats_per_line < 1:
-        raise ValueError("한 줄 박 수는 1 이상이어야 합니다.")
+        raise ValueError("한 줄 표시 그룹 수는 1 이상이어야 합니다.")
 
     output = Path(output_dir)
     output.mkdir(parents=True, exist_ok=True)
     tag = f"{result.path.stem}_{result.path.suffix.lstrip('.').lower()}"
-    text_path = output / f"{tag}_가사지용_{beats_per_line}박격자.txt"
+    text_path = output / f"{tag}_가사지용_똑딱{beats_per_line}개.txt"
     srt_path = output / f"{tag}_보컬마커.srt"
     csv_path = output / f"{tag}_박자데이터.csv"
 
     beat_count = len(result.vocal_flags)
-    line_count = math.ceil(beat_count / beats_per_line)
+    group_size = 2
+    group_count = math.ceil(beat_count / group_size)
+    line_count = math.ceil(group_count / beats_per_line)
     beat_length = 60.0 / result.bpm
+
+    def grouped_flags(start: int, end: int) -> list[bool]:
+        return [
+            any(result.vocal_flags[index:min(index + group_size, end)])
+            for index in range(start, end, group_size)
+        ]
 
     with text_path.open("w", encoding="utf-8") as handle:
         handle.write(
             f"파일명: {result.path.name}\n"
             f"BPM: {result.bpm:.2f} (자동 원값 {result.raw_bpm:.2f})"
             f" | 첫 박: {format_tc(result.offset)}"
-            f" | 총 {beat_count}박 / {line_count}줄\n"
+            f" | 원본 {beat_count}박 / 똑딱 {group_count}개 / {line_count}줄\n"
         )
-        handle.write("● 보컬  ○ 반주  · 곡 끝 이후\n" + "=" * 65 + "\n")
+        handle.write(
+            "● 보컬  ○ 반주  · 빈 그룹  |  똑딱 1개 = 원본 2박"
+            " | 한 줄 8개(설정값)\n" + "=" * 65 + "\n"
+        )
         for line in range(line_count):
-            start = line * beats_per_line
-            chunk = result.vocal_flags[start:start + beats_per_line]
-            cells = ["●" if flag else "○" for flag in chunk]
+            group_start = line * beats_per_line
+            first_beat_index = group_start * group_size
+            group_end = min(group_start + beats_per_line, group_count)
+            beat_end = min(group_end * group_size, beat_count)
+            cells = ["●" if flag else "○" for flag in
+                     grouped_flags(first_beat_index, beat_end)]
             cells.extend(["·"] * (beats_per_line - len(cells)))
             handle.write(
-                f"[{line + 1:03d}줄] {format_tc(result.beat_times[start])}"
+                f"[{line + 1:03d}줄] "
+                f"{format_tc(result.beat_times[first_beat_index])}"
                 f" | {' '.join(cells)}\n"
             )
 
     with srt_path.open("w", encoding="utf-8") as handle:
         for line in range(line_count):
-            start = line * beats_per_line
-            end_index = min(start + beats_per_line, beat_count)
+            group_start = line * beats_per_line
+            first_beat_index = group_start * group_size
+            group_end = min(group_start + beats_per_line, group_count)
+            beat_end = min(group_end * group_size, beat_count)
             end_time = min(
-                result.offset + end_index * beat_length, result.duration
+                result.offset + beat_end * beat_length, result.duration
             )
-            chunk = result.vocal_flags[start:end_index]
-            cells = ["●" if flag else "○" for flag in chunk]
+            cells = ["●" if flag else "○" for flag in
+                     grouped_flags(first_beat_index, beat_end)]
             cells.extend(["·"] * (beats_per_line - len(cells)))
             handle.write(
                 f"{line + 1}\n"
-                f"{format_tc(result.beat_times[start], True)} --> "
+                f"{format_tc(result.beat_times[first_beat_index], True)} --> "
                 f"{format_tc(end_time, True)}\n"
                 f"[{line + 1:03d}줄] {' '.join(cells)}\n\n"
             )
 
+    # CSV intentionally retains every original beat and its exact timecode.
     with csv_path.open("w", newline="", encoding="utf-8-sig") as handle:
         writer = csv.writer(handle)
         writer.writerow([
