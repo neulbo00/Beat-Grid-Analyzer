@@ -297,24 +297,39 @@ def export_analysis(
                 f" | {' '.join(cells)}\n"
             )
 
+    # SRT progress display: one circle represents four original beats.
+    # Each cue lasts four beats and highlights only the current circle.
+    srt_beats_per_circle = 4
+    srt_circles_per_line = 4
+    srt_group_count = math.ceil(beat_count / srt_beats_per_circle)
+    srt_line_count = math.ceil(srt_group_count / srt_circles_per_line)
+
     with srt_path.open("w", encoding="utf-8") as handle:
-        for line in range(line_count):
-            group_start = line * beats_per_line
-            first_beat_index = group_start * group_size
-            group_end = min(group_start + beats_per_line, group_count)
-            beat_end = min(group_end * group_size, beat_count)
+        cue_number = 1
+        for group_index in range(srt_group_count):
+            line_index = group_index // srt_circles_per_line
+            circle_index = group_index % srt_circles_per_line
+            first_beat_index = group_index * srt_beats_per_circle
+            start_time = result.beat_times[first_beat_index]
             end_time = min(
-                result.offset + beat_end * beat_length, result.duration
+                start_time + srt_beats_per_circle * beat_length,
+                result.duration,
             )
-            cells = ["●" if flag else "○" for flag in
-                     grouped_flags(first_beat_index, beat_end)]
-            cells.extend(["·"] * (beats_per_line - len(cells)))
+            if end_time <= start_time:
+                continue
+
+            circles = []
+            for index in range(srt_circles_per_line):
+                color = "#000000" if index == circle_index else "#FFFFFF"
+                circles.append(f'<font color="{color}">〇</font>')
+
             handle.write(
-                f"{line + 1}\n"
-                f"{format_tc(result.beat_times[first_beat_index], True)} --> "
+                f"{cue_number}\n"
+                f"{format_tc(start_time, True)} --> "
                 f"{format_tc(end_time, True)}\n"
-                f"[{line + 1:03d}줄] {' '.join(cells)}\n\n"
+                f"[{line_index + 1:03d}줄] {' '.join(circles)}\n\n"
             )
+            cue_number += 1
 
     # CSV intentionally retains every original beat and its exact timecode.
     with csv_path.open("w", newline="", encoding="utf-8-sig") as handle:
