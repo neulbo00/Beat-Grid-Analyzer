@@ -313,7 +313,7 @@ def export_analysis(
 
     # SRT progress display: one circle represents two original beats.
     # Each cue follows the same anchor-aligned groups as the TXT export.
-    srt_circles_per_line = beats_per_line
+    srt_circles_per_line = 8
 
     with srt_path.open("w", encoding="utf-8") as handle:
         cue_number = 1
@@ -341,8 +341,7 @@ def export_analysis(
                 f"{cue_number}\n"
                 f"{format_tc(start_time, True)} --> "
                 f"{format_tc(end_time, True)}\n"
-                f"[{line_index + 1:03d}줄 | 박 "
-                f"{first_beat_number}~{last_beat_number}] "
+                f"[{line_index + 1:03d}줄] "
                 f"{' '.join(circles)}\n\n"
             )
             cue_number += 1
