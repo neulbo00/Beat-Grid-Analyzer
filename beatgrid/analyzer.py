@@ -308,7 +308,7 @@ def export_analysis(
             handle.write(
                 f"[{line + 1:03d}줄 | 박 {first_beat_number}~{last_beat_number}] "
                 f"{format_tc(result.beat_times[first_beat_index])}"
-                f" | {' '.join(cells)}\\n"
+                f" | {' '.join(cells)}\n"
             )
 
     # SRT progress display: one circle represents two original beats.
@@ -338,12 +338,12 @@ def export_analysis(
                 circles.append(f'<font color="{color}">〇</font>')
 
             handle.write(
-                f"{cue_number}\\n"
+                f"{cue_number}\n"
                 f"{format_tc(start_time, True)} --> "
-                f"{format_tc(end_time, True)}\\n"
+                f"{format_tc(end_time, True)}\n"
                 f"[{line_index + 1:03d}줄 | 박 "
                 f"{first_beat_number}~{last_beat_number}] "
-                f"{' '.join(circles)}\\n\\n"
+                f"{' '.join(circles)}\n\n"
             )
             cue_number += 1
 
