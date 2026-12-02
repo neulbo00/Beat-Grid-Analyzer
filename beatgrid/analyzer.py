@@ -329,9 +329,6 @@ def export_analysis(
             )
             if end_time <= start_time:
                 continue
-            first_beat_number = first_beat_index - anchor + 1
-            last_beat_number = end_beat_index - anchor
-
             circles = []
             for index in range(srt_circles_per_line):
                 color = "#000000" if index == circle_index else "#FFFFFF"
