@@ -40,6 +40,7 @@ class Analysis:
     vocal_flags: list[bool]
     energies: list[float]
     auto_vocal_flags: list[bool]
+    first_beat_index: int = 0
 
 
 def format_tc(seconds: float, srt: bool = False) -> str:
@@ -291,8 +292,10 @@ def export_analysis(
             cells = ["●" if flag else "○" for flag in
                      grouped_flags(first_beat_index, beat_end)]
             cells.extend(["·"] * (beats_per_line - len(cells)))
+            first_beat_number = first_beat_index - result.first_beat_index + 1
+            last_beat_number = beat_end - result.first_beat_index
             handle.write(
-                f"[{line + 1:03d}줄] "
+                f"[{line + 1:03d}줄 | 박 {first_beat_number}~{last_beat_number}] "
                 f"{format_tc(result.beat_times[first_beat_index])}"
                 f" | {' '.join(cells)}\n"
             )
@@ -310,12 +313,17 @@ def export_analysis(
             circle_index = group_index % srt_circles_per_line
             first_beat_index = group_index * srt_beats_per_circle
             start_time = result.beat_times[first_beat_index]
+            end_beat_index = min(
+                first_beat_index + srt_beats_per_circle, beat_count
+            )
             end_time = min(
                 start_time + srt_beats_per_circle * beat_length,
                 result.duration,
             )
             if end_time <= start_time:
                 continue
+            first_beat_number = first_beat_index - result.first_beat_index + 1
+            last_beat_number = end_beat_index - result.first_beat_index
 
             circles = []
             for index in range(srt_circles_per_line):
@@ -326,7 +334,9 @@ def export_analysis(
                 f"{cue_number}\n"
                 f"{format_tc(start_time, True)} --> "
                 f"{format_tc(end_time, True)}\n"
-                f"[{line_index + 1:03d}줄] {' '.join(circles)}\n\n"
+                f"[{line_index + 1:03d}줄 | 박 "
+                f"{first_beat_number}~{last_beat_number}] "
+                f"{' '.join(circles)}\n\n"
             )
             cue_number += 1
 
@@ -347,7 +357,7 @@ def export_analysis(
             start=1,
         ):
             writer.writerow([
-                index, f"{time_value:.3f}", format_tc(time_value),
+                index - result.first_beat_index, f"{time_value:.3f}", format_tc(time_value),
                 int(auto_flag), int(final_flag), f"{energy:.6f}",
             ])
 
