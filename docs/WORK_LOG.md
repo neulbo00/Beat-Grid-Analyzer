@@ -72,9 +72,9 @@
 ## 2026-12-03 | 작업 시작 기록: 다운로드 폴더 변경 및 가상환경 재구성 안내
 - 사용자 요청: 최신 프로젝트를 새 폴더에 다운로드한 뒤 실행되지 않는 문제와 폴더 변경 시 가상환경/패키지 설치 관계, 이전 폴더 삭제 가능 여부를 프로젝트 기록에 남긴다.
 - 확인된 사용자 작업 폴더: `C:\\Users\\neulb\\OneDrive\\Documents\\Beat-Grid-Analyzer-main`.
-- 확인된 실행 오류: 해당 폴더에서 `..venv\Scripts\python.exe -u main.py` 실행 시 `.venv\Scripts\python.exe`를 찾을 수 없다는 PowerShell CommandNotFoundException 발생. 이는 해당 위치에 프로젝트 로컬 가상환경 실행 파일이 없음을 의미하며, 이 오류만으로 소스 코드 결함을 뜻하지는 않는다.
+- 확인된 실행 오류: 해당 폴더에서 `.\.venv\Scripts\python.exe -u main.py` 실행 시 `.venv\Scripts\python.exe`를 찾을 수 없다는 PowerShell CommandNotFoundException 발생. 이는 해당 위치에 프로젝트 로컬 가상환경 실행 파일이 없음을 의미하며, 이 오류만으로 소스 코드 결함을 뜻하지는 않는다.
 - 사용자 환경의 기존 전제: Python 3.13 및 FFmpeg 9.1은 앞선 작업에서 설치/확인되었다고 보고됨. 새 폴더에는 별도의 `.venv`와 프로젝트 의존성 설치가 필요하다.
-- 안내한 복구 절차: 새 폴더에서 `py -3.13 --version` 확인 → `py -3.13 -m venv .venv` → `..venv\Scripts\python.exe -m pip install -r requirements.txt` → `..venv\Scripts\python.exe -u main.py`.
+- 안내한 복구 절차: 새 폴더에서 `py -3.13 --version` 확인 → `py -3.13 -m venv .venv` → `.\.venv\Scripts\python.exe -m pip install -r requirements.txt` → `.\.venv\Scripts\python.exe -u main.py`.
 - 변경 예정 범위: 이번 기록은 작업 일지에 환경 및 운영 절차를 기록하는 문서 변경만 수행한다. 코드, 실행 설정, 의존성 파일은 변경하지 않는다.
 - 예상 영향 및 검증 계획: 이후 같은 폴더를 계속 사용하면 가상환경과 패키지를 매번 재설치할 필요가 없다는 운영 원칙을 명시한다. GitHub에 반영된 작업 일지를 다시 읽어 기록 내용을 확인한다. 사용자의 패키지 설치 완료 및 GUI 재실행 성공 여부는 아직 확인되지 않았으므로 미검증으로 남긴다.
 
@@ -92,6 +92,6 @@
 
 ## 2026-12-03 | 작업 시작 기록: 작업 일지 명령어 표기 오탈자 수정
 - 목적: 직전 작업 일지에 PowerShell 실행 명령의 백슬래시가 잘못 기록된 것을 확인해 정확한 표기로 바로잡는다.
-- 확인된 문제: `..venv\Scripts\python.exe`가 기록 과정에서 `..venv\Scripts\python.exe`로 표시된 부분이 있다.
+- 확인된 문제: `.\.venv\Scripts\python.exe`가 기록 과정에서 `.\.venv\Scripts\python.exe`로 표시된 부분이 있다.
 - 변경 예정: `docs/WORK_LOG.md` 안의 이번 다운로드 폴더/가상환경 작업 기록 두 곳에서 잘못된 명령 표기만 수정한다.
 - 영향 및 검증: 작업 일지의 명령 텍스트만 수정하고, GitHub에서 수정된 문맥을 다시 읽어 확인한다. 코드나 실행 설정은 변경하지 않는다.
