@@ -31,7 +31,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from .analyzer import SUPPORTED_EXTS, analyze, export_analysis
+from .analyzer import SUPPORTED_EXTS, analyze, export_analysis, read_overrides
 
 
 class Worker(QThread):
@@ -49,10 +49,16 @@ class Worker(QThread):
         for index, path in enumerate(self.paths, start=1):
             self.message.emit(f"[{index}/{total}] 분석 중: {Path(path).name}")
             try:
+                path_obj = Path(path)
+                override = read_overrides(path_obj.parent).get(path_obj.name, {})
+                if isinstance(override, (int, float)):
+                    override = {"bpm": override}
+                if not isinstance(override, dict):
+                    override = {}
                 analysis = analyze(
                     path,
-                    bpm=self.settings["bpm"],
-                    offset=self.settings["offset"],
+                    bpm=override.get("bpm", self.settings["bpm"]),
+                    offset=override.get("offset", self.settings["offset"]),
                     sensitivity=self.settings["sensitivity"],
                     min_run=self.settings["min_run"],
                 )
