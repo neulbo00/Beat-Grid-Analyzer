@@ -107,6 +107,15 @@ python main.py
 - [ ] 보컬 분리 모델 연동
 - [ ] PyInstaller 기반 EXE 패키징
 
+## 프로젝트 문서 및 작업 기록
+
+- [프로젝트 목표 및 요구사항](docs/PROJECT_SPEC.md)
+- [작업 일지](docs/WORK_LOG.md)
+- [AI 작업 전후 기록 규칙](docs/AI_WORK_PROTOCOL.md)
+- [Windows 실행 문제 해결](docs/WINDOWS_TROUBLESHOOTING.md)
+
+프로젝트의 코드/문서 변경은 작업 전후로 `docs/WORK_LOG.md`에 기록합니다. AI 작업 기록 규칙은 `docs/AI_WORK_PROTOCOL.md`를 따릅니다.
+
 ## 프로젝트 구조
 
 ```text
