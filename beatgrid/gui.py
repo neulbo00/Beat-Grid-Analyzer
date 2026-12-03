@@ -411,6 +411,9 @@ class MainWindow(QMainWindow):
         self.offset.setRange(-1, 86400)
         self.offset.setDecimals(3)
         self.offset.setSpecialValueText("자동")
+        # QDoubleSpinBox otherwise starts at 0, which the analysis worker
+        # interprets as an explicit manual first-beat offset.
+        self.offset.setValue(-1)
         self.bpm_range_start = QDoubleSpinBox()
         self.bpm_range_start.setRange(0, 86400)
         self.bpm_range_start.setDecimals(3)
