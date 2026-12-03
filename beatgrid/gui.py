@@ -127,7 +127,8 @@ class Worker(QThread):
                             f"구간편차 {candidate['segment_spread']:.3f})"
                         )
                     self.message.emit(
-                        "Shadow BPM 진단(정답 판정 아님): " + " / ".join(summaries)
+                        f"Shadow BPM 진단(정답 판정 아님, 현재 {diagnostics.get('reference_bpm', analysis.bpm):.2f}): "
+                        + " / ".join(summaries)
                     )
                 elif diagnostics:
                     self.message.emit(
