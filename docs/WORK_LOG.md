@@ -489,3 +489,11 @@
 - 예상 영향: 기존 active 구간 탐지 동작은 그대로 유지하고, active가 없는 첫 윈도우를 평가하는 경로의 예외만 방지한다.
 - 검증 계획: 수정 전후 코드 흐름과 들여쓰기를 재확인하고, 가능한 경우 해당 함수의 두 분기에서 `sustain`이 항상 정의됨을 정적 확인한다. 이 환경에서는 Windows GUI 및 DAY1_M10.mp4 실영상 분석을 실행할 수 없으므로 사용자 재시험이 필요하다.
 
+## 2026-12-03 | 작업 완료 기록: 음악 시작 감지 sustain 초기화 오류 수정
+- 실제 원인: `detect_music_start()`의 RMS 활성 구간이 없는 `else` 경로에서 `sustain`을 사용하지만, 변수 초기화는 `if len(active)` 경로 안에만 있어 `UnboundLocalError`가 발생할 수 있었다.
+- 실제 변경: `sustain = max(1, int(round(1.5 * frames_per_second)))`를 `if len(active):` 조건문 바로 앞으로 이동했다. 두 분기 모두 동일한 sustain 길이를 사용하며, 임계값·활동률 기준·후보 선택 및 BPM/첫 박/Offset 계산은 변경하지 않았다.
+- GitHub 반영: 작업 시작 기록 커밋 `fcdab7e8acab4f8b0887d9f0f7c9cbcde16e38ec`; 분석기 수정 커밋 `35ba387d5b07c6883c01d2b17ee026841eaf3680`.
+- 재조회 확인: GitHub에서 수정된 `beatgrid/analyzer.py`를 다시 읽어 `sustain` 초기화가 두 분기보다 앞에 위치하고, 양쪽 경로에서 참조되는 것을 확인했다. 분석기 파일 content SHA는 `09585f09249c9ed7beaab1546edf56d5ff876df4`.
+- 검증 한계: 이번 환경에서는 전체 프로젝트 `py_compile`, 자동화 테스트, Windows GUI, DAY1_M10.mp4 실제 분석을 실행하지 못했다. 따라서 코드상 원인 수정은 확인했지만 사용자 파일에서 분석 성공 여부는 재시험이 필요하다.
+- 다음 단계: 최신 `beatgrid/analyzer.py`를 기존 프로젝트의 같은 경로에 덮어쓰고 앱을 재실행한 뒤 DAY1_M10.mp4를 다시 분석한다. 동일 오류가 재발하면 새 로그와 함께 확인한다.
+
