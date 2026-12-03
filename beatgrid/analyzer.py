@@ -244,16 +244,14 @@ def parse_timecode_seconds(
     """Convert HH:MM:SS:FF or HH:MM:SS;FF source TC to elapsed seconds."""
     if fps is None or fps <= 0:
         return None
-    match = re.fullmatch(r"(\\d{2,}):(\\d{2}):(\\d{2})([:;])(\\d{2})", value.strip())
+    match = re.fullmatch(r"(\d{2,}):(\d{2}):(\d{2})([:;])(\d{2})", value.strip())
     if not match:
         return None
     hours, minutes, seconds, separator, frames = match.groups()
     hours, minutes, seconds, frames = map(int, (hours, minutes, seconds, frames))
     if minutes >= 60 or seconds >= 60:
         return None
-    mode = "DF" if separator == ";" else fallback_mode
-    if mode not in {"DF", "NDF"}:
-        mode = "NDF"
+    mode = "DF" if separator == ";" else "NDF"
     nominal_fps = round(fps)
     if frames >= nominal_fps:
         return None
