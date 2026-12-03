@@ -107,9 +107,14 @@ class LyricsEditorDialog(QDialog):
         if self.files["json"].is_file():
             try:
                 payload = json.loads(self.files["json"].read_text(encoding="utf-8"))
-                if payload.get("format") == "beat-grid-analyzer-lyrics":
-                    timings = payload.get("timings", [])
-            except (OSError, json.JSONDecodeError):
+                if not isinstance(payload, dict) or payload.get("format") != "beat-grid-analyzer-lyrics":
+                    self.status.setText("가사 싱크 파일 형식이 올바르지 않습니다. TXT를 기준으로 다시 구성하세요.")
+                elif payload.get("media_path") and Path(payload["media_path"]).resolve() != self.analysis.path.resolve():
+                    self.status.setText("다른 원본 미디어에 연결된 싱크 파일입니다. 시간값은 불러오지 않습니다.")
+                else:
+                    candidate = payload.get("timings", [])
+                    timings = candidate if isinstance(candidate, list) else []
+            except (OSError, json.JSONDecodeError, TypeError, ValueError):
                 self.status.setText("기존 가사 싱크 파일을 읽지 못했습니다. TXT를 기준으로 다시 구성하세요.")
         self.text.setPlainText("\n".join(lines))
         self._set_rows(lines, timings)
@@ -124,7 +129,11 @@ class LyricsEditorDialog(QDialog):
             timing = timings[row] if row < len(timings) and isinstance(timings[row], dict) else {}
             for column, key in ((1, "start"), (2, "end")):
                 value = timing.get(key)
-                item = QTableWidgetItem("" if value is None else f"{float(value):.3f}")
+                try:
+                    display_value = "" if value is None else f"{float(value):.3f}"
+                except (TypeError, ValueError):
+                    display_value = ""
+                item = QTableWidgetItem(display_value)
                 item.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
                 self.table.setItem(row, column, item)
 
