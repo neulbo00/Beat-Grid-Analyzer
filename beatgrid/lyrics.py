@@ -2,11 +2,16 @@ from __future__ import annotations
 
 import json
 import math
+import re
+import tempfile
+from bisect import bisect_right
 from pathlib import Path
 
 from PySide6.QtCore import Qt, QUrl
 from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
 from PySide6.QtMultimediaWidgets import QVideoWidget
+from .analyzer import export_analysis
+
 from PySide6.QtWidgets import (
     QDialog, QDialogButtonBox, QHBoxLayout, QLabel, QMessageBox,
     QPushButton, QSlider, QSplitter, QStackedLayout, QTableWidget,
@@ -58,6 +63,44 @@ def build_lyrics_srt(lines: list[str], timings: list[dict], duration: float) -> 
     return "\n\n".join(blocks) + ("\n" if blocks else "")
 
 
+def _read_srt_cues(path: Path) -> list[tuple[int, int, str]]:
+    """Read SRT cues as media-relative millisecond intervals."""
+    if not path.is_file():
+        return []
+    raw = path.read_text(encoding="utf-8-sig")
+    lines = raw.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+    cues = []
+    index = 0
+    pattern = re.compile(r"^(\d{2}):(\d{2}):(\d{2}),(\d{3})$")
+    while index < len(lines):
+        if not lines[index].strip():
+            index += 1
+            continue
+        if lines[index].strip().isdigit():
+            index += 1
+        if index >= len(lines) or "-->" not in lines[index]:
+            index += 1
+            continue
+        start_text, end_text = lines[index].split("-->", 1)
+        def to_ms(value):
+            match = pattern.match(value.strip())
+            if not match:
+                raise ValueError(f"박자 SRT 시간 형식 오류: {value}")
+            h, m, sec, ms = map(int, match.groups())
+            return ((h * 60 + m) * 60 + sec) * 1000 + ms
+        start, end = to_ms(start_text), to_ms(end_text)
+        index += 1
+        body = []
+        while index < len(lines) and lines[index].strip():
+            body.append(lines[index].strip())
+            index += 1
+        text = "\n".join(body).strip()
+        if end > start and text:
+            cues.append((start, end, text))
+    cues.sort(key=lambda cue: (cue[0], cue[1]))
+    return cues
+
+
 class LyricsEditorDialog(QDialog):
     """Edit line-based lyrics and their media-relative timings while watching the source video."""
 
@@ -68,6 +111,18 @@ class LyricsEditorDialog(QDialog):
         self.files = lyrics_file_paths(project_path)
         self._seeking = False
         self._duration_ms = max(0, int(float(analysis.duration) * 1000))
+        self._temporary = tempfile.TemporaryDirectory(prefix="bga_lyrics_preview_")
+        self._beat_cues: list[tuple[int, int, str]] = []
+        self._beat_starts: list[int] = []
+        self._last_beat_text = None
+        generated = export_analysis(analysis, self._temporary.name, 8, "media")
+        beat_srt = next(
+            (item for item in generated if item.name.endswith("_보컬마커.srt")),
+            None,
+        )
+        if beat_srt is not None:
+            self._beat_cues = _read_srt_cues(beat_srt)
+            self._beat_starts = [cue[0] for cue in self._beat_cues]
 
         self.setWindowTitle(f"가사 편집 및 싱크 | {analysis.path.name}")
         self.resize(1180, 850)
@@ -130,15 +185,29 @@ class LyricsEditorDialog(QDialog):
         overlay_layout = QVBoxLayout(self.overlay)
         overlay_layout.setContentsMargins(22, 10, 22, 18)
         overlay_layout.addStretch(1)
+        bottom_row = QHBoxLayout()
+        bottom_row.setSpacing(14)
         self.preview_lyric = QLabel("")
         self.preview_lyric.setAlignment(Qt.AlignLeft | Qt.AlignBottom)
         self.preview_lyric.setWordWrap(True)
         self.preview_lyric.setTextFormat(Qt.PlainText)
         self.preview_lyric.setStyleSheet(
-            "QLabel { color: white; background: transparent; "
-            "font-size: 20px; font-weight: 600; }"
+            "QLabel { color: #ffffff; background-color: rgba(0, 0, 0, 185); "
+            "border: 1px solid rgba(255,255,255,100); border-radius: 5px; "
+            "padding: 6px 10px; font-size: 20px; font-weight: 700; }"
         )
-        overlay_layout.addWidget(self.preview_lyric)
+        self.preview_beat = QLabel("")
+        self.preview_beat.setAlignment(Qt.AlignRight | Qt.AlignBottom)
+        self.preview_beat.setWordWrap(True)
+        self.preview_beat.setTextFormat(Qt.PlainText)
+        self.preview_beat.setStyleSheet(
+            "QLabel { color: #ffffff; background-color: rgba(0, 0, 0, 195); "
+            "border: 1px solid rgba(255,255,255,120); border-radius: 5px; "
+            "padding: 6px 10px; font-size: 17px; font-weight: 700; }"
+        )
+        bottom_row.addWidget(self.preview_lyric, 1, Qt.AlignLeft | Qt.AlignBottom)
+        bottom_row.addWidget(self.preview_beat, 1, Qt.AlignRight | Qt.AlignBottom)
+        overlay_layout.addLayout(bottom_row)
         video_stack = QStackedLayout()
         video_stack.setStackingMode(QStackedLayout.StackAll)
         video_stack.addWidget(self.video_widget)
@@ -359,6 +428,15 @@ class LyricsEditorDialog(QDialog):
             f"{self._format_time(position)} / {self._format_time(self.player.duration())}"
         )
         self.update_preview_lyric()
+        cue_index = bisect_right(self._beat_starts, position) - 1
+        beat_text = ""
+        if cue_index >= 0:
+            start, end, text = self._beat_cues[cue_index]
+            if start <= position < end:
+                beat_text = text
+        if beat_text != self._last_beat_text:
+            self.preview_beat.setText(beat_text)
+            self._last_beat_text = beat_text
 
     def update_duration(self, duration: int):
         self._duration_ms = duration
@@ -455,4 +533,5 @@ class LyricsEditorDialog(QDialog):
 
     def closeEvent(self, event):
         self.player.stop()
+        self._temporary.cleanup()
         super().closeEvent(event)
