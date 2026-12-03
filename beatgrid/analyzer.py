@@ -15,6 +15,8 @@ from pathlib import Path
 import librosa
 import numpy as np
 
+from .waveform import save_waveform_cache
+
 SR = 22050
 HOP = 512
 BPM_MIN, BPM_MAX = 70.0, 180.0
@@ -1194,7 +1196,7 @@ def analyze(
             [value >= threshold for value in energies], min_run
         )
 
-        return Analysis(
+        analysis = Analysis(
             path=path,
             bpm=final_bpm,
             raw_bpm=raw_bpm,
@@ -1215,6 +1217,16 @@ def analyze(
             bpm_diagnostics=bpm_diagnostics,
             first_beat_diagnostics=first_beat_diagnostics,
         )
+        # The compact waveform is derived from the PCM already loaded for
+        # analysis. Cache failures must never invalidate the beat analysis.
+        try:
+            save_waveform_cache(path, y, sr, cancel_check)
+        except RuntimeError:
+            if cancel_check is not None and cancel_check():
+                raise AnalysisCancelled("파형 캐시 생성 중 분석이 취소되었습니다.")
+        except Exception:
+            pass
+        return analysis
     finally:
         if temporary_path:
             temporary_path.unlink(missing_ok=True)
