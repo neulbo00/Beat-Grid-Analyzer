@@ -9,7 +9,7 @@ from PySide6.QtCore import Qt, QUrl
 from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
 from PySide6.QtMultimediaWidgets import QVideoWidget
 from PySide6.QtWidgets import (
-    QDialog, QHBoxLayout, QLabel, QMessageBox, QPushButton,
+    QDialog, QHBoxLayout, QLabel, QPushButton,
     QSlider, QStackedLayout, QVBoxLayout, QWidget,
 )
 
@@ -123,6 +123,7 @@ class PreviewDialog(QDialog):
         bottom_row.setSpacing(20)
         self.lyric_label = QLabel("")
         self.lyric_label.setAlignment(Qt.AlignLeft | Qt.AlignBottom)
+        self.lyric_label.setTextFormat(Qt.PlainText)
         self.lyric_label.setWordWrap(True)
         self.lyric_label.setStyleSheet(
             "QLabel { color: white; background: transparent; "
@@ -130,6 +131,7 @@ class PreviewDialog(QDialog):
         )
         self.beat_label = QLabel("")
         self.beat_label.setAlignment(Qt.AlignRight | Qt.AlignBottom)
+        self.beat_label.setTextFormat(Qt.PlainText)
         self.beat_label.setWordWrap(True)
         self.beat_label.setStyleSheet(
             "QLabel { color: white; background: transparent; "
