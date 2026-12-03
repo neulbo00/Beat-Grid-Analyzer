@@ -148,7 +148,12 @@ def load_analysis_project(
 
     if not isinstance(payload, dict) or payload.get("format") != PROJECT_FORMAT:
         raise ValueError("Beat Grid Analyzer 프로젝트 파일이 아닙니다.")
-    if payload.get("schema_version") != PROJECT_SCHEMA_VERSION:
+    schema_version = payload.get("schema_version")
+    if (
+        isinstance(schema_version, bool)
+        or not isinstance(schema_version, int)
+        or schema_version != PROJECT_SCHEMA_VERSION
+    ):
         raise ValueError(
             f"지원하지 않는 프로젝트 형식 버전입니다: {payload.get('schema_version')}"
         )
