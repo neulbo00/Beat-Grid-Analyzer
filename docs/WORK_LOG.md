@@ -1070,3 +1070,15 @@
 - 관련 커밋: 작업 전 기록 `8655e151ec18b00e3ac339d6589a938c52543191`; 가사 폰트 `a434ad7f7f3ed2f169601dc77d392a8fd4d7b502`; 미리보기 폰트 `c616ca2e3f36e118e456721926c872441858158c`; 번인 폰트 `8507ad789d67fb45453c0b204a505d1c8d52ba9d`; 버전 `d4323161889ca10dd100f069157b9e8827064d3f`; README `093a47241003c03cb6ef08f179a3a98647d5e153`; PROJECT_SPEC `9102cac1fd5c22eb604777052fd27f75f96f44c3`.
 - 미검증 사항 및 남은 위험: Windows에서 실제 Meiryo 폰트 존재 여부, Qt 미리보기의 글자 모양/줄바꿈, FFmpeg/libass의 폰트 탐색 및 최종 MP4 렌더링은 실행하지 못했다. 대상 PC에 Meiryo가 없으면 시스템/렌더러의 대체 글꼴이 사용될 수 있다. 실제 결과 영상으로 확인이 필요하다.
 - 다음 테스트: beta.16 실행 후 가타카나 가사 한두 줄을 입력해 가사 편집창 미리보기와 메인 미리보기를 확인하고, 짧은 영상으로 번인해 글꼴이 Meiryo 계열 굵은 고딕으로 적용되는지 확인한다. 박자 표시 글꼴과 위치는 이전과 같아야 한다.
+
+## 2026-12-03 | 작업 시작 기록: 메인 미리보기 영상 프레임 직접 합성 구조로 전환
+
+- 사용자 요청: 메인 미리보기에서 박자 표시가 계속 보이지 않는 문제를 외부 기술 자료까지 확인하고, 구현 가능성이 충분하면 구조를 변경한다.
+- 사전 확인: `docs/AI_WORK_PROTOCOL.md`, 최신 `docs/WORK_LOG.md`, `beatgrid/preview.py`, `beatgrid/analyzer.py`, `beatgrid/gui.py`, `beatgrid/version.py`, `requirements.txt`, README 및 PROJECT_SPEC을 확인했다.
+- 기존 원인 후보: 메인 미리보기는 Windows에서 네이티브 영상 표면을 사용할 수 있는 `QVideoWidget` 위에 일반 QWidget/QLabel 오버레이를 겹친다. 같은 계열 오버레이가 beta.10/beta.11에서도 사용자 환경에서 표시되지 않았으므로, 단순 raise/geometry 변경은 재시도하지 않는다.
+- 외부 기술 검증: Qt 공식 문서상 `QMediaPlayer.setVideoSink(QVideoSink)`로 프레임을 전달받을 수 있고, `QVideoSink.videoFrameChanged`에서 프레임 단위로 접근할 수 있다. `QVideoFrame.paint(QPainter, QRectF, PaintOptions)`로 일반 QWidget의 페인트 이벤트 안에서 프레임을 그릴 수 있으며, 같은 QPainter 호출 뒤에 박자/가사 그래픽을 그리면 별도 네이티브 오버레이가 필요 없다. 공식 문서는 이 경로가 보통 하드웨어 가속 없이 렌더링될 수 있다고 경고하므로 CPU 사용량/재생 부드러움은 Windows 실측이 필요하다.
+- 변경 목적: 메인 미리보기 전용으로 QVideoWidget/자식 오버레이 구조를 제거하고, 일반 QWidget에서 QVideoFrame과 박자/가사를 같은 paintEvent에 합성한다. 박자 SRT 생성·파싱, 미디어 기준 시간축, 활성 큐 판정, 가사 SRT, 최종 FFmpeg 번인 코드는 변경하지 않는다.
+- 변경 예정: `beatgrid/preview.py`, `beatgrid/version.py`, README, `docs/PROJECT_SPEC.md`, 이 작업 일지.
+- 예상 영향: 메인 미리보기의 영상 출력 경로만 바뀐다. 분석 프로젝트 JSON, BPM/beat_times/first_beat_index/vocal_flags, SRT 파일 구조/시간값, 가사 싱크, 최종 MP4 번인 경로는 유지한다. CPU 기반 프레임 렌더링으로 고해상도/고프레임 영상에서 재생 부하가 늘 수 있다.
+- 검증 계획: 변경 코드의 구문 컴파일, QVideoSink 연결과 QVideoFrame.paint 기반 단일 위젯 합성, 박자/가사 활성 큐 갱신, 기존 SRT 파싱/내보내기/FFmpeg 번인 파일 비변경을 확인한다. 이 환경에서는 PySide6/Windows GUI를 실기동할 수 없으므로 영상 프레임 표시, 실제 박자 가시성, CPU 부하 및 오디오/영상 동기화는 사용자 PC에서 확인해야 한다.
+
