@@ -717,6 +717,224 @@ def detect_music_start(
     return best_candidate if best_candidate is not None else (None, None)
 
 
+
+def _autocorrelation_periodicity(envelope: np.ndarray, lag: int) -> float:
+    """Return normalized onset-envelope autocorrelation at one lag."""
+    if lag < 1 or len(envelope) <= lag + 2:
+        return 0.0
+    segment = np.asarray(envelope, dtype=np.float64)
+    segment = segment - float(np.mean(segment))
+    energy = float(np.dot(segment, segment))
+    if energy <= 1e-12:
+        return 0.0
+    return float(np.dot(segment[:-lag], segment[lag:]) / energy)
+
+
+def shadow_validate_bpm(
+    y: np.ndarray,
+    sr: int,
+    raw_bpm: float,
+    final_bpm: float,
+    cancel_check=None,
+) -> dict:
+    """Collect onset-periodicity evidence without changing BPM or beat times."""
+    _check_cancel(cancel_check)
+    if sr <= 0 or len(y) < sr * 4:
+        return {"status": "insufficient_audio", "candidates": []}
+
+    # Half-rate onset analysis limits memory for long concert recordings.
+    onset_y = np.asarray(y[::2], dtype=np.float32)
+    onset_sr = sr / 2.0
+    envelope = librosa.onset.onset_strength(
+        y=onset_y, sr=onset_sr, hop_length=HOP
+    ).astype(np.float64)
+    _check_cancel(cancel_check)
+    if len(envelope) < 32 or not np.all(np.isfinite(envelope)):
+        return {"status": "invalid_onset_envelope", "candidates": []}
+
+    envelope -= float(np.mean(envelope))
+    if float(np.dot(envelope, envelope)) <= 1e-10:
+        return {"status": "no_onset_periodicity", "candidates": []}
+
+    frame_rate = onset_sr / HOP
+    fft_size = 1 << (2 * len(envelope) - 1).bit_length()
+    spectrum = np.fft.rfft(envelope, n=fft_size)
+    autocorrelation = np.fft.irfft(
+        spectrum * np.conjugate(spectrum), n=fft_size
+    )[:len(envelope)]
+    if autocorrelation[0] <= 1e-12:
+        return {"status": "no_onset_periodicity", "candidates": []}
+    autocorrelation /= autocorrelation[0]
+
+    min_lag = max(2, int(math.floor(frame_rate * 60.0 / 300.0)))
+    max_lag = min(
+        len(envelope) // 4,
+        int(math.ceil(frame_rate * 60.0 / 30.0)),
+    )
+    if max_lag <= min_lag + 2:
+        return {"status": "insufficient_duration", "candidates": []}
+
+    peaks = []
+    for lag in range(min_lag + 1, max_lag):
+        if (
+            autocorrelation[lag] >= autocorrelation[lag - 1]
+            and autocorrelation[lag] > autocorrelation[lag + 1]
+        ):
+            peaks.append((float(autocorrelation[lag]), lag))
+    peaks.sort(reverse=True)
+
+    candidate_sources = {}
+    for _strength, lag in peaks[:12]:
+        bpm_value = 60.0 * frame_rate / lag
+        candidate_sources.setdefault(round(bpm_value, 2), set()).add("onset_acf")
+    related = (
+        (raw_bpm, "librosa_raw"),
+        (final_bpm, "existing_final"),
+        (raw_bpm / 2.0, "raw_half"),
+        (raw_bpm * 2.0, "raw_double"),
+        (final_bpm / 2.0, "final_half"),
+        (final_bpm * 2.0, "final_double"),
+    )
+    for value, source in related:
+        if math.isfinite(value) and 30.0 <= value <= 300.0:
+            candidate_sources.setdefault(round(float(value), 2), set()).add(source)
+
+    positive_scale = max(
+        float(np.percentile(np.maximum(envelope, 0.0), 95)), 1e-9
+    )
+    candidates = []
+    segment_count = 4
+    segment_size = len(envelope) // segment_count
+    for bpm_value, sources in candidate_sources.items():
+        _check_cancel(cancel_check)
+        lag_float = frame_rate * 60.0 / bpm_value
+        lag = int(round(lag_float))
+        if lag < min_lag or lag > max_lag:
+            continue
+        periodicity = float(autocorrelation[lag])
+
+        # Search phase separately: this is not used to select a BPM winner.
+        phase_values = []
+        phase_steps = 24
+        sample_count = max(1, int((len(envelope) - lag_float) / lag_float))
+        beat_numbers = np.arange(sample_count, dtype=np.float64)
+        for phase_index in range(phase_steps):
+            phase = phase_index * lag_float / phase_steps
+            positions = np.rint(phase + beat_numbers * lag_float).astype(int)
+            positions = positions[positions < len(envelope)]
+            if len(positions):
+                phase_values.append(
+                    float(np.mean(np.maximum(envelope[positions], 0.0)))
+                )
+        onset_alignment = (
+            max(phase_values) / positive_scale if phase_values else 0.0
+        )
+
+        segment_values = []
+        for segment_index in range(segment_count):
+            start = segment_index * segment_size
+            end = (
+                (segment_index + 1) * segment_size
+                if segment_index < segment_count - 1 else len(envelope)
+            )
+            segment_values.append(
+                _autocorrelation_periodicity(
+                    envelope[start:end], int(round(lag_float))
+                )
+            )
+        candidates.append({
+            "bpm": float(bpm_value),
+            "sources": sorted(sources),
+            "acf_periodicity": periodicity,
+            "onset_alignment": onset_alignment,
+            "segment_periodicity": segment_values,
+            "segment_median": float(np.median(segment_values)),
+            "segment_spread": float(np.std(segment_values)),
+        })
+
+    candidates.sort(
+        key=lambda item: (
+            item["acf_periodicity"],
+            item["segment_median"],
+            item["onset_alignment"],
+        ),
+        reverse=True,
+    )
+    return {
+        "status": "ok" if candidates else "no_candidates",
+        "method": "onset_strength_acf",
+        "frame_rate": float(frame_rate),
+        "duration_seconds": float(len(y) / sr),
+        "candidate_count": len(candidates),
+        "candidates": candidates[:12],
+        "interpretation": (
+            "관측 지표이며 BPM 정답 확률이 아닙니다. "
+            "박/반박 및 마디 수준은 음악적 해석이 필요합니다."
+        ),
+    }
+
+
+def validate_first_beat_phase(
+    y: np.ndarray,
+    sr: int,
+    detected_first_beat: float | None,
+    bpm: float,
+    cancel_check=None,
+) -> dict:
+    """Measure onset support around the detected anchor, apart from BPM ranking."""
+    if detected_first_beat is None or not math.isfinite(detected_first_beat):
+        return {"status": "no_anchor"}
+    if not 30.0 <= bpm <= 300.0 or len(y) < sr * 2:
+        return {"status": "insufficient_audio"}
+    _check_cancel(cancel_check)
+    onset_y = np.asarray(y[::2], dtype=np.float32)
+    onset_sr = sr / 2.0
+    envelope = librosa.onset.onset_strength(
+        y=onset_y, sr=onset_sr, hop_length=HOP
+    ).astype(np.float64)
+    _check_cancel(cancel_check)
+    if len(envelope) == 0 or float(np.max(envelope)) <= 1e-10:
+        return {"status": "no_onset_activity"}
+
+    period = 60.0 / bpm
+    frame_rate = onset_sr / HOP
+    anchor_frame = int(round(detected_first_beat * frame_rate))
+    tolerance = max(1, int(round(0.10 * frame_rate)))
+    support = []
+    distances = []
+    beat_count = int(max(
+        0.0, (len(y) / sr - detected_first_beat) / period
+    ))
+    for beat_number in range(beat_count):
+        if beat_number % 128 == 0:
+            _check_cancel(cancel_check)
+        expected = anchor_frame + int(round(beat_number * period * frame_rate))
+        if expected >= len(envelope):
+            break
+        left = max(0, expected - tolerance)
+        right = min(len(envelope), expected + tolerance + 1)
+        local = envelope[left:right]
+        peak_index = int(np.argmax(local)) + left
+        support.append(float(max(0.0, envelope[peak_index])))
+        distances.append(abs(peak_index - expected) / frame_rate)
+
+    if not support:
+        return {"status": "no_beat_samples"}
+    scale = max(
+        float(np.percentile(np.maximum(envelope, 0.0), 95)), 1e-9
+    )
+    return {
+        "status": "ok",
+        "anchor_seconds": float(detected_first_beat),
+        "bpm_reference": float(bpm),
+        "sample_count": len(support),
+        "mean_onset_support": float(np.mean(support) / scale),
+        "median_nearest_onset_distance_seconds": float(np.median(distances)),
+        "tolerance_seconds": float(tolerance / frame_rate),
+        "interpretation": "첫 박 위상 참고 지표이며 첫 박 정답 확률이 아닙니다.",
+    }
+
+
 def analyze(
     path: str | Path,
     bpm: float | None = None,
