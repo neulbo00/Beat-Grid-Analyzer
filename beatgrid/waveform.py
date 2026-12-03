@@ -37,21 +37,28 @@ def build_waveform_envelope(
         raise ValueError("파형 생성 입력은 모노 1차원 오디오여야 합니다.")
     if values.size == 0:
         raise ValueError("파형을 생성할 오디오 샘플이 없습니다.")
-    if not np.all(np.isfinite(values)):
-        raise ValueError("오디오 샘플에 유효하지 않은 숫자가 포함되어 있습니다.")
+    # Check long recordings in bounded chunks to avoid a file-sized
+    # temporary boolean array during finite-value validation.
+    for start in range(0, values.size, 1_000_000):
+        if not np.all(np.isfinite(values[start:start + 1_000_000])):
+            raise ValueError("오디오 샘플에 유효하지 않은 숫자가 포함되어 있습니다.")
 
     samples_per_bin = max(1, int(round(sample_rate / bins_per_second)))
-    bin_count = int(math.ceil(values.size / samples_per_bin))
-    padded_count = bin_count * samples_per_bin
-    if padded_count != values.size:
-        padded = np.empty(padded_count, dtype=np.float32)
-        padded[:values.size] = values
-        padded[values.size:] = values[-1]
-        values = padded
+    full_bin_count, remainder = divmod(values.size, samples_per_bin)
+    if full_bin_count:
+        complete = values[:full_bin_count * samples_per_bin].reshape(
+            full_bin_count, samples_per_bin
+        )
+        minimum = np.min(complete, axis=1).astype(np.float32, copy=False)
+        maximum = np.max(complete, axis=1).astype(np.float32, copy=False)
+    else:
+        minimum = np.empty(0, dtype=np.float32)
+        maximum = np.empty(0, dtype=np.float32)
 
-    frames = values.reshape(bin_count, samples_per_bin)
-    minimum = np.min(frames, axis=1).astype(np.float32, copy=False)
-    maximum = np.max(frames, axis=1).astype(np.float32, copy=False)
+    if remainder:
+        final_bin = values[full_bin_count * samples_per_bin:]
+        minimum = np.concatenate((minimum, np.asarray([np.min(final_bin)], dtype=np.float32)))
+        maximum = np.concatenate((maximum, np.asarray([np.max(final_bin)], dtype=np.float32)))
     return minimum, maximum, samples_per_bin / float(sample_rate)
 
 
