@@ -121,6 +121,21 @@ def _read_srt_cues(path: Path) -> list[tuple[int, int, str]]:
     return cues
 
 
+class LyricsPlainTextEdit(QTextEdit):
+    """Paste clipboard text only, ignoring Excel/office rich HTML table formatting."""
+
+    def insertFromMimeData(self, source):
+        if source is not None and source.hasText():
+            text = source.text()
+            # Normalize line endings and Excel cell separators. Keep row breaks,
+            # because one text line represents one lyric cue.
+            text = text.replace("\\r\\n", "\\n").replace("\\r", "\\n")
+            text = text.replace("\\t", " ")
+            super().insertPlainText(text)
+            return
+        super().insertFromMimeData(source)
+
+
 class TCCueMonitorDialog(QDialog):
     """Show the exact lyric and beat overlay content for the current media TC."""
 
@@ -347,7 +362,7 @@ class LyricsEditorDialog(QDialog):
         text_layout = QVBoxLayout(text_panel)
         text_layout.setContentsMargins(0, 0, 0, 0)
         text_layout.addWidget(QLabel("가사 원문 (줄바꿈 한 줄 = 가사 한 항목)"))
-        self.text = QTextEdit()
+        self.text = LyricsPlainTextEdit()
         self.text.setPlaceholderText("가사를 붙여넣으세요. 한 줄이 SRT 한 항목이 됩니다.")
         text_layout.addWidget(self.text, 1)
         self.refresh_btn = QPushButton("TXT 내용으로 가사 목록 갱신")
