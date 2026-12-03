@@ -28,6 +28,15 @@ class WaveformEnvelopeTests(unittest.TestCase):
         self.assertAlmostEqual(float(minimum[4]), -0.75)
         self.assertAlmostEqual(float(maximum[4]), 0.0)
 
+    def test_partial_final_bin_is_preserved_without_zero_padding(self):
+        samples = np.zeros(1003, dtype=np.float32)
+        samples[-1] = 0.4
+        minimum, maximum, _bin_duration = build_waveform_envelope(
+            samples, sample_rate=1000, bins_per_second=10
+        )
+        self.assertEqual(len(minimum), 11)
+        self.assertAlmostEqual(float(maximum[-1]), 0.4)
+
     def test_empty_or_invalid_audio_is_rejected(self):
         with self.assertRaises(ValueError):
             build_waveform_envelope(np.array([], dtype=np.float32), 22050)
