@@ -117,6 +117,30 @@ class Worker(QThread):
                     f"완료: {Path(path).name} / BPM {analysis.bpm:.2f}"
                     f" / {len(analysis.vocal_flags)}박"
                 )
+                diagnostics = analysis.bpm_diagnostics or {}
+                if diagnostics.get("status") == "ok":
+                    summaries = []
+                    for candidate in diagnostics.get("candidates", [])[:5]:
+                        summaries.append(
+                            f"{candidate['bpm']:.2f} "
+                            f"(ACF {candidate['acf_periodicity']:.3f}, "
+                            f"구간편차 {candidate['segment_spread']:.3f})"
+                        )
+                    self.message.emit(
+                        "Shadow BPM 진단(정답 판정 아님): " + " / ".join(summaries)
+                    )
+                elif diagnostics:
+                    self.message.emit(
+                        f"Shadow BPM 진단: {diagnostics.get('status', '결과 없음')}"
+                    )
+                phase = analysis.first_beat_diagnostics or {}
+                if phase.get("status") == "ok":
+                    self.message.emit(
+                        "첫 박 위상 참고: 평균 onset 지지 "
+                        f"{phase['mean_onset_support']:.3f} / "
+                        f"중앙 onset 거리 "
+                        f"{phase['median_nearest_onset_distance_seconds']:.3f}초"
+                    )
                 if analysis.srt_export_warning:
                     self.message.emit(analysis.srt_export_warning)
                 elif self.settings.get("srt_time_basis") == "source":
