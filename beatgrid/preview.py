@@ -88,6 +88,21 @@ class PreviewDialog(QDialog):
 
         self.setWindowTitle(f"미리보기 | {self.video_path.name}")
         self.resize(1100, 700)
+        self.setMinimumSize(800, 520)
+        self.setStyleSheet("""
+            QDialog, QWidget { background-color: #20242b; color: #f0f2f6; font-size: 10pt; }
+            QLabel { color: #f0f2f6; background: transparent; }
+            QPushButton {
+                background-color: #344256; color: #ffffff;
+                border: 1px solid #60738b; border-radius: 5px; padding: 7px 12px;
+            }
+            QPushButton:hover { background-color: #40536c; }
+            QSlider::groove:horizontal { height: 6px; background: #46515f; border-radius: 3px; }
+            QSlider::sub-page:horizontal { background: #6d9bc8; border-radius: 3px; }
+            QSlider::handle:horizontal {
+                background: #e4edf7; width: 13px; margin: -5px 0; border-radius: 6px;
+            }
+        """)
 
         analysis, output_settings, warning = load_analysis_project(self.project_path)
         if analysis.path.resolve() != self.video_path:
@@ -126,16 +141,18 @@ class PreviewDialog(QDialog):
         self.lyric_label.setTextFormat(Qt.PlainText)
         self.lyric_label.setWordWrap(True)
         self.lyric_label.setStyleSheet(
-            "QLabel { color: white; background: transparent; "
-            "font-size: 20px; font-weight: 600; }"
+            "QLabel { color: #ffffff; background-color: rgba(0, 0, 0, 190); "
+            "border: 1px solid rgba(255,255,255,110); border-radius: 5px; "
+            "padding: 6px 10px; font-size: 20px; font-weight: 700; }"
         )
         self.beat_label = QLabel("")
         self.beat_label.setAlignment(Qt.AlignRight | Qt.AlignBottom)
         self.beat_label.setTextFormat(Qt.PlainText)
         self.beat_label.setWordWrap(True)
         self.beat_label.setStyleSheet(
-            "QLabel { color: white; background: transparent; "
-            "font-size: 17px; font-weight: 600; }"
+            "QLabel { color: #ffffff; background-color: rgba(0, 0, 0, 205); "
+            "border: 1px solid rgba(255,255,255,125); border-radius: 5px; "
+            "padding: 6px 10px; font-size: 17px; font-weight: 700; }"
         )
         bottom_row.addWidget(self.lyric_label, 1, Qt.AlignLeft | Qt.AlignBottom)
         bottom_row.addWidget(self.beat_label, 1, Qt.AlignRight | Qt.AlignBottom)
