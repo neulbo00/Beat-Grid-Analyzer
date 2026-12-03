@@ -180,16 +180,22 @@ def burn_subtitles(
             lyric_srt = work_dir / "lyrics.srt"
             if lyric_source.is_file():
                 lyric_text = lyric_source.read_text(encoding="utf-8-sig")
-                if not _SRT_CUE.search(lyric_text):
+                if lyric_text.strip() and not _SRT_CUE.search(lyric_text):
                     raise ValueError(
                         f"가사 SRT에 유효한 타임코드가 없습니다: {lyric_source}"
                     )
-                shutil.copyfile(lyric_source, lyric_srt)
-                video_filter = (
-                    "setpts=PTS-STARTPTS,"
-                    "subtitles=captions.srt:force_style=Alignment=3\\,MarginV=30\\,MarginR=40,"
-                    "subtitles=lyrics.srt:force_style=Alignment=1\\,MarginV=30\\,MarginL=40"
-                )
+                if lyric_text.strip() and _SRT_CUE.search(lyric_text):
+                    shutil.copyfile(lyric_source, lyric_srt)
+                    video_filter = (
+                        "setpts=PTS-STARTPTS,"
+                        "subtitles=captions.srt:force_style=Alignment=3\\,MarginV=30\\,MarginR=40,"
+                        "subtitles=lyrics.srt:force_style=Alignment=1\\,MarginV=30\\,MarginL=40"
+                    )
+                else:
+                    video_filter = (
+                        "setpts=PTS-STARTPTS,"
+                        "subtitles=captions.srt:force_style=Alignment=3\\,MarginV=30\\,MarginR=40"
+                    )
             else:
                 video_filter = (
                     "setpts=PTS-STARTPTS,"
