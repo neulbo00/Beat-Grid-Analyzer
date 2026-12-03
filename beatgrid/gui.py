@@ -35,6 +35,7 @@ from PySide6.QtWidgets import (
 from .analyzer import (
     AnalysisCancelled, SUPPORTED_EXTS, analyze, export_analysis, read_overrides,
 )
+from .version import VERSION
 
 
 class Worker(QThread):
@@ -120,7 +121,7 @@ class Worker(QThread):
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("Beat Grid Analyzer | 가사지용 비트 분석기")
+        self.setWindowTitle(f"Beat Grid Analyzer v{VERSION} | 가사지용 비트 분석기")
         self.resize(1250, 820)
         self.paths: list[str] = []
         self.last_results = []
@@ -219,6 +220,7 @@ class MainWindow(QMainWindow):
         self.log.setReadOnly(True)
         self.log.setMaximumHeight(115)
         right_layout.addWidget(self.log)
+        self.log.append(f"Beat Grid Analyzer v{VERSION} 시작")
 
         edit_header = QHBoxLayout()
         edit_header.addWidget(QLabel("박 단위 보컬 구간 검수"))
