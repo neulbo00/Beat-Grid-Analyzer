@@ -1471,10 +1471,10 @@
   - 같은 진단 함수 본문을 120 BPM 합성 펄스 신호에 실행해 120 BPM 후보가 포함되는 것과 주변/하위 주기 후보가 함께 나타나는 것을 확인했다. 자동으로 한 후보를 정답 처리하지 않는 것이 필요함을 확인했다.
   - 저장소에 반영한 `validate_first_beat_phase()` 함수 본문도 격리 Python 테스트 하네스에서 실행했다. M04의 2.2291초 앵커, 143.5546875 BPM 조건에서 531개 예상 박 샘플, 평균 onset 지지 약 0.793, 중앙 최근접 onset 거리 약 0.046초를 산출했다. 이는 위상 참고값이며 정답 확률이 아니다.
   - 동일 함수에서 무음 신호가 `no_onset_periodicity`, 2초 입력이 `insufficient_audio`로 분류되는 것을 실행 확인했다.
-  - 소스 정적 검토: 기존 BPM 추정 호출, 첫 박 계산, beat grid 산식은 진단 결과를 사용하지 않는다. 신규 JSON 필드는 선택적이며 스키마 버전은 1로 유지된다.
+  - 진단 결과 dict를 `json.dumps(..., allow_nan=False)`로 직렬화하고 다시 읽는 round-trip을 확인했다. 소스 정적 검토에서도 기존 BPM 추정 호출, 첫 박 계산, beat grid 산식은 진단 결과를 사용하지 않으며 신규 JSON 필드는 선택적이고 스키마 버전은 1로 유지됨을 확인했다.
   - GitHub에서 변경된 코드/문서/버전 파일을 재조회했다. GitHub commit status API에서는 실행된 CI 상태가 반환되지 않았다.
 - 미검증 사항 및 남은 위험:
-  - 위 M04/합성 신호 진단값은 구현 로직의 수치 프로토타입 확인이며, Windows GUI에서 실제 `analyze()`를 구동한 통합 테스트 결과는 아니다. 전체 앱의 Python compile/test suite도 이 환경에서 실행하지 못했다.
+  - M04/합성 신호 테스트는 저장소의 진단 helper 함수 본문을 격리 Python 하네스에서 실행한 함수 단위 검증이다. Windows GUI에서 실제 `analyze()` 전체 흐름을 구동한 통합 테스트는 아니며, 전체 앱의 Python compile/test suite도 이 환경에서 실행하지 못했다.
   - Windows PySide6 GUI, 대용량 장시간 파일의 추가 처리 시간/메모리, 사용자 FFmpeg 영상 분석/번인, 실제 화면 로그 표시는 미검증이다.
   - 현재 진단은 기존 beat tracker와 다른 입력 표현(HPSS 퍼커시브가 아닌 원본 믹스)을 쓰지만, onset-strength 계열 특징을 사용하는 별도 ACF 경로다. 완전히 독립된 두 번째 beat-tracking 엔진은 아니다. Essentia 등 다른 엔진은 샘플레이트/배포 조건과 여러 곡의 정답 세트로 별도 비교해야 한다.
   - 정답 라벨이 있는 여러 장르/템포의 검증세트가 아직 없다. M04 한 곡으로 자동 선택 규칙이나 가중치를 튜닝하지 않는다.
@@ -1483,7 +1483,9 @@
   - ACF 진단 함수: `cecfdca955e98b606f28e80c56173f257545f945`
   - 분석 경로 연결: `f7480b5ec0ec1de256aeb561baf5584c2350f84f`
   - GUI 진단 로그: `a28adbfc175bead950656c504aa3dde4dee932fd`
-  - 요구사항/README/버전 반영을 포함한 후속 커밋은 저장소 main에 연속 반영했다.
+  - 공유 onset envelope 적용: `0fc1f043b1b9240bdcfdb850e60b94a92fab81e5`
+  - 공유 envelope 샘플레이트 초기화 수정: `60b3ecffbeb2e53c001c75a5bc4d134d83179edc`
+  - 요구사항/README/버전 및 후속 보완 커밋은 저장소 main에 연속 반영했다.
 - 다음 작업:
   1. 정답 BPM/카운트 기준을 확인할 수 있는 여러 대표 음원으로 Shadow Validation 결과를 수집한다.
   2. ACF 외에 Essentia multi-feature 또는 대역별 spectral-flux 기반 후보를 비교해, 같은 신호 표현을 공유하는 한계를 줄인다.
