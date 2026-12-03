@@ -161,5 +161,6 @@ def load_waveform_cache(media_path: str | Path) -> dict | None:
             "duration_seconds": duration,
             "cache_path": cache_path,
         }
-    except (OSError, ValueError, KeyError, TypeError, json.JSONDecodeError):
+    except Exception:
+        # Corrupt, truncated, or incompatible caches are disposable.
         return None
