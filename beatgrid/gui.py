@@ -620,12 +620,16 @@ class MainWindow(QMainWindow):
             analysis,
             analysis.path.parent / "output_timecodes",
             self.beats_per_line,
+            self.srt_time_basis.currentData(),
         )
+        if analysis.srt_export_warning:
+            self.log.append(analysis.srt_export_warning)
         self.log.append(f"수정 판정 저장 완료: {analysis.path.name}")
         QMessageBox.information(
             self,
             "저장 완료",
-            "수정한 박 단위 판정을 반영해 TXT / SRT / CSV를 다시 출력했습니다.",
+            "수정한 박 단위 판정을 반영해 결과를 다시 출력했습니다.\n"
+            + ("원본 TC를 읽지 못해 SRT는 생략했습니다." if analysis.srt_export_warning else "SRT 시간 기준: " + str(self.srt_time_basis.currentText())),
         )
 
 
