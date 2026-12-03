@@ -126,9 +126,10 @@ class Worker(QThread):
                             f"{phase_stability:.2f}"
                             if isinstance(phase_stability, (int, float)) else "n/a"
                         )
-                        local_bpms = ",".join(
-                            f"{value:.1f}" if isinstance(value, (int, float)) else "-"
-                            for value in candidate.get("segment_peak_bpm", [])
+                        local_bpms = " | ".join(
+                            "/".join(f"{value:.1f}" for value in section[:3])
+                            if section else "-"
+                            for section in candidate.get("segment_peak_bpm", [])
                         )
                         summaries.append(
                             f"{candidate['bpm']:.2f} "
