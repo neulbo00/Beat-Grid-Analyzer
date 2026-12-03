@@ -736,18 +736,22 @@ def shadow_validate_bpm(
     raw_bpm: float,
     final_bpm: float,
     cancel_check=None,
+    onset_envelope: np.ndarray | None = None,
 ) -> dict:
     """Collect onset-periodicity evidence without changing BPM or beat times."""
     _check_cancel(cancel_check)
     if sr <= 0 or len(y) < sr * 4:
         return {"status": "insufficient_audio", "candidates": []}
 
-    # Half-rate onset analysis limits memory for long concert recordings.
-    onset_y = np.asarray(y[::2], dtype=np.float32)
-    onset_sr = sr / 2.0
-    envelope = librosa.onset.onset_strength(
-        y=onset_y, sr=onset_sr, hop_length=HOP
-    ).astype(np.float64)
+    if onset_envelope is None:
+        # Half-rate onset analysis limits memory for long concert recordings.
+        onset_y = np.asarray(y[::2], dtype=np.float32)
+        onset_sr = sr / 2.0
+        envelope = librosa.onset.onset_strength(
+            y=onset_y, sr=onset_sr, hop_length=HOP
+        ).astype(np.float64)
+    else:
+        envelope = np.asarray(onset_envelope, dtype=np.float64).copy()
     _check_cancel(cancel_check)
     if len(envelope) < 32 or not np.all(np.isfinite(envelope)):
         return {"status": "invalid_onset_envelope", "candidates": []}
@@ -882,6 +886,7 @@ def validate_first_beat_phase(
     detected_first_beat: float | None,
     bpm: float,
     cancel_check=None,
+    onset_envelope: np.ndarray | None = None,
 ) -> dict:
     """Measure onset support around the detected anchor, apart from BPM ranking."""
     if detected_first_beat is None or not math.isfinite(detected_first_beat):
@@ -889,11 +894,14 @@ def validate_first_beat_phase(
     if not 30.0 <= bpm <= 300.0 or len(y) < sr * 2:
         return {"status": "insufficient_audio"}
     _check_cancel(cancel_check)
-    onset_y = np.asarray(y[::2], dtype=np.float32)
-    onset_sr = sr / 2.0
-    envelope = librosa.onset.onset_strength(
-        y=onset_y, sr=onset_sr, hop_length=HOP
-    ).astype(np.float64)
+    if onset_envelope is None:
+        onset_y = np.asarray(y[::2], dtype=np.float32)
+        onset_sr = sr / 2.0
+        envelope = librosa.onset.onset_strength(
+            y=onset_y, sr=onset_sr, hop_length=HOP
+        ).astype(np.float64)
+    else:
+        envelope = np.asarray(onset_envelope, dtype=np.float64)
     _check_cancel(cancel_check)
     if len(envelope) == 0 or float(np.max(envelope)) <= 1e-10:
         return {"status": "no_onset_activity"}
@@ -1036,11 +1044,24 @@ def analyze(
         bpm_diagnostics = None
         first_beat_diagnostics = None
         try:
+            # Reuse one half-rate onset envelope for BPM and phase diagnostics.
+            shared_onset = librosa.onset.onset_strength(
+                y=np.asarray(y[::2], dtype=np.float32),
+                sr=sr / 2.0,
+                hop_length=HOP,
+            ).astype(np.float64)
+            _check_cancel(cancel_check)
+            onset_frame_rate = (sr / 2.0) / HOP
+            onset_start = int(round(range_start * onset_frame_rate))
+            onset_end = int(round(range_end * onset_frame_rate))
+            bpm_onset_segment = shared_onset[onset_start:onset_end]
             bpm_diagnostics = shadow_validate_bpm(
-                bpm_segment, sr, raw_bpm, final_bpm, cancel_check
+                bpm_segment, sr, raw_bpm, final_bpm, cancel_check,
+                onset_envelope=bpm_onset_segment,
             )
             first_beat_diagnostics = validate_first_beat_phase(
-                y, sr, detected_offset, final_bpm, cancel_check
+                y, sr, detected_offset, final_bpm, cancel_check,
+                onset_envelope=shared_onset,
             )
         except AnalysisCancelled:
             raise
