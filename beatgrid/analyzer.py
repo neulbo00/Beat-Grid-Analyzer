@@ -836,17 +836,79 @@ def shadow_validate_bpm(
         )
 
         segment_values = []
+        segment_alignment_values = []
+        segment_phase_values = []
+        segment_peak_bpms = []
+        segment_peak_strengths = []
         for segment_index in range(segment_count):
             start = segment_index * segment_size
             end = (
                 (segment_index + 1) * segment_size
                 if segment_index < segment_count - 1 else len(envelope)
             )
+            segment = envelope[start:end]
             segment_values.append(
                 _autocorrelation_periodicity(
-                    envelope[start:end], int(round(lag_float))
+                    segment, int(round(lag_float))
                 )
             )
+
+            # Independently optimize phase inside each segment. The phase is
+            # expressed on the same global time origin so agreement across
+            # sections can be measured without shifting each section to zero.
+            local_phase_scores = []
+            for phase_index in range(phase_steps):
+                phase = phase_index * lag_float / phase_steps
+                first_n = int(math.ceil((start - phase) / lag_float))
+                last_n = int(math.floor((end - 1 - phase) / lag_float))
+                if last_n < first_n:
+                    continue
+                positions = np.rint(
+                    phase + np.arange(first_n, last_n + 1) * lag_float
+                ).astype(int)
+                positions = positions[(positions >= start) & (positions < end)]
+                if len(positions):
+                    local_phase_scores.append((
+                        float(np.mean(np.maximum(envelope[positions], 0.0))),
+                        float(phase),
+                    ))
+            if local_phase_scores:
+                best_score, best_phase = max(local_phase_scores, key=lambda item: item[0])
+                segment_alignment_values.append(best_score / positive_scale)
+                segment_phase_values.append(best_phase)
+
+            # A separate local ACF peak is a tempo-change diagnostic, not a
+            # replacement tempo map and not a vote for the global BPM.
+            if len(segment) > max_lag + 3:
+                local_peaks = []
+                for local_lag in range(min_lag + 1, min(max_lag, len(segment) - 1)):
+                    local_strength = _autocorrelation_periodicity(segment, local_lag)
+                    if (
+                        local_strength > 0.05
+                        and local_strength >= _autocorrelation_periodicity(segment, local_lag - 1)
+                        and local_strength > _autocorrelation_periodicity(segment, local_lag + 1)
+                    ):
+                        local_peaks.append((local_strength, local_lag))
+                if local_peaks:
+                    local_strength, local_lag = max(local_peaks)
+                    segment_peak_bpms.append(float(60.0 * frame_rate / local_lag))
+                    segment_peak_strengths.append(float(local_strength))
+                else:
+                    segment_peak_bpms.append(None)
+                    segment_peak_strengths.append(None)
+            else:
+                segment_peak_bpms.append(None)
+                segment_peak_strengths.append(None)
+
+        if len(segment_phase_values) >= 2:
+            phase_angles = (
+                2.0 * np.pi * np.asarray(segment_phase_values, dtype=np.float64)
+                / lag_float
+            )
+            phase_stability = float(abs(np.mean(np.exp(1j * phase_angles))))
+        else:
+            phase_stability = None
+
         candidates.append({
             "bpm": float(bpm_value),
             "sources": sorted(sources),
@@ -855,6 +917,14 @@ def shadow_validate_bpm(
             "segment_periodicity": segment_values,
             "segment_median": float(np.median(segment_values)),
             "segment_spread": float(np.std(segment_values)),
+            "segment_onset_alignment": segment_alignment_values,
+            "segment_alignment_spread": (
+                float(np.std(segment_alignment_values))
+                if segment_alignment_values else None
+            ),
+            "phase_stability": phase_stability,
+            "segment_peak_bpm": segment_peak_bpms,
+            "segment_peak_acf": segment_peak_strengths,
         })
 
     candidates.sort(
