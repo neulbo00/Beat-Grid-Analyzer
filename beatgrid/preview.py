@@ -14,7 +14,7 @@ from PySide6.QtWidgets import (
 )
 
 from .analyzer import export_analysis, load_analysis_project
-from .lyrics import lyrics_file_paths
+from .lyrics import LYRIC_FONT_FAMILY, lyrics_file_paths
 
 
 class OverlayVideoWidget(QVideoWidget):
@@ -164,7 +164,7 @@ class PreviewDialog(QDialog):
         self.lyric_label.setStyleSheet(
             "QLabel { color: #ffffff; background-color: rgba(0, 0, 0, 190); "
             "border: 1px solid rgba(255,255,255,110); border-radius: 5px; "
-            "padding: 6px 10px; font-size: 20px; font-weight: 700; }"
+            f'padding: 6px 10px; font-family: "{LYRIC_FONT_FAMILY}"; font-size: 20px; font-weight: 700; }}'
         )
         self.beat_label = QLabel("")
         self.beat_label.setAlignment(Qt.AlignRight | Qt.AlignBottom)
