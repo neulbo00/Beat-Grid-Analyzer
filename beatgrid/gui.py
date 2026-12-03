@@ -562,7 +562,9 @@ class MainWindow(QMainWindow):
         return analysis.path.parent / "output_timecodes"
 
     def _persist_project(self, analysis, output_dir: Path) -> Path:
-        project_file = analysis_project_path(analysis, output_dir)
+        project_file = self.analysis_project_files.get(id(analysis))
+        if project_file is None:
+            project_file = analysis_project_path(analysis, output_dir)
         saved_path = save_analysis_project(
             analysis, project_file, self._current_output_settings()
         )
