@@ -589,12 +589,18 @@ def export_analysis(
     if srt_time_basis not in {"media", "source"}:
         raise ValueError("알 수 없는 SRT 시간 기준입니다.")
     source_base = 0.0
+    skip_srt = False
     if srt_time_basis == "source":
-        if result.source_start_timecode is None or result.source_start_seconds is None:
+        if result.path.suffix.lower() in AUDIO_EXTS:
+            result.srt_export_warning = (
+                "음원 파일에는 원본 영상 TC가 없어 미디어 시작 기준으로 SRT를 출력합니다."
+            )
+        elif result.source_start_timecode is None or result.source_start_seconds is None:
             result.srt_export_warning = (
                 "원본 TC 기준 SRT 생략: 영상 시작 TC를 읽지 못했거나 "
                 "FPS/DF-NDF 변환이 불가능합니다."
             )
+            skip_srt = True
         else:
             source_base = result.source_start_seconds
     if beats_per_line < 1:
@@ -667,7 +673,7 @@ def export_analysis(
         (start, end) for start, end in display_groups if start >= anchor
     ]
 
-    if not result.srt_export_warning:
+    if not skip_srt:
         with srt_path.open("w", encoding="utf-8") as handle:
             cue_number = 1
             for group_index, (first_beat_index, end_beat_index) in enumerate(
@@ -728,7 +734,7 @@ def export_analysis(
                 int(auto_flag), int(final_flag), f"{energy:.6f}",
             ])
 
-    return [text_path, csv_path] if result.srt_export_warning else [text_path, srt_path, csv_path]
+    return [text_path, csv_path] if skip_srt else [text_path, srt_path, csv_path]
 
 
 def read_overrides(folder: Path) -> dict:
