@@ -362,3 +362,10 @@
 - 중요 한계: SRT에는 DF/NDF 플래그를 저장할 수 없다. 이 수정은 SRT 큐 시간을 판독된 프레임레이트의 프레임 경계에 맞추는 것이며, Premiere의 DF/NDF 타임코드 표시는 시퀀스 설정을 따른다. 타임코드 태그가 없는 파일은 사용자가 GUI 대체값을 지정해야 하며, 이 선택값은 SRT 밀리초 값 자체를 바꾸지 않는다.
 - GitHub 반영: 작업 전 기록 커밋 `3585f015b19e26e5c1c1fd7f05ea214a46e73132`; analyzer 수정 `5b5389d62097fbbe2c29e8ad1ae46f7acc353244`; GUI 수정 `b644716b24acbd691e72980eeba3b66ba61bbdd2`; 요구사항 문서 수정 `4827aaac54d364463d063fa8ac33231124bcb802`.
 - 다음 단계: 최신 `beatgrid/analyzer.py`, `beatgrid/gui.py`를 기존 프로젝트 폴더의 동일 경로에 덮어쓰고 프로그램을 재실행한다. 우선 DF 메타데이터가 있는 29.97 또는 59.94 원본 한 개와 메타데이터가 없는/모호한 원본 한 개로 로그 및 SRT를 확인한 뒤 Premiere에서 실제 싱크를 검증한다.
+
+
+## 2026-12-03 | 추가 작업 시작 기록: FFprobe 스트림 직접 timecode 필드도 판독
+- 사후 재검토: FFprobe 공식 문서는 MPEG GOP 타임코드가 스트림 상세 정보의 `timecode` 필드로 제공될 수 있다고 명시한다. 현재 구현은 스트림/컨테이너 tags만 확인하므로 이 직접 필드를 놓칠 수 있다.
+- 변경 목적: 스트림의 최상위 `timecode` 필드도 판독 후보에 포함해 포맷별 메타데이터 접근 경로 차이를 보완한다.
+- 변경 예정: `beatgrid/analyzer.py`의 FFprobe timecode 수집 로직과 `docs/WORK_LOG.md`.
+- 검증: GitHub 재조회로 수정 여부를 확인한다. 실제 GOP 타임코드 포함 방송 파일에서의 FFprobe 출력은 사용자 파일로 확인해야 한다.
