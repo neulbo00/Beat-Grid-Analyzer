@@ -437,7 +437,8 @@ def analyze(
         if music_segment_is_usable:
             _check_cancel(cancel_check)
             _, music_beat_frames = librosa.beat.beat_track(
-                y=music_segment, sr=sr, hop_length=HOP, start_bpm=120
+                y=music_segment, sr=sr, hop_length=HOP,
+                start_bpm=120, trim=False,
             )
             _check_cancel(cancel_check)
             music_beat_times = librosa.frames_to_time(
