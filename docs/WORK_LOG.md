@@ -369,3 +369,9 @@
 - 변경 목적: 스트림의 최상위 `timecode` 필드도 판독 후보에 포함해 포맷별 메타데이터 접근 경로 차이를 보완한다.
 - 변경 예정: `beatgrid/analyzer.py`의 FFprobe timecode 수집 로직과 `docs/WORK_LOG.md`.
 - 검증: GitHub 재조회로 수정 여부를 확인한다. 실제 GOP 타임코드 포함 방송 파일에서의 FFprobe 출력은 사용자 파일로 확인해야 한다.
+
+
+## 2026-12-03 | 추가 작업 완료 기록: FFprobe 스트림 직접 timecode 필드도 판독
+- 실제 변경: `beatgrid/analyzer.py`에서 각 스트림의 최상위 `timecode` 필드도 판독 후보에 추가했다. 이제 MPEG GOP에서 직접 노출되는 timecode와 MOV 등에서 제공되는 stream tags, 컨테이너 tags를 모두 확인한다.
+- 검증: GitHub에서 analyzer를 다시 조회해 직접 필드 수집 코드가 반영된 것을 확인했다. 실제 MPEG GOP timecode가 포함된 사용자 영상에서 값이 추출되는지는 아직 실파일 검증이 필요하다.
+- GitHub 반영: 추가 작업 전 기록 `bf5455a40a455f23507952ae625deeefe720a261`; analyzer 보완 `f6ccfa9b3825dd8b8f6ca0a494150241e7298f49`.
