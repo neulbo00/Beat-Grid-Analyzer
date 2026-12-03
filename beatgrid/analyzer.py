@@ -45,6 +45,9 @@ class Analysis:
     video_fps: float | None = None
     timecode_mode: str = "unknown"
     timecode_source: str = "없음"
+    music_start: float | None = None
+    music_start_confidence: float | None = None
+    detected_first_beat: float | None = None
 
 
 def format_tc(seconds: float, srt: bool = False) -> str:
@@ -259,6 +262,103 @@ def smooth_flags(flags: list[bool], min_run: int) -> list[bool]:
         result[start:end] = [replacement] * (end - start)
 
 
+def detect_music_start(
+    y: np.ndarray, sr: int
+) -> tuple[float | None, float | None]:
+    """Estimate music onset from sustained energy and periodic onset strength.
+
+    This is deliberately conservative: if a stable beat pattern is not found,
+    return no candidate and let the existing whole-range beat tracker run.
+    """
+    if len(y) < sr * 6:
+        return None, None
+
+    rms = librosa.feature.rms(
+        y=y, frame_length=2048, hop_length=HOP
+    )[0]
+    onset = librosa.onset.onset_strength(
+        y=y, sr=sr, hop_length=HOP
+    )
+    frame_count = min(len(rms), len(onset))
+    if frame_count < int(5 * sr / HOP):
+        return None, None
+    rms = rms[:frame_count]
+    onset = onset[:frame_count]
+
+    frames_per_second = sr / HOP
+    window = int(round(8.0 * frames_per_second))
+    step = max(1, int(round(0.25 * frames_per_second)))
+    min_lag = max(2, int(round(60.0 / 180.0 * frames_per_second)))
+    max_lag = min(
+        window // 2,
+        int(round(60.0 / 65.0 * frames_per_second)),
+    )
+    if frame_count < window or max_lag <= min_lag:
+        return None, None
+
+    # A low absolute floor handles digital silence; the local comparison
+    # detects a rise from room tone without assuming the file starts silent.
+    absolute_floor = max(float(np.max(rms)) * 0.015, 1e-6)
+    best_candidate = None
+
+    for window_start in range(0, frame_count - window + 1, step):
+        window_end = window_start + window
+        onset_segment = onset[window_start:window_end].astype(float)
+        onset_segment -= float(np.median(onset_segment))
+        energy = float(np.dot(onset_segment, onset_segment))
+        if energy <= 1e-10:
+            continue
+
+        autocorrelation = np.correlate(
+            onset_segment, onset_segment, mode="full"
+        )[window - 1:]
+        periodicity = float(
+            np.max(autocorrelation[min_lag:max_lag + 1]) / autocorrelation[0]
+        )
+        if periodicity < 0.12:
+            continue
+
+        rms_segment = rms[window_start:window_end]
+        prior_start = max(0, window_start - int(2 * frames_per_second))
+        prior = rms[prior_start:window_start]
+        prior_level = (
+            float(np.median(prior)) if len(prior)
+            else float(np.percentile(rms, 10))
+        )
+        threshold = max(absolute_floor, prior_level * 1.35)
+        active = np.flatnonzero(rms_segment > threshold)
+
+        if len(active):
+            # Require the energy rise to persist, avoiding isolated claps.
+            active_start = None
+            sustain = max(1, int(round(0.35 * frames_per_second)))
+            for frame in active:
+                if frame + sustain <= len(rms_segment):
+                    if np.all(rms_segment[frame:frame + sustain] > threshold):
+                        active_start = int(frame)
+                        break
+            if active_start is None:
+                continue
+            candidate_frame = window_start + active_start
+        else:
+            # Music may begin at file start with a steady intro and no
+            # preceding silence. Periodicity itself can support a zero start.
+            if window_start != 0:
+                continue
+            candidate_frame = 0
+
+        confidence = min(1.0, max(0.0, (periodicity - 0.08) / 0.42))
+        best_candidate = (
+            candidate_frame / frames_per_second,
+            confidence,
+        )
+        # Windows are scanned from the beginning, so the first qualifying
+        # onset is preferred over a later, stronger chorus or drum entrance.
+        break
+
+    return best_candidate if best_candidate is not None else (None, None)
+
+
 def analyze(
     path: str | Path,
     bpm: float | None = None,
@@ -309,13 +409,36 @@ def analyze(
         if not 30 <= final_bpm <= 300:
             raise ValueError("BPM은 30~300 사이여야 합니다.")
 
-        detected_beat_times = librosa.frames_to_time(
-            beat_frames, sr=sr, hop_length=HOP
-        )
-        detected_offset = (
-            range_start + float(detected_beat_times[0])
-            if len(detected_beat_times) else range_start
-        )
+        # Detect the musical entrance independently from the beat anchor.
+        # The onset detector is conservative; if it cannot find a stable
+        # periodic region, retain the previous BPM-range-based fallback.
+        music_start, music_start_confidence = detect_music_start(y, sr)
+        if music_start is not None:
+            music_start_sample = min(
+                max(int(round(music_start * sr)), 0), len(percussive) - 1
+            )
+            music_segment = percussive[music_start_sample:]
+            _check_cancel(cancel_check)
+            _, music_beat_frames = librosa.beat.beat_track(
+                y=music_segment, sr=sr, hop_length=HOP, start_bpm=120
+            )
+            _check_cancel(cancel_check)
+            music_beat_times = librosa.frames_to_time(
+                music_beat_frames, sr=sr, hop_length=HOP
+            )
+            detected_offset = (
+                music_start + float(music_beat_times[0])
+                if len(music_beat_times) else music_start
+            )
+        else:
+            detected_beat_times = librosa.frames_to_time(
+                beat_frames, sr=sr, hop_length=HOP
+            )
+            detected_offset = (
+                range_start + float(detected_beat_times[0])
+                if len(detected_beat_times) else range_start
+            )
+
         first_beat = float(offset) if offset is not None else detected_offset
 
         if first_beat < 0 or first_beat >= duration:
@@ -374,6 +497,9 @@ def analyze(
             video_fps=video_timing["fps"],
             timecode_mode=video_timing["timecode_mode"],
             timecode_source=video_timing["timecode_source"],
+            music_start=music_start,
+            music_start_confidence=music_start_confidence,
+            detected_first_beat=detected_offset,
         )
     finally:
         if temporary_path:
