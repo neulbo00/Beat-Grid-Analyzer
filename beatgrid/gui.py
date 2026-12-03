@@ -88,12 +88,20 @@ class Worker(QThread):
                     analysis,
                     Path(path).parent / "output_timecodes",
                     self.settings["beats_per_line"],
+                    self.settings.get("srt_time_basis", "media"),
                 )
                 results.append((analysis, outputs, None))
                 self.message.emit(
                     f"완료: {Path(path).name} / BPM {analysis.bpm:.2f}"
                     f" / {len(analysis.vocal_flags)}박"
                 )
+                if analysis.srt_export_warning:
+                    self.message.emit(analysis.srt_export_warning)
+                elif self.settings.get("srt_time_basis") == "source":
+                    self.message.emit(
+                        f"원본 TC 기준 SRT: {analysis.source_start_timecode} "
+                        f"({analysis.timecode_mode})"
+                    )
                 if analysis.music_start is not None:
                     self.message.emit(
                         f"음악 시작 자동 감지: {analysis.music_start:.3f}초"
@@ -119,6 +127,7 @@ class Worker(QThread):
                     self.message.emit(
                         f"영상 메타데이터: {analysis.video_fps:.6f}fps / "
                         f"{analysis.timecode_mode} / {analysis.timecode_source}"
+                        + (f" / 시작 TC {analysis.source_start_timecode}" if analysis.source_start_timecode else " / 시작 TC 미판독")
                     )
                 elif Path(path).suffix.lower() in {".mp4", ".mov", ".mkv", ".avi", ".mxf", ".mts", ".m2ts", ".ts", ".m4v"}:
                     self.message.emit(
@@ -209,6 +218,10 @@ class MainWindow(QMainWindow):
         self.tc_fallback.addItem("판별 불가 시 DF", "DF")
         self.tc_fallback.addItem("판별 불가 시 NDF", "NDF")
 
+        self.srt_time_basis = QComboBox()
+        self.srt_time_basis.addItem("미디어 시작 기준 (기본)", "media")
+        self.srt_time_basis.addItem("원본 TC 기준 (Premiere용)", "source")
+
         # Two settings per row to preserve vertical space for beat review.
         settings_rows = [
             ("BPM (0=자동)", self.bpm, "첫 박 Offset 초 (자동)", self.offset),
@@ -223,6 +236,8 @@ class MainWindow(QMainWindow):
             form.addWidget(right_widget, row, 3)
         form.setColumnStretch(1, 1)
         form.setColumnStretch(3, 1)
+        form.addWidget(QLabel("SRT 시간 기준"), 4, 0)
+        form.addWidget(self.srt_time_basis, 4, 1, 1, 3)
         right_layout.addWidget(settings)
 
         self.save_settings = QCheckBox(
@@ -405,6 +420,7 @@ class MainWindow(QMainWindow):
             "min_run": self.min_run.value(),
             "beats_per_line": self.beats.value(),
             "tc_fallback_mode": self.tc_fallback.currentData(),
+            "srt_time_basis": self.srt_time_basis.currentData(),
         }
 
         if self.save_settings.isChecked():
@@ -567,6 +583,7 @@ class MainWindow(QMainWindow):
             analysis,
             analysis.path.parent / "output_timecodes",
             self.beats_per_line,
+            self.srt_time_basis.currentData(),
         )
         self.last_results = [
             (item[0], outputs if item[0] is analysis else item[1], item[2])
