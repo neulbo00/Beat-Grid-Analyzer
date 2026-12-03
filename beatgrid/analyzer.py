@@ -273,11 +273,15 @@ def detect_music_start(
     if len(y) < sr * 6:
         return None, None
 
+    # Half-rate analysis with a smaller FFT limits extra memory on long
+    # concert recordings while retaining enough resolution for beat timing.
+    onset_y = y[::2]
+    onset_sr = sr / 2.0
     rms = librosa.feature.rms(
-        y=y, frame_length=2048, hop_length=HOP
+        y=onset_y, frame_length=1024, hop_length=HOP
     )[0]
     onset = librosa.onset.onset_strength(
-        y=y, sr=sr, hop_length=HOP
+        y=onset_y, sr=onset_sr, hop_length=HOP, n_fft=1024
     )
     frame_count = min(len(rms), len(onset))
     if frame_count < int(5 * sr / HOP):
@@ -285,7 +289,7 @@ def detect_music_start(
     rms = rms[:frame_count]
     onset = onset[:frame_count]
 
-    frames_per_second = sr / HOP
+    frames_per_second = onset_sr / HOP
     window = int(round(8.0 * frames_per_second))
     step = max(1, int(round(0.5 * frames_per_second)))
     min_lag = max(2, int(round(60.0 / 180.0 * frames_per_second)))
@@ -420,7 +424,9 @@ def analyze(
         # Detect the musical entrance independently from the beat anchor.
         # The onset detector is conservative; if it cannot find a stable
         # periodic region, retain the previous BPM-range-based fallback.
+        _check_cancel(cancel_check)
         music_start, music_start_score = detect_music_start(y, sr)
+        _check_cancel(cancel_check)
         music_segment_is_usable = False
         if music_start is not None:
             music_start_sample = min(
