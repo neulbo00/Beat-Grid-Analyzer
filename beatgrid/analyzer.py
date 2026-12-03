@@ -332,12 +332,17 @@ def detect_music_start(
         active = np.flatnonzero(rms_segment > threshold)
 
         if len(active):
-            # Require the energy rise to persist, avoiding isolated claps.
+            # Music may be made of short drum transients rather than a
+            # continuously loud signal. Require repeated activity across a
+            # wider window so one isolated clap does not qualify as music.
             active_start = None
-            sustain = max(1, int(round(0.35 * frames_per_second)))
+            sustain = max(1, int(round(1.5 * frames_per_second)))
             for frame in active:
                 if frame + sustain <= len(rms_segment):
-                    if np.all(rms_segment[frame:frame + sustain] > threshold):
+                    active_ratio = float(np.mean(
+                        rms_segment[frame:frame + sustain] > threshold
+                    ))
+                    if active_ratio >= 0.10:
                         active_start = int(frame)
                         break
             if active_start is None:
