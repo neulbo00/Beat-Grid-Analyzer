@@ -384,3 +384,14 @@
 - 변경 예정: `beatgrid/version.py` 신규 생성, `beatgrid/gui.py` 창 제목 및 시작 로그에 버전 표시, `README.md` 현재 버전/현재 상태/변경 요약 갱신, `docs/WORK_LOG.md` 작업 완료 기록.
 - 영향 범위: 버전 표기만 변경하며 BPM 분석, 첫 박, AAC 디코딩, DF/NDF 판독, SRT/TXT/CSV 데이터 로직은 변경하지 않는다. 분석 결과물 파일 내부에는 버전 정보를 삽입하지 않는다.
 - 검증 계획: GitHub 재조회로 버전 상수, GUI 표시, README 표기 및 작업 기록의 일치 여부를 확인한다. Python 실행 및 Windows GUI 실기동은 이 환경에서 수행할 수 없으므로 미검증으로 기록한다.
+
+
+## 2026-12-03 | 작업 완료 기록: 프로그램 버전 기준 정리
+- 버전 결정: 기존 README의 모호한 `MVP 1.1` 표기를 정리하고 현재 소스 상태를 `1.2.0-beta.1`로 지정했다. AAC FFmpeg 디코딩 경로와 영상 프레임레이트/DF-NDF 메타데이터 판독 기능을 포함하지만, 실방송 원본 및 Premiere 검증이 남아 있어 beta로 표시한다.
+- 실제 변경: `beatgrid/version.py`를 단일 버전 기준 파일로 추가하고 `VERSION = "1.2.0-beta.1"`을 정의했다.
+- 실제 변경: `beatgrid/gui.py`의 창 제목과 실행 직후 로그에 버전 번호를 표시하도록 했다.
+- 실제 변경: `README.md`에 현재 버전, 버전 표시 위치, beta 상태, 주요 변경점 및 미검증 항목을 기록했다.
+- 범위 제한: 이번 작업은 버전 표기만 추가했다. BPM/박자 분석, AAC 디코딩, DF/NDF 판독, SRT/TXT/CSV 데이터 내용은 변경하지 않았다. 출력 파일 내부에는 아직 버전 정보를 기록하지 않는다.
+- 검증: GitHub에서 버전 파일, GUI, README를 재조회해 버전 번호 일치 여부를 확인할 예정이며, Python 실행/Windows GUI 실기동은 수행할 수 없어 미검증으로 남긴다.
+- GitHub 반영: 작업 전 기록 `0342cc5b03849bda1e63e02d742c16cdd6e461c3`; 버전 파일 `900fbf580da2b2608f82b0cff716e5ce9e2196ab`; GUI `b055efbed2cdb533a6d87678322c104acbe7214a`; README `389c2313910bf7bff585001892501a9853286b38`.
+- 다음 단계: 사용자는 최신 `beatgrid/version.py`를 새 파일로 추가하고, `beatgrid/gui.py` 및 `README.md`를 같은 경로에 덮어쓴다. 실행 후 창 제목과 로그 첫 줄에 `v1.2.0-beta.1`이 표시되는지 확인한다.
