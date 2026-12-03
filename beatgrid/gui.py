@@ -571,7 +571,7 @@ class MainWindow(QMainWindow):
         self.progress.setValue(0)
         self.progress.show()
         self.log.append(
-            "f"최종 영상 만들기 시작: {video_path.name} / "
+            f"최종 영상 만들기 시작: {video_path.name} / "
             "저장된 박자 프로젝트에서 미디어 시작 기준 SRT 생성"
         )
         self.burn_worker = BurnWorker(str(video_path), str(project_path))
