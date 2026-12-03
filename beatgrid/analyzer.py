@@ -68,7 +68,11 @@ def fold_bpm(bpm: float) -> float:
 
 def _load_audio(path: Path, cancel_check=None) -> tuple[np.ndarray, int, Path | None]:
     _check_cancel(cancel_check)
-    if path.suffix.lower() in AUDIO_EXTS:
+    suffix = path.suffix.lower()
+
+    # Raw AAC is not consistently supported by the installed soundfile/libsndfile
+    # stack. Decode it through FFmpeg to a temporary PCM WAV, just like video audio.
+    if suffix in AUDIO_EXTS and suffix != ".aac":
         y, sr = librosa.load(str(path), sr=SR, mono=True)
         _check_cancel(cancel_check)
         return y, sr, None
@@ -76,7 +80,7 @@ def _load_audio(path: Path, cancel_check=None) -> tuple[np.ndarray, int, Path | 
     ffmpeg = shutil.which("ffmpeg")
     if not ffmpeg:
         raise RuntimeError(
-            "동영상 분석에는 FFmpeg가 필요합니다. README의 설치 방법을 확인하세요."
+            "AAC 및 동영상 분석에는 FFmpeg가 필요합니다. README의 설치 방법을 확인하세요."
         )
 
     temporary = tempfile.NamedTemporaryFile(suffix=".wav", delete=False)
