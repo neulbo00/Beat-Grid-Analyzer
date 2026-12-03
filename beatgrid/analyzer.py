@@ -287,7 +287,7 @@ def detect_music_start(
 
     frames_per_second = sr / HOP
     window = int(round(8.0 * frames_per_second))
-    step = max(1, int(round(0.25 * frames_per_second)))
+    step = max(1, int(round(0.5 * frames_per_second)))
     min_lag = max(2, int(round(60.0 / 180.0 * frames_per_second)))
     max_lag = min(
         window // 2,
@@ -309,11 +309,14 @@ def detect_music_start(
         if energy <= 1e-10:
             continue
 
-        autocorrelation = np.correlate(
-            onset_segment, onset_segment, mode="full"
-        )[window - 1:]
+        fft_size = 1 << (2 * window - 1).bit_length()
+        spectrum = np.fft.rfft(onset_segment, n=fft_size)
+        autocorrelation = np.fft.irfft(
+            spectrum * np.conjugate(spectrum), n=fft_size
+        )[:window]
         periodicity = float(
-            np.max(autocorrelation[min_lag:max_lag + 1]) / autocorrelation[0]
+            np.max(autocorrelation[min_lag:max_lag + 1])
+            / max(float(autocorrelation[0]), 1e-12)
         )
         if periodicity < 0.12:
             continue
