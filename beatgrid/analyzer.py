@@ -353,9 +353,13 @@ def detect_music_start(
                 continue
             candidate_frame = window_start + active_start
         else:
-            # Music may begin at file start with a steady intro and no
-            # preceding silence. Periodicity itself can support a zero start.
+            # Only accept a zero start when the opening itself contains
+            # sustained activity; later music must not make a silent opening
+            # look like an onset at time zero.
             if window_start != 0:
+                continue
+            opening = rms_segment[:sustain]
+            if len(opening) == 0 or float(np.mean(opening > threshold)) < 0.10:
                 continue
             candidate_frame = 0
 
