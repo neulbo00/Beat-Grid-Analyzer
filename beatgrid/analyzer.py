@@ -154,6 +154,8 @@ def analyze(
     offset: float | None = None,
     sensitivity: float = 0.85,
     min_run: int = 2,
+    bpm_range_start: float = 0.0,
+    bpm_range_duration: float = 0.0,
     cancel_check=None,
 ) -> Analysis:
     path = Path(path)
@@ -165,10 +167,26 @@ def analyze(
             raise ValueError("파일이 너무 짧습니다. 2초 이상의 음원을 사용하세요.")
 
         duration = len(y) / sr
+        range_start = float(bpm_range_start)
+        range_duration = float(bpm_range_duration)
+        if not math.isfinite(range_start) or range_start < 0 or range_start >= duration:
+            raise ValueError("BPM 분석 시작 위치는 파일 길이 안의 0초 이상 값이어야 합니다.")
+        if not math.isfinite(range_duration) or range_duration < 0:
+            raise ValueError("BPM 분석 길이는 0초 이상이어야 합니다.")
+
+        range_end = duration if range_duration == 0 else range_start + range_duration
+        if range_end > duration:
+            raise ValueError("BPM 분석 시작 위치와 길이가 파일 전체 길이를 초과합니다.")
+        if range_end - range_start < 2.0:
+            raise ValueError("BPM 분석 구간은 최소 2초 이상이어야 합니다.")
+
+        range_start_sample = int(round(range_start * sr))
+        range_end_sample = int(round(range_end * sr))
         harmonic, percussive = librosa.effects.hpss(y)
         _check_cancel(cancel_check)
+        bpm_segment = percussive[range_start_sample:range_end_sample]
         tempo, beat_frames = librosa.beat.beat_track(
-            y=percussive, sr=sr, hop_length=HOP, start_bpm=120
+            y=bpm_segment, sr=sr, hop_length=HOP, start_bpm=120
         )
         _check_cancel(cancel_check)
         raw_bpm = float(np.atleast_1d(tempo)[0])
@@ -182,7 +200,8 @@ def analyze(
             beat_frames, sr=sr, hop_length=HOP
         )
         detected_offset = (
-            float(detected_beat_times[0]) if len(detected_beat_times) else 0.0
+            range_start + float(detected_beat_times[0])
+            if len(detected_beat_times) else range_start
         )
         first_beat = float(offset) if offset is not None else detected_offset
 
