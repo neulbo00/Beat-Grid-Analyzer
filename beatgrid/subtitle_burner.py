@@ -9,7 +9,7 @@ import uuid
 from pathlib import Path
 from typing import Callable
 
-from .lyrics import lyrics_file_paths
+from .lyrics import LYRIC_FONT_FAMILY, lyrics_file_paths
 
 VIDEO_EXTS = {
     ".mp4", ".mov", ".mkv", ".avi", ".m4v", ".mxf",
@@ -189,7 +189,7 @@ def burn_subtitles(
                     video_filter = (
                         "setpts=PTS-STARTPTS,"
                         "subtitles=captions.srt:force_style=Alignment=3\\,MarginV=30\\,MarginR=40,"
-                        "subtitles=lyrics.srt:force_style=Alignment=1\\,MarginV=30\\,MarginL=40"
+                        f"subtitles=lyrics.srt:force_style=FontName={LYRIC_FONT_FAMILY}\\,Bold=1\\,Alignment=1\\,MarginV=30\\,MarginL=40"
                     )
                 else:
                     video_filter = (
