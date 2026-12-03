@@ -453,6 +453,10 @@ def analyze(
             else:
                 music_start = None
                 music_start_score = None
+        elif music_start is not None:
+            # Too little audio remains after the candidate to estimate a beat.
+            music_start = None
+            music_start_score = None
 
         if music_start is None:
             detected_beat_times = librosa.frames_to_time(
