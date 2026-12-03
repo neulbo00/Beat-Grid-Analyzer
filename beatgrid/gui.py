@@ -94,6 +94,27 @@ class Worker(QThread):
                     f"완료: {Path(path).name} / BPM {analysis.bpm:.2f}"
                     f" / {len(analysis.vocal_flags)}박"
                 )
+                if analysis.music_start is not None:
+                    self.message.emit(
+                        f"음악 시작 자동 감지: {analysis.music_start:.3f}초"
+                        f" / 주기성 신뢰도 {analysis.music_start_confidence:.2f}"
+                    )
+                else:
+                    self.message.emit(
+                        "음악 시작 자동 감지: 신뢰 가능한 후보 없음 "
+                        "/ 기존 첫 박 추정 방식으로 처리"
+                    )
+                effective_offset = override.get(
+                    "offset", self.settings["offset"]
+                )
+                if effective_offset is None:
+                    self.message.emit(
+                        f"첫 박 자동 추정: {analysis.detected_first_beat:.3f}초"
+                    )
+                else:
+                    self.message.emit(
+                        f"수동 첫 박 Offset 적용: {analysis.offset:.3f}초"
+                    )
                 if analysis.video_fps is not None:
                     self.message.emit(
                         f"영상 메타데이터: {analysis.video_fps:.6f}fps / "
