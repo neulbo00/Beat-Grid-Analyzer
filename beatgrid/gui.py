@@ -469,13 +469,15 @@ class MainWindow(QMainWindow):
         # Prefer the currently selected analysis project when it belongs to
         # this video. This matters when multiple saved projects reference
         # the same source media but contain different manual beat edits.
+        selected_match = False
         if 0 <= selected_result < len(successful):
             selected_analysis = successful[selected_result][0]
             if selected_analysis.path.resolve() == video_path.resolve():
                 saved_project = self.analysis_project_files.get(id(selected_analysis))
                 if saved_project is not None:
                     project_path = Path(saved_project)
-        else:
+                    selected_match = True
+        if not selected_match:
             for analysis, _outputs, _error in successful:
                 if analysis.path.resolve() == video_path.resolve():
                     saved_project = self.analysis_project_files.get(id(analysis))
