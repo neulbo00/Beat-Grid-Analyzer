@@ -743,10 +743,10 @@ def shadow_validate_bpm(
     if sr <= 0 or len(y) < sr * 4:
         return {"status": "insufficient_audio", "candidates": []}
 
+    onset_sr = sr / 2.0
     if onset_envelope is None:
         # Half-rate onset analysis limits memory for long concert recordings.
         onset_y = np.asarray(y[::2], dtype=np.float32)
-        onset_sr = sr / 2.0
         envelope = librosa.onset.onset_strength(
             y=onset_y, sr=onset_sr, hop_length=HOP
         ).astype(np.float64)
@@ -894,9 +894,9 @@ def validate_first_beat_phase(
     if not 30.0 <= bpm <= 300.0 or len(y) < sr * 2:
         return {"status": "insufficient_audio"}
     _check_cancel(cancel_check)
+    onset_sr = sr / 2.0
     if onset_envelope is None:
         onset_y = np.asarray(y[::2], dtype=np.float32)
-        onset_sr = sr / 2.0
         envelope = librosa.onset.onset_strength(
             y=onset_y, sr=onset_sr, hop_length=HOP
         ).astype(np.float64)
