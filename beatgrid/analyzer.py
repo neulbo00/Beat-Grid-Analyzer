@@ -3,6 +3,7 @@ from __future__ import annotations
 import csv
 import json
 import math
+import re
 from fractions import Fraction
 import shutil
 import subprocess
@@ -45,6 +46,9 @@ class Analysis:
     video_fps: float | None = None
     timecode_mode: str = "unknown"
     timecode_source: str = "없음"
+    source_start_timecode: str | None = None
+    source_start_seconds: float | None = None
+    srt_export_warning: str | None = None
     music_start: float | None = None
     music_start_score: float | None = None
     detected_first_beat: float | None = None
@@ -149,6 +153,8 @@ def probe_video_timing(path: Path, fallback_mode: str = "unknown") -> dict:
         "fps": None,
         "timecode_mode": "unknown",
         "timecode_source": "메타데이터 없음",
+        "source_start_timecode": None,
+        "source_start_seconds": None,
     }
     if path.suffix.lower() not in VIDEO_EXTS:
         return result
@@ -187,10 +193,10 @@ def probe_video_timing(path: Path, fallback_mode: str = "unknown") -> dict:
             or _parse_rate(video.get("r_frame_rate"))
         )
 
+    # Prefer the first video stream's timecode. Container-level tags are
+    # only a fallback because audio streams can carry unrelated values.
     timecode_values = []
-    for stream in streams:
-        # MPEG GOP timecode may be exposed as a direct stream field;
-        # MOV and other containers may expose it through stream tags.
+    for stream in video_streams:
         direct_timecode = stream.get("timecode")
         if direct_timecode:
             timecode_values.append(str(direct_timecode))
@@ -198,25 +204,29 @@ def probe_video_timing(path: Path, fallback_mode: str = "unknown") -> dict:
         for key, value in tags.items():
             if key.lower() == "timecode" and value:
                 timecode_values.append(str(value))
-    format_tags = (metadata.get("format", {}) or {}).get("tags", {}) or {}
-    for key, value in format_tags.items():
-        if key.lower() == "timecode" and value:
-            timecode_values.append(str(value))
+    if not timecode_values:
+        format_tags = (metadata.get("format", {}) or {}).get("tags", {}) or {}
+        for key, value in format_tags.items():
+            if key.lower() == "timecode" and value:
+                timecode_values.append(str(value))
 
-    # A semicolon before the frame field is an explicit DF notation.
-    # A colon-separated hh:mm:ss:ff value is treated as NDF notation.
-    # Missing/ambiguous metadata is never guessed.
     for value in timecode_values:
         candidate = value.strip()
-        if len(candidate.split(";")) == 2:
+        parsed = parse_timecode_seconds(
+            candidate, result["fps"], fallback_mode=fallback_mode
+        )
+        if parsed is None:
+            continue
+        result["source_start_timecode"] = candidate
+        result["source_start_seconds"] = parsed
+        if ";" in candidate:
             result["timecode_mode"] = "DF"
-            result["timecode_source"] = f"임베디드 타임코드: {candidate}"
-            break
-        parts = candidate.split(":")
-        if len(parts) == 4 and all(part.isdigit() for part in parts):
+        elif fallback_mode in {"DF", "NDF"}:
+            result["timecode_mode"] = fallback_mode
+        else:
             result["timecode_mode"] = "NDF"
-            result["timecode_source"] = f"임베디드 타임코드: {candidate}"
-            break
+        result["timecode_source"] = f"임베디드 타임코드: {candidate}"
+        break
 
     if result["timecode_mode"] == "unknown" and fallback_mode in {"DF", "NDF"}:
         result["timecode_mode"] = fallback_mode
@@ -226,6 +236,42 @@ def probe_video_timing(path: Path, fallback_mode: str = "unknown") -> dict:
             "타임코드 메타데이터 없음 또는 DF/NDF 표기 불명확"
         )
     return result
+
+
+def parse_timecode_seconds(
+    value: str, fps: float | None, fallback_mode: str = "unknown"
+) -> float | None:
+    """Convert HH:MM:SS:FF or HH:MM:SS;FF source TC to elapsed seconds."""
+    if fps is None or fps <= 0:
+        return None
+    match = re.fullmatch(r"(\\d{2,}):(\\d{2}):(\\d{2})([:;])(\\d{2})", value.strip())
+    if not match:
+        return None
+    hours, minutes, seconds, separator, frames = match.groups()
+    hours, minutes, seconds, frames = map(int, (hours, minutes, seconds, frames))
+    if minutes >= 60 or seconds >= 60:
+        return None
+    mode = "DF" if separator == ";" else fallback_mode
+    if mode not in {"DF", "NDF"}:
+        mode = "NDF"
+    nominal_fps = round(fps)
+    if frames >= nominal_fps:
+        return None
+    total_minutes = hours * 60 + minutes
+    frame_number = (
+        ((hours * 3600 + minutes * 60 + seconds) * nominal_fps) + frames
+    )
+    if mode == "DF":
+        if nominal_fps not in {30, 60}:
+            return None
+        expected = 30000 / 1001 if nominal_fps == 30 else 60000 / 1001
+        if abs(fps - expected) > 0.01:
+            return None
+        drop_count = 2 if nominal_fps == 30 else 4
+        frame_number -= drop_count * (total_minutes - total_minutes // 10)
+        if seconds == 0 and minutes % 10 != 0 and frames < drop_count:
+            return None
+    return frame_number / fps
 
 
 def align_to_video_frame(seconds: float, fps: float | None) -> float:
@@ -525,6 +571,8 @@ def analyze(
             video_fps=video_timing["fps"],
             timecode_mode=video_timing["timecode_mode"],
             timecode_source=video_timing["timecode_source"],
+            source_start_timecode=video_timing["source_start_timecode"],
+            source_start_seconds=video_timing["source_start_seconds"],
             music_start=music_start,
             music_start_score=music_start_score,
             detected_first_beat=detected_offset,
@@ -538,8 +586,21 @@ def export_analysis(
     result: Analysis,
     output_dir: str | Path,
     beats_per_line: int = 8,
+    srt_time_basis: str = "media",
 ) -> list[Path]:
-    """Export two original beats as one display cell; BPM and CSV stay unchanged."""
+    """Export beat data and an SRT using media-relative or source-TC time."""
+    result.srt_export_warning = None
+    if srt_time_basis not in {"media", "source"}:
+        raise ValueError("알 수 없는 SRT 시간 기준입니다.")
+    source_base = 0.0
+    if srt_time_basis == "source":
+        if result.source_start_timecode is None or result.source_start_seconds is None:
+            result.srt_export_warning = (
+                "원본 TC 기준 SRT 생략: 영상 시작 TC를 읽지 못했거나 "
+                "FPS/DF-NDF 변환이 불가능합니다."
+            )
+        else:
+            source_base = result.source_start_seconds
     if beats_per_line < 1:
         raise ValueError("한 줄 표시 그룹 수는 1 이상이어야 합니다.")
 
@@ -610,42 +671,47 @@ def export_analysis(
         (start, end) for start, end in display_groups if start >= anchor
     ]
 
-    with srt_path.open("w", encoding="utf-8") as handle:
-        cue_number = 1
-        for group_index, (first_beat_index, end_beat_index) in enumerate(
-            srt_groups
-        ):
-            line_index = group_index // srt_circles_per_line
-            circle_index = group_index % srt_circles_per_line
-            start_time = align_to_video_frame(
-                result.beat_times[first_beat_index], result.video_fps
-            )
-            end_time = min(
-                align_to_video_frame(
-                    result.beat_times[first_beat_index]
-                    + (end_beat_index - first_beat_index) * beat_length,
-                    result.video_fps,
-                ),
-                result.duration,
-            )
-            if end_time <= start_time:
-                continue
-            # Use plain text rather than font colors: subtitle players may
-            # ignore or override inline SRT color tags. The arrow advances
-            # once per two-beat group; circles show the eight display slots.
-            slots = [
-                f"▶○" if index == circle_index else "○"
-                for index in range(srt_circles_per_line)
-            ]
-
-            handle.write(
-                f"{cue_number}\n"
-                f"{format_tc(start_time, True)} --> "
-                f"{format_tc(end_time, True)}\n"
-                f"BAR {line_index + 1:03d} / BPM {result.bpm:.0f}\n"
-                f"{'  '.join(slots)}\n\n"
-            )
-            cue_number += 1
+    if srt_time_basis == "source" and result.srt_export_warning:
+        srt_path.unlink(missing_ok=True)
+    else:
+        with srt_path.open("w", encoding="utf-8") as handle:
+            cue_number = 1
+            for group_index, (first_beat_index, end_beat_index) in enumerate(
+                srt_groups
+            ):
+                line_index = group_index // srt_circles_per_line
+                circle_index = group_index % srt_circles_per_line
+                start_elapsed = align_to_video_frame(
+                    result.beat_times[first_beat_index], result.video_fps
+                )
+                end_elapsed = min(
+                    align_to_video_frame(
+                        result.beat_times[first_beat_index]
+                        + (end_beat_index - first_beat_index) * beat_length,
+                        result.video_fps,
+                    ),
+                    result.duration,
+                )
+                start_time = source_base + start_elapsed
+                end_time = source_base + end_elapsed
+                if end_time <= start_time:
+                    continue
+                # Use plain text rather than font colors: subtitle players may
+                # ignore or override inline SRT color tags. The arrow advances
+                # once per two-beat group; circles show the eight display slots.
+                slots = [
+                    f"▶○" if index == circle_index else "○"
+                    for index in range(srt_circles_per_line)
+                ]
+    
+                handle.write(
+                    f"{cue_number}\n"
+                    f"{format_tc(start_time, True)} --> "
+                    f"{format_tc(end_time, True)}\n"
+                    f"BAR {line_index + 1:03d} / BPM {result.bpm:.0f}\n"
+                    f"{'  '.join(slots)}\n\n"
+                )
+                cue_number += 1
 
     # CSV intentionally retains every original beat and its exact timecode.
     with csv_path.open("w", newline="", encoding="utf-8-sig") as handle:
@@ -668,7 +734,7 @@ def export_analysis(
                 int(auto_flag), int(final_flag), f"{energy:.6f}",
             ])
 
-    return [text_path, srt_path, csv_path]
+    return [text_path, csv_path] if result.srt_export_warning else [text_path, srt_path, csv_path]
 
 
 def read_overrides(folder: Path) -> dict:
