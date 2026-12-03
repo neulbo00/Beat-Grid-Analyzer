@@ -5,36 +5,15 @@ import tempfile
 from bisect import bisect_right
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QUrl
-from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
-from PySide6.QtMultimediaWidgets import QVideoWidget
+from PySide6.QtCore import Qt, QUrl, QRectF
+from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPen
+from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer, QVideoFrame, QVideoSink
 from PySide6.QtWidgets import (
-    QDialog, QHBoxLayout, QLabel, QPushButton,
-    QSlider, QVBoxLayout, QWidget,
+    QDialog, QHBoxLayout, QLabel, QPushButton, QSlider, QVBoxLayout, QWidget,
 )
 
 from .analyzer import export_analysis, load_analysis_project
 from .lyrics import LYRIC_FONT_FAMILY, lyrics_file_paths
-
-
-class OverlayVideoWidget(QVideoWidget):
-    """Video surface that keeps child overlay widgets above the native video surface."""
-
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self._overlay = None
-
-    def set_overlay(self, overlay: QWidget):
-        self._overlay = overlay
-        overlay.setParent(self)
-        overlay.setGeometry(self.rect())
-        overlay.raise_()
-
-    def resizeEvent(self, event):
-        super().resizeEvent(event)
-        if self._overlay is not None:
-            self._overlay.setGeometry(self.rect())
-            self._overlay.raise_()
 
 
 _TIME = re.compile(r"^(\d{2}):(\d{2}):(\d{2}),(\d{3})$")
@@ -90,8 +69,145 @@ def _format_time(milliseconds: int) -> str:
     return f"{hours:02d}:{minutes:02d}:{seconds:02d}.{ms:03d}"
 
 
+class CompositeVideoWidget(QWidget):
+    """Paint decoded video frames and subtitle graphics in one QWidget surface."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._frame: QVideoFrame | None = None
+        self._lyric_text = ""
+        self._beat_text = ""
+        self._render_error = ""
+        self.setMinimumSize(480, 270)
+        self.setAutoFillBackground(False)
+
+    def set_frame(self, frame: QVideoFrame):
+        if frame is None or not frame.isValid():
+            return
+        self._frame = frame
+        self._render_error = ""
+        self.update()
+
+    def set_overlay_texts(self, lyric_text: str, beat_text: str):
+        lyric_text = lyric_text or ""
+        beat_text = beat_text or ""
+        if lyric_text == self._lyric_text and beat_text == self._beat_text:
+            return
+        self._lyric_text = lyric_text
+        self._beat_text = beat_text
+        self.update()
+
+    @staticmethod
+    def _video_rect(frame: QVideoFrame, bounds: QRectF) -> QRectF:
+        size = frame.size()
+        width = float(size.width())
+        height = float(size.height())
+        try:
+            rotation = int(frame.rotation())
+        except (TypeError, ValueError):
+            rotation = 0
+        if rotation % 180:
+            width, height = height, width
+        if width <= 0 or height <= 0 or bounds.width() <= 0 or bounds.height() <= 0:
+            return QRectF(bounds)
+        scale = min(bounds.width() / width, bounds.height() / height)
+        draw_width = width * scale
+        draw_height = height * scale
+        return QRectF(
+            bounds.x() + (bounds.width() - draw_width) / 2,
+            bounds.y() + (bounds.height() - draw_height) / 2,
+            draw_width,
+            draw_height,
+        )
+
+    @staticmethod
+    def _draw_caption(
+        painter: QPainter,
+        text: str,
+        video_rect: QRectF,
+        side: str,
+        font_family: str,
+        relative_size: float,
+    ):
+        if not text:
+            return
+        margin = max(12, int(video_rect.width() * 0.02))
+        padding_x = max(9, int(video_rect.width() * 0.012))
+        padding_y = max(6, int(video_rect.height() * 0.012))
+        max_width = max(150, int(video_rect.width() * 0.46))
+        font = QFont(font_family)
+        font.setBold(True)
+        font.setPixelSize(max(14, int(video_rect.height() * relative_size)))
+        metrics = QFontMetrics(font)
+        text_bounds = metrics.boundingRect(
+            0, 0, max_width - padding_x * 2,
+            max(40, int(video_rect.height() * 0.38)),
+            Qt.TextWordWrap, text,
+        )
+        box_width = min(max_width, max(150, text_bounds.width() + padding_x * 2))
+        box_height = max(metrics.height() + padding_y * 2, text_bounds.height() + padding_y * 2)
+        box_height = min(box_height, int(video_rect.height() * 0.42))
+        x = (
+            video_rect.left() + margin
+            if side == "left"
+            else video_rect.right() - margin - box_width
+        )
+        y = video_rect.bottom() - margin - box_height
+        box = QRectF(x, y, box_width, box_height)
+
+        painter.setPen(QPen(QColor(255, 255, 255, 150), 1))
+        painter.setBrush(QColor(0, 0, 0, 205))
+        painter.drawRoundedRect(box, 5, 5)
+        painter.setFont(font)
+        painter.setPen(QColor(255, 255, 255))
+        painter.drawText(
+            box.adjusted(padding_x, padding_y, -padding_x, -padding_y),
+            Qt.AlignLeft | Qt.AlignVCenter | Qt.TextWordWrap,
+            text,
+        )
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.Antialiasing, True)
+        painter.fillRect(self.rect(), QColor("#000000"))
+
+        frame = self._frame
+        if frame is None or not frame.isValid():
+            painter.setPen(QColor("#c7cbd1"))
+            painter.drawText(self.rect(), Qt.AlignCenter, "영상 프레임을 기다리는 중...")
+            return
+
+        bounds = QRectF(self.rect())
+        video_rect = self._video_rect(frame, bounds)
+        try:
+            options = QVideoFrame.PaintOptions()
+            options.aspectRatioMode = Qt.IgnoreAspectRatio
+            options.backgroundColor = QColor("#000000")
+            frame.paint(painter, video_rect, options)
+        except Exception as error:
+            self._render_error = str(error)
+            painter.setPen(QColor("#ffb4a9"))
+            painter.drawText(
+                self.rect().adjusted(20, 20, -20, -20),
+                Qt.AlignCenter | Qt.TextWordWrap,
+                f"영상 프레임 렌더링 실패\n{self._render_error}",
+            )
+            return
+
+        # Video and both overlays are painted by this same QWidget/QPainter.
+        # No child QLabel is stacked over a native QVideoWidget surface.
+        self._draw_caption(
+            painter, self._lyric_text, video_rect, "left",
+            LYRIC_FONT_FAMILY, 0.035,
+        )
+        self._draw_caption(
+            painter, self._beat_text, video_rect, "right",
+            "Arial", 0.030,
+        )
+
+
 class PreviewDialog(QDialog):
-    """Play the original video with beat and lyric overlays for timing review."""
+    """Play source video with beat and lyric graphics composited into each frame."""
 
     def __init__(self, video_path: str | Path, project_path: str | Path, parent=None):
         super().__init__(parent)
@@ -146,40 +262,7 @@ class PreviewDialog(QDialog):
         self._lyric_starts = [cue[0] for cue in self._lyric_cues]
 
         root = QVBoxLayout(self)
-        self.video_widget = OverlayVideoWidget()
-        self.video_widget.setAspectRatioMode(Qt.KeepAspectRatio)
-        self.overlay = QWidget()
-        self.overlay.setAttribute(Qt.WA_StyledBackground, False)
-        self.overlay.setAttribute(Qt.WA_TransparentForMouseEvents, True)
-        self.overlay.setStyleSheet("background: transparent;")
-        overlay_layout = QVBoxLayout(self.overlay)
-        overlay_layout.setContentsMargins(40, 0, 40, 30)
-        overlay_layout.addStretch(1)
-        bottom_row = QHBoxLayout()
-        bottom_row.setSpacing(20)
-        self.lyric_label = QLabel("")
-        self.lyric_label.setAlignment(Qt.AlignLeft | Qt.AlignBottom)
-        self.lyric_label.setTextFormat(Qt.PlainText)
-        self.lyric_label.setWordWrap(True)
-        self.lyric_label.setStyleSheet(
-            "QLabel { color: #ffffff; background-color: rgba(0, 0, 0, 190); "
-            "border: 1px solid rgba(255,255,255,110); border-radius: 5px; "
-            f'padding: 6px 10px; font-family: "{LYRIC_FONT_FAMILY}"; font-size: 20px; font-weight: 700; }}'
-        )
-        self.beat_label = QLabel("")
-        self.beat_label.setAlignment(Qt.AlignRight | Qt.AlignBottom)
-        self.beat_label.setTextFormat(Qt.PlainText)
-        self.beat_label.setWordWrap(True)
-        self.beat_label.setStyleSheet(
-            "QLabel { color: #ffffff; background-color: rgba(0, 0, 0, 205); "
-            "border: 1px solid rgba(255,255,255,125); border-radius: 5px; "
-            "padding: 6px 10px; font-size: 17px; font-weight: 700; }"
-        )
-        bottom_row.addWidget(self.lyric_label, 1, Qt.AlignLeft | Qt.AlignBottom)
-        bottom_row.addWidget(self.beat_label, 1, Qt.AlignRight | Qt.AlignBottom)
-        overlay_layout.addLayout(bottom_row)
-
-        self.video_widget.set_overlay(self.overlay)
+        self.video_widget = CompositeVideoWidget()
         root.addWidget(self.video_widget, 1)
 
         controls = QHBoxLayout()
@@ -194,16 +277,24 @@ class PreviewDialog(QDialog):
         root.addLayout(controls)
 
         self.status_label = QLabel(
-            "원본 영상 미리보기 · 왼쪽 하단: 가사 · 오른쪽 하단: 박자 표시"
+            f"프레임 합성 미리보기 · 박자 큐 {len(self._beat_cues)}개 · 왼쪽 하단: 가사 · 오른쪽 하단: 박자"
         )
         if warning:
-            self.status_label.setText(f"프로젝트 주의: {warning}")
+            self.status_label.setText(
+                f"프로젝트 주의: {warning} · 박자 큐 {len(self._beat_cues)}개"
+            )
+        if not self._beat_cues:
+            self.status_label.setText(
+                "주의: 박자 SRT 큐가 없습니다. 분석 프로젝트의 첫 박/출력 상태를 확인하세요."
+            )
         root.addWidget(self.status_label)
 
         self.audio_output = QAudioOutput(self)
         self.player = QMediaPlayer(self)
         self.player.setAudioOutput(self.audio_output)
-        self.player.setVideoOutput(self.video_widget)
+        self.video_sink = QVideoSink(self.player)
+        self.video_sink.videoFrameChanged.connect(self.video_widget.set_frame)
+        self.player.setVideoSink(self.video_sink)
         self.player.setSource(QUrl.fromLocalFile(str(self.video_path)))
 
         self.play_button.clicked.connect(self.toggle_playback)
@@ -215,6 +306,7 @@ class PreviewDialog(QDialog):
         self.seek_slider.sliderReleased.connect(self.finish_seek)
         self.seek_slider.valueChanged.connect(self.seek_from_slider)
 
+        self.update_position(self.player.position())
         self.player.play()
 
     def _active_text(self, cues, starts, position):
@@ -229,11 +321,9 @@ class PreviewDialog(QDialog):
             self.seek_slider.setValue(position)
         beat_text = self._active_text(self._beat_cues, self._beat_starts, position)
         lyric_text = self._active_text(self._lyric_cues, self._lyric_starts, position)
-        if beat_text != self._last_beat:
-            self.beat_label.setText(beat_text)
+        if beat_text != self._last_beat or lyric_text != self._last_lyric:
+            self.video_widget.set_overlay_texts(lyric_text, beat_text)
             self._last_beat = beat_text
-        if lyric_text != self._last_lyric:
-            self.lyric_label.setText(lyric_text)
             self._last_lyric = lyric_text
         self.time_label.setText(
             f"{_format_time(position)} / {_format_time(self.player.duration())}"
