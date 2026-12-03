@@ -172,6 +172,7 @@ Beat-Grid-Analyzer/
 ├─ beatgrid/
 │  ├─ __init__.py
 │  ├─ analyzer.py
+│  ├─ subtitle_burner.py
 │  └─ gui.py
 ├─ .gitignore
 ├─ main.py
