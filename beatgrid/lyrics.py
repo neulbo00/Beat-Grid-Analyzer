@@ -121,6 +121,101 @@ def _read_srt_cues(path: Path) -> list[tuple[int, int, str]]:
     return cues
 
 
+class TCCueMonitorDialog(QDialog):
+    """Show the exact lyric and beat overlay content for the current media TC."""
+
+    def __init__(self, parent=None, seek_callback=None):
+        super().__init__(parent)
+        self._seek_callback = seek_callback
+        self.setWindowTitle("TC 기준 가사·박자 표시 모니터")
+        self.resize(760, 520)
+        self.setMinimumSize(620, 400)
+        self.setStyleSheet("""
+            QDialog, QWidget { background: #20242b; color: #f0f2f6; }
+            QLabel { color: #f0f2f6; }
+            QTableWidget { background: #15191f; color: #f4f6fb; gridline-color: #46515f; }
+            QHeaderView::section { background: #303946; color: #ffffff; padding: 6px; }
+            QTableWidget::item:selected { background: #34577d; color: #ffffff; }
+        """)
+        layout = QVBoxLayout(self)
+        self.tc_label = QLabel("현재 영상 TC: 00:00:00.000")
+        self.tc_label.setStyleSheet("font-size: 16px; font-weight: 700;")
+        layout.addWidget(self.tc_label)
+
+        current = QHBoxLayout()
+        lyric_box = QVBoxLayout()
+        lyric_box.addWidget(QLabel("현재 가사 오버레이"))
+        self.lyric_value = QLabel("표시할 가사 없음")
+        self.lyric_value.setWordWrap(True)
+        self.lyric_value.setMinimumHeight(72)
+        self.lyric_value.setStyleSheet(
+            "background: #080a0d; color: white; border: 1px solid #718096; "
+            "border-radius: 5px; padding: 10px; font-size: 18px; font-weight: 700;"
+        )
+        lyric_box.addWidget(self.lyric_value)
+        beat_box = QVBoxLayout()
+        beat_box.addWidget(QLabel("현재 박자 오버레이"))
+        self.beat_value = QLabel("표시할 박자 없음")
+        self.beat_value.setWordWrap(True)
+        self.beat_value.setMinimumHeight(72)
+        self.beat_value.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+        self.beat_value.setStyleSheet(
+            "background: #080a0d; color: white; border: 1px solid #718096; "
+            "border-radius: 5px; padding: 10px; font-size: 18px; font-weight: 700;"
+        )
+        beat_box.addWidget(self.beat_value)
+        current.addLayout(lyric_box, 1)
+        current.addLayout(beat_box, 1)
+        layout.addLayout(current)
+
+        layout.addWidget(QLabel("TC별 표시 목록 (행을 더블클릭하면 해당 TC로 이동)"))
+        self.table = QTableWidget(0, 4)
+        self.table.setHorizontalHeaderLabels(["시작 TC", "종료 TC", "종류", "표시 내용"])
+        self.table.setColumnWidth(0, 125)
+        self.table.setColumnWidth(1, 125)
+        self.table.setColumnWidth(2, 75)
+        self.table.horizontalHeader().setStretchLastSection(True)
+        self.table.setSelectionBehavior(QTableWidget.SelectRows)
+        self.table.cellDoubleClicked.connect(self._seek_to_row)
+        layout.addWidget(self.table, 1)
+
+    @staticmethod
+    def _format_tc(milliseconds: int) -> str:
+        total_seconds, ms = divmod(max(0, int(milliseconds)), 1000)
+        seconds = total_seconds % 60
+        minutes = (total_seconds // 60) % 60
+        hours = total_seconds // 3600
+        return f"{hours:02d}:{minutes:02d}:{seconds:02d}.{ms:03d}"
+
+    def update_timeline(self, lyric_cues, beat_cues):
+        rows = []
+        for start, end, text in lyric_cues:
+            rows.append((start, end, "가사", text))
+        for start, end, text in beat_cues:
+            rows.append((start, end, "박자", text))
+        rows.sort(key=lambda cue: (cue[0], 0 if cue[2] == "박자" else 1))
+        self.table.setRowCount(len(rows))
+        for row, (start, end, kind, text) in enumerate(rows):
+            values = (self._format_tc(start), self._format_tc(end), kind, text)
+            for column, value in enumerate(values):
+                item = QTableWidgetItem(value)
+                if column == 0:
+                    item.setData(Qt.UserRole, int(start))
+                self.table.setItem(row, column, item)
+
+    def update_state(self, position_ms: int, lyric_text: str, beat_text: str):
+        self.tc_label.setText(f"현재 영상 TC: {self._format_tc(position_ms)}")
+        self.lyric_value.setText(lyric_text or "표시할 가사 없음")
+        self.beat_value.setText(beat_text or "표시할 박자 없음")
+
+    def _seek_to_row(self, row: int, column: int):
+        item = self.table.item(row, 0)
+        if item is not None and self._seek_callback is not None:
+            start = item.data(Qt.UserRole)
+            if start is not None:
+                self._seek_callback(int(start))
+
+
 class LyricsEditorDialog(QDialog):
     """Edit line-based lyrics and their media-relative timings while watching the source video."""
 
@@ -135,6 +230,7 @@ class LyricsEditorDialog(QDialog):
         self._beat_cues: list[tuple[int, int, str]] = []
         self._beat_starts: list[int] = []
         self._last_beat_text = None
+        self.tc_monitor = None
         generated = export_analysis(analysis, self._temporary.name, max(1, int(beats_per_line)), "media")
         beat_srt = next(
             (item for item in generated if item.name.endswith("_보컬마커.srt")),
@@ -244,6 +340,8 @@ class LyricsEditorDialog(QDialog):
         video_layout.addLayout(transport)
         self.video_status = QLabel("원본 영상 미리보기")
         video_layout.addWidget(self.video_status)
+        self.tc_monitor_btn = QPushButton("TC 기준 가사·박자 표시 모니터 열기")
+        video_layout.addWidget(self.tc_monitor_btn)
 
         text_panel = QWidget()
         text_layout = QVBoxLayout(text_panel)
@@ -314,6 +412,8 @@ class LyricsEditorDialog(QDialog):
         self.set_end_btn.clicked.connect(lambda: self.set_current_time("end"))
         self.seek_line_btn.clicked.connect(self.seek_to_selected_line)
         self.table.itemSelectionChanged.connect(self.update_preview_lyric)
+        self.table.itemChanged.connect(lambda _item: self.refresh_tc_monitor_timeline())
+        self.tc_monitor_btn.clicked.connect(self.open_tc_monitor)
 
         self._load_existing()
 
@@ -438,6 +538,44 @@ class LyricsEditorDialog(QDialog):
                 active_text = text_item.text()
                 break
         self.preview_lyric.setText(active_text)
+        if self.tc_monitor is not None:
+            self.tc_monitor.update_state(
+                self.player.position(), active_text, self.preview_beat.text()
+            )
+
+    def _current_lyric_cues(self):
+        cues = []
+        for row in range(self.table.rowCount()):
+            text_item = self.table.item(row, 0)
+            start_item = self.table.item(row, 1)
+            end_item = self.table.item(row, 2)
+            if text_item is None or start_item is None or end_item is None:
+                continue
+            try:
+                start = int(round(float(start_item.text()) * 1000))
+                end = int(round(float(end_item.text()) * 1000))
+            except (ValueError, TypeError):
+                continue
+            if start >= 0 and end > start:
+                cues.append((start, end, text_item.text()))
+        return cues
+
+    def refresh_tc_monitor_timeline(self):
+        if self.tc_monitor is not None:
+            self.tc_monitor.update_timeline(
+                self._current_lyric_cues(), self._beat_cues
+            )
+
+    def open_tc_monitor(self):
+        if self.tc_monitor is None:
+            self.tc_monitor = TCCueMonitorDialog(
+                self, seek_callback=self.player.setPosition
+            )
+        self.refresh_tc_monitor_timeline()
+        self.update_position(self.player.position())
+        self.tc_monitor.show()
+        self.tc_monitor.raise_()
+        self.tc_monitor.activateWindow()
 
     def update_position(self, position: int):
         if not self._seeking:
@@ -455,6 +593,9 @@ class LyricsEditorDialog(QDialog):
         if beat_text != self._last_beat_text:
             self.preview_beat.setText(beat_text)
             self._last_beat_text = beat_text
+        if self.tc_monitor is not None:
+            active_lyric = self.preview_lyric.text()
+            self.tc_monitor.update_state(position, active_lyric, beat_text)
 
     def update_duration(self, duration: int):
         self._duration_ms = duration
