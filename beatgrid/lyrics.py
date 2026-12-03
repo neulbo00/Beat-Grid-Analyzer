@@ -118,7 +118,9 @@ class LyricsEditorDialog(QDialog):
         timings = timings or []
         self.table.setRowCount(len(lines))
         for row, line in enumerate(lines):
-            self.table.setItem(row, 0, QTableWidgetItem(line))
+            text_item = QTableWidgetItem(line)
+            text_item.setFlags(text_item.flags() & ~Qt.ItemIsEditable)
+            self.table.setItem(row, 0, text_item)
             timing = timings[row] if row < len(timings) and isinstance(timings[row], dict) else {}
             for column, key in ((1, "start"), (2, "end")):
                 value = timing.get(key)
@@ -134,13 +136,23 @@ class LyricsEditorDialog(QDialog):
                 "end": self.table.item(row, 2).text() if self.table.item(row, 2) else "",
             })
         lines = self.text.toPlainText().splitlines()
+        if len(lines) != self.table.rowCount():
+            QMessageBox.information(
+                self, "가사 목록 갱신 필요",
+                "가사 줄 수가 변경되었습니다. 먼저 TXT 내용으로 가사 목록 갱신을 눌러주세요."
+            )
+            return
         timings = []
-        for row in range(len(lines)):
-            previous = old[row] if row < len(old) else {}
-            timings.append({
-                "start": self._parse_optional(previous.get("start", "")),
-                "end": self._parse_optional(previous.get("end", "")),
-            })
+        try:
+            for row in range(len(lines)):
+                previous = old[row] if row < len(old) else {}
+                timings.append({
+                    "start": self._parse_optional(previous.get("start", "")),
+                    "end": self._parse_optional(previous.get("end", "")),
+                })
+        except ValueError:
+            QMessageBox.warning(self, "시간 형식 오류", "시작/종료 시간은 숫자 초 단위로 입력하세요.")
+            return
         self._set_rows(lines, timings)
         self.status.setText(f"가사 {len(lines)}줄을 목록에 반영했습니다.")
 
