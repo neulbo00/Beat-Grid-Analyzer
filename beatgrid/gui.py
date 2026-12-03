@@ -731,7 +731,7 @@ class MainWindow(QMainWindow):
             "이전 박의 타임코드와 분석 데이터도 모두 보존했습니다.\n"
             "이전 박은 음수 및 0번으로 표시하고, 결과 파일을 다시 출력했습니다.\n"
             + (analysis.srt_export_warning if analysis.srt_export_warning else "SRT 시간 기준: " + str(self.srt_time_basis.currentText()))
-            + ("\\n" + project_warning if project_warning else ""),
+            + ("\n" + project_warning if project_warning else ""),
         )
 
     def save_manual_edits(self):
@@ -768,7 +768,7 @@ class MainWindow(QMainWindow):
             "저장 완료",
             "수정한 박 단위 판정을 반영해 결과를 다시 출력했습니다.\n"
             + (analysis.srt_export_warning if analysis.srt_export_warning else "SRT 시간 기준: " + str(self.srt_time_basis.currentText()))
-            + ("\\n" + project_warning if project_warning else ""),
+            + ("\n" + project_warning if project_warning else ""),
         )
 
 
