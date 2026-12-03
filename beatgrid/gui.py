@@ -33,9 +33,10 @@ from PySide6.QtWidgets import (
 )
 
 from .analyzer import (
-    AnalysisCancelled, SUPPORTED_EXTS, analyze, export_analysis, read_overrides,
+    AnalysisCancelled, SUPPORTED_EXTS, VIDEO_EXTS, analyze, export_analysis, read_overrides,
     analysis_project_path, load_analysis_project, save_analysis_project,
 )
+from .subtitle_burner import burn_subtitles, matching_srt_path
 from .version import VERSION
 
 
@@ -166,6 +167,24 @@ class Worker(QThread):
         self.done.emit(results, cancelled)
 
 
+class BurnWorker(QThread):
+    progress = Signal(int)
+    done = Signal(object, object)
+
+    def __init__(self, video_path: str, srt_path: str):
+        super().__init__()
+        self.video_path = video_path
+        self.srt_path = srt_path
+
+    def run(self):
+        try:
+            output_path = burn_subtitles(
+                self.video_path, self.srt_path, self.progress.emit
+            )
+            self.done.emit(str(output_path), None)
+        except Exception as error:
+            self.done.emit(None, str(error))
+
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
@@ -177,6 +196,7 @@ class MainWindow(QMainWindow):
         self.analysis_output_settings = {}
         self.beats_per_line = 8
         self.worker = None
+        self.burn_worker = None
         self.selected_first_beat_row = None
 
         central = QWidget()
@@ -273,6 +293,10 @@ class MainWindow(QMainWindow):
         self.cancel_btn.setEnabled(False)
         action_row.addWidget(self.analyze_btn, 2)
         action_row.addWidget(self.cancel_btn, 1)
+        self.burn_btn = QPushButton("자막 영상 만들기")
+        self.burn_btn.setMinimumHeight(42)
+        self.burn_btn.setEnabled(False)
+        action_row.addWidget(self.burn_btn, 2)
         right_layout.addLayout(action_row)
 
         self.load_project_btn = QPushButton("저장된 분석 프로젝트 불러오기")
@@ -323,6 +347,8 @@ class MainWindow(QMainWindow):
         splitter.setSizes([340, 900])
         root.addWidget(splitter, 1)
 
+        self.file_list.itemSelectionChanged.connect(self.update_burn_button)
+        self.burn_btn.clicked.connect(self.burn_selected_video)
         self.add_files_btn.clicked.connect(self.add_files)
         self.add_folder_btn.clicked.connect(self.add_folder)
         self.remove_btn.clicked.connect(self.remove_selected)
@@ -387,6 +413,75 @@ class MainWindow(QMainWindow):
             }
         """)
 
+    def update_burn_button(self):
+        selected = self.file_list.selectedItems()
+        enabled = (
+            len(selected) == 1
+            and Path(selected[0].text()).suffix.lower() in VIDEO_EXTS
+            and (self.worker is None or not self.worker.isRunning())
+            and (self.burn_worker is None or not self.burn_worker.isRunning())
+        )
+        self.burn_btn.setEnabled(enabled)
+
+    def burn_selected_video(self):
+        selected = self.file_list.selectedItems()
+        if len(selected) != 1:
+            QMessageBox.information(
+                self, "동영상 선택", "목록에서 번인할 동영상 하나를 선택하세요."
+            )
+            return
+        video_path = Path(selected[0].text())
+        if video_path.suffix.lower() not in VIDEO_EXTS:
+            QMessageBox.information(
+                self, "동영상 선택", "자막 번인은 동영상 파일만 지원합니다."
+            )
+            return
+
+        srt_path = matching_srt_path(video_path)
+        if not srt_path.is_file():
+            QMessageBox.warning(
+                self, "SRT 파일 없음",
+                "이 동영상에 연결할 분석 SRT를 찾지 못했습니다.\n"
+                f"예상 경로: {srt_path}\n\n"
+                "먼저 분석을 실행하거나, 첫 박/판정을 수정한 뒤 SRT를 다시 출력하세요.",
+            )
+            self.log.append(f"자막 영상 만들기 실패: SRT 없음 / {srt_path}")
+            return
+
+        self.analyze_btn.setEnabled(False)
+        self.load_project_btn.setEnabled(False)
+        self.save_edits_btn.setEnabled(False)
+        self.burn_btn.setEnabled(False)
+        self.progress.setRange(0, 100)
+        self.progress.setValue(0)
+        self.progress.show()
+        self.log.append(
+            f"자막 영상 만들기 시작: {video_path.name} / SRT {srt_path.name}"
+        )
+        self.burn_worker = BurnWorker(str(video_path), str(srt_path))
+        self.burn_worker.progress.connect(self.progress.setValue)
+        self.burn_worker.done.connect(self.burn_finished)
+        self.burn_worker.start()
+
+    def burn_finished(self, output_path, error):
+        self.progress.hide()
+        self.progress.setRange(0, 0)
+        self.analyze_btn.setEnabled(True)
+        self.load_project_btn.setEnabled(True)
+        self.save_edits_btn.setEnabled(bool(self._successful()))
+        self.update_burn_button()
+
+        if error:
+            self.log.append(f"자막 영상 만들기 실패: {error}")
+            QMessageBox.critical(self, "자막 영상 만들기 실패", error)
+            return
+
+        self.log.append(f"자막 영상 출력 완료: {output_path}")
+        QMessageBox.information(
+            self, "자막 영상 출력 완료",
+            f"새 영상 파일을 만들었습니다.\n{output_path}\n\n"
+            "원본 영상과 SRT는 변경하지 않았습니다.",
+        )
     def add_paths(self, values: list[str]):
         known = set(self.paths)
         for value in values:
@@ -469,6 +564,7 @@ class MainWindow(QMainWindow):
         self.cancel_btn.setText("분석 중단")
         self.load_project_btn.setEnabled(False)
         self.save_edits_btn.setEnabled(False)
+        self.burn_btn.setEnabled(False)
         self.progress.show()
         self.log.clear()
         self.result_select.clear()
@@ -525,6 +621,7 @@ class MainWindow(QMainWindow):
                 f"\n작업 종료: 성공 {success_count} / 전체 {len(self.paths)}"
             )
         self.save_edits_btn.setEnabled(success_count > 0)
+        self.update_burn_button()
 
         if success_count:
             self.result_select.setCurrentIndex(0)
