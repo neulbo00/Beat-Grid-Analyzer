@@ -19,6 +19,9 @@ from PySide6.QtWidgets import (
 )
 
 
+LYRIC_FONT_FAMILY = "Meiryo"
+
+
 def lyrics_file_paths(project_path: str | Path) -> dict[str, Path]:
     project = Path(project_path)
     suffix = "_분석프로젝트.bga.json"
@@ -165,7 +168,7 @@ class TCCueMonitorDialog(QDialog):
         self.lyric_value.setMinimumHeight(72)
         self.lyric_value.setStyleSheet(
             "background: #080a0d; color: white; border: 1px solid #718096; "
-            "border-radius: 5px; padding: 10px; font-size: 18px; font-weight: 700;"
+            "border-radius: 5px; padding: 10px; font-family: \"Meiryo\"; font-size: 18px; font-weight: 700;"
         )
         lyric_box.addWidget(self.lyric_value)
         beat_box = QVBoxLayout()
@@ -330,7 +333,7 @@ class LyricsEditorDialog(QDialog):
         self.preview_lyric.setStyleSheet(
             "QLabel { color: #ffffff; background-color: rgba(0, 0, 0, 185); "
             "border: 1px solid rgba(255,255,255,100); border-radius: 5px; "
-            "padding: 6px 10px; font-size: 20px; font-weight: 700; }"
+            f'padding: 6px 10px; font-family: "{LYRIC_FONT_FAMILY}"; font-size: 20px; font-weight: 700; }}'
         )
         self.preview_beat = QLabel("")
         self.preview_beat.setAlignment(Qt.AlignRight | Qt.AlignBottom)
