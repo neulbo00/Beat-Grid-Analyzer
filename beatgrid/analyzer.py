@@ -168,8 +168,8 @@ def probe_video_timing(path: Path, fallback_mode: str = "unknown") -> dict:
         return result
 
     command = [
-        ffprobe, "-v", "error", "-show_streams", "-show_format",
-        "-of", "json", str(path),
+        ffprobe, "-v", "error", "-export_all", "1",
+        "-show_streams", "-show_format", "-of", "json", str(path),
     ]
     try:
         completed = subprocess.run(
@@ -193,8 +193,9 @@ def probe_video_timing(path: Path, fallback_mode: str = "unknown") -> dict:
             or _parse_rate(video.get("r_frame_rate"))
         )
 
-    # Prefer the first video stream's timecode. Container-level tags are
-    # only a fallback because audio streams can carry unrelated values.
+    # Prefer standard stream/container timecode fields. Some MP4 files
+    # (including Adobe-exported files) store their source TC in QuickTime
+    # user-data atoms ©TIM/©TSC/©TSZ, exposed by ffprobe only with -export_all.
     timecode_values = []
     for stream in video_streams:
         direct_timecode = stream.get("timecode")
@@ -204,8 +205,8 @@ def probe_video_timing(path: Path, fallback_mode: str = "unknown") -> dict:
         for key, value in tags.items():
             if key.lower() == "timecode" and value:
                 timecode_values.append(str(value))
+    format_tags = (metadata.get("format", {}) or {}).get("tags", {}) or {}
     if not timecode_values:
-        format_tags = (metadata.get("format", {}) or {}).get("tags", {}) or {}
         for key, value in format_tags.items():
             if key.lower() == "timecode" and value:
                 timecode_values.append(str(value))
@@ -219,22 +220,80 @@ def probe_video_timing(path: Path, fallback_mode: str = "unknown") -> dict:
             continue
         result["source_start_timecode"] = candidate
         result["source_start_seconds"] = parsed
-        if ";" in candidate:
-            result["timecode_mode"] = "DF"
-        else:
-            result["timecode_mode"] = "NDF"
+        result["timecode_mode"] = "DF" if ";" in candidate else "NDF"
         result["timecode_source"] = f"임베디드 타임코드: {candidate}"
         break
 
+    # QuickTime user-data tags are not exposed by ffprobe unless export_all
+    # is enabled. TIM uses four semicolon-separated fields regardless of
+    # whether the underlying timecode is DF or NDF, so never infer the mode
+    # from those separators. TSC/TSZ provide a rational rate to cross-check.
+    if result["source_start_seconds"] is None:
+        quicktime_values = {}
+        for key, value in format_tags.items():
+            normalized_key = re.sub(r"-[A-Za-z]{3}$", "", str(key)).upper()
+            for suffix in ("TIM", "TSC", "TSZ"):
+                if normalized_key.endswith(suffix) and value not in (None, ""):
+                    quicktime_values.setdefault(suffix, str(value).strip())
+        raw_tim = quicktime_values.get("TIM")
+        raw_tsc = quicktime_values.get("TSC")
+        raw_tsz = quicktime_values.get("TSZ")
+        if raw_tim and raw_tsc and raw_tsz:
+            try:
+                start_scale = int(raw_tsc)
+                sample_size = int(raw_tsz)
+                tag_rate = start_scale / sample_size
+            except (TypeError, ValueError, ZeroDivisionError):
+                tag_rate = None
+            if (
+                tag_rate is not None
+                and result["fps"] is not None
+                and abs(tag_rate - result["fps"]) <= 0.01
+            ):
+                fields = re.split(r"[;:]", raw_tim)
+                if len(fields) == 4 and all(field.isdigit() for field in fields):
+                    result["source_start_timecode"] = raw_tim
+                    if fallback_mode in {"DF", "NDF"}:
+                        hours, minutes, seconds, frames = fields
+                        frame_separator = ";" if fallback_mode == "DF" else ":"
+                        normalized_tc = (
+                            f"{hours}:{minutes}:{seconds}"
+                            f"{frame_separator}{frames}"
+                        )
+                        parsed = parse_timecode_seconds(
+                            normalized_tc, result["fps"],
+                            fallback_mode=fallback_mode,
+                        )
+                        if parsed is not None:
+                            result["source_start_seconds"] = parsed
+                            result["timecode_mode"] = fallback_mode
+                            result["timecode_source"] = (
+                                f"QuickTime TIM: {raw_tim} "
+                                f"(TSC/TSZ {raw_tsc}/{raw_tsz}, 사용자 {fallback_mode})"
+                            )
+                        else:
+                            result["timecode_source"] = (
+                                f"QuickTime TIM 판독, {fallback_mode} 변환 실패: {raw_tim}"
+                            )
+                    else:
+                        result["timecode_source"] = (
+                            f"QuickTime TIM 확인: {raw_tim} "
+                            f"(TSC/TSZ {raw_tsc}/{raw_tsz}); DF/NDF 선택 필요"
+                        )
+            else:
+                result["timecode_source"] = (
+                    "QuickTime TIM 시간축과 영상 FPS 불일치 또는 판독 불가"
+                )
+
     if result["timecode_mode"] == "unknown" and fallback_mode in {"DF", "NDF"}:
         result["timecode_mode"] = fallback_mode
-        result["timecode_source"] = "메타데이터 판별 불가, 사용자 선택"
-    elif result["timecode_mode"] == "unknown":
+        if result["source_start_seconds"] is None:
+            result["timecode_source"] = "메타데이터 판별 불가, 사용자 선택"
+    elif result["timecode_mode"] == "unknown" and result["source_start_timecode"] is None:
         result["timecode_source"] = (
             "타임코드 메타데이터 없음 또는 DF/NDF 표기 불명확"
         )
     return result
-
 
 def parse_timecode_seconds(
     value: str, fps: float | None, fallback_mode: str = "unknown"
