@@ -667,9 +667,7 @@ def export_analysis(
         (start, end) for start, end in display_groups if start >= anchor
     ]
 
-    if srt_time_basis == "source" and result.srt_export_warning:
-        srt_path.unlink(missing_ok=True)
-    else:
+    if not result.srt_export_warning:
         with srt_path.open("w", encoding="utf-8") as handle:
             cue_number = 1
             for group_index, (first_beat_index, end_beat_index) in enumerate(
