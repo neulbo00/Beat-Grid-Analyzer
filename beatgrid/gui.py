@@ -287,6 +287,14 @@ class BurnBatchDialog(QDialog):
 
     def _item_finished(self, index: int, output_path, error_text):
         video_path = self.jobs[index][0]
+        total = len(self.jobs)
+        self.current_progress.setValue(100)
+        self.total_progress.setValue(
+            int((index + 1) * 100 / total) if total else 100
+        )
+        self.total_label.setText(
+            f"처리 완료: {index + 1} / {total}개"
+        )
         if error_text:
             self.queue_items[index].setText(
                 f"{Path(video_path).name}  |  실패"
