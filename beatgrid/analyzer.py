@@ -444,14 +444,13 @@ def analyze(
             music_beat_times = librosa.frames_to_time(
                 music_beat_frames, sr=sr, hop_length=HOP
             )
-            detected_offset = (
-                music_start + float(music_beat_times[0])
-                if len(music_beat_times) else music_start
-            )
-        else:
-            if music_start is not None:
+            if len(music_beat_times):
+                detected_offset = music_start + float(music_beat_times[0])
+            else:
                 music_start = None
                 music_start_score = None
+
+        if music_start is None:
             detected_beat_times = librosa.frames_to_time(
                 beat_frames, sr=sr, hop_length=HOP
             )
