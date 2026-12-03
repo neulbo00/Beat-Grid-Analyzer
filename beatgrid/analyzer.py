@@ -831,16 +831,18 @@ def shadow_validate_bpm(
                     and local_strength > _autocorrelation_periodicity(segment, local_lag + 1)
                 ):
                     local_peaks.append((local_strength, local_lag))
-            if local_peaks:
-                local_strength, local_lag = max(local_peaks)
-                segment_peak_bpms.append(float(60.0 * frame_rate / local_lag))
-                segment_peak_strengths.append(float(local_strength))
-            else:
-                segment_peak_bpms.append(None)
-                segment_peak_strengths.append(None)
+            local_peaks.sort(reverse=True)
+            top_peaks = local_peaks[:3]
+            segment_peak_bpms.append([
+                float(60.0 * frame_rate / local_lag)
+                for _strength, local_lag in top_peaks
+            ])
+            segment_peak_strengths.append([
+                float(strength) for strength, _local_lag in top_peaks
+            ])
         else:
-            segment_peak_bpms.append(None)
-            segment_peak_strengths.append(None)
+            segment_peak_bpms.append([])
+            segment_peak_strengths.append([])
     for bpm_value, sources in candidate_sources.items():
         _check_cancel(cancel_check)
         lag_float = frame_rate * 60.0 / bpm_value
