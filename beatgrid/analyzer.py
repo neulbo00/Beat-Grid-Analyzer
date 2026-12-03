@@ -354,17 +354,20 @@ def export_analysis(
             )
             if end_time <= start_time:
                 continue
-            circles = []
+            # Use plain text rather than font colors: subtitle players may
+            # ignore or override inline SRT color tags. The arrow advances
+            # once per two-beat group; ON/OFF labels are visual beat slots.
+            slots = []
             for index in range(srt_circles_per_line):
-                color = "#000000" if index == circle_index else "#FFFFFF"
-                circles.append(f'<font color="{color}">〇</font>')
+                label = "ON" if index % 2 == 0 else "OFF"
+                slots.append(f"▶{label}" if index == circle_index else label)
 
             handle.write(
                 f"{cue_number}\n"
                 f"{format_tc(start_time, True)} --> "
                 f"{format_tc(end_time, True)}\n"
-                f"[{line_index + 1:03d}줄] "
-                f"{' '.join(circles)}\n\n"
+                f"[{line_index + 1:03d}줄]\n"
+                f"{'  '.join(slots)}\n\n"
             )
             cue_number += 1
 
