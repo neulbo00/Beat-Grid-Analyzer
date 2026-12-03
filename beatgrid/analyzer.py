@@ -221,8 +221,6 @@ def probe_video_timing(path: Path, fallback_mode: str = "unknown") -> dict:
         result["source_start_seconds"] = parsed
         if ";" in candidate:
             result["timecode_mode"] = "DF"
-        elif fallback_mode in {"DF", "NDF"}:
-            result["timecode_mode"] = fallback_mode
         else:
             result["timecode_mode"] = "NDF"
         result["timecode_source"] = f"임베디드 타임코드: {candidate}"
