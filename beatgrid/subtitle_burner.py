@@ -148,6 +148,10 @@ def burn_subtitles(
             from .analyzer import export_analysis, load_analysis_project
 
             analysis, output_settings, _warning = load_analysis_project(project_file)
+            if analysis.path.resolve() != source:
+                raise ValueError(
+                    "선택한 동영상과 분석 프로젝트의 원본 경로가 일치하지 않습니다."
+                )
             generated_files = export_analysis(
                 analysis,
                 work_dir,
