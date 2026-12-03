@@ -117,7 +117,7 @@ def save_analysis_project(
         with tempfile.NamedTemporaryFile(
             mode="w",
             encoding="utf-8",
-            newline="\\n",
+            newline="\n",
             dir=destination.parent,
             prefix=destination.name + ".",
             suffix=".tmp",
@@ -125,7 +125,7 @@ def save_analysis_project(
         ) as handle:
             temporary_path = Path(handle.name)
             json.dump(payload, handle, ensure_ascii=False, indent=2, allow_nan=False)
-            handle.write("\\n")
+            handle.write("\n")
             handle.flush()
             os.fsync(handle.fileno())
         os.replace(temporary_path, destination)
