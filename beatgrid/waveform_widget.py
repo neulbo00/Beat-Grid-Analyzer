@@ -234,10 +234,9 @@ class WaveformCanvas(QWidget):
                     if len(self.beat_times) > 1 else 0.5
                 )
                 tolerance = min(0.12, max(0.03, period * 0.20))
+                self.cursor_changed.emit(self.cursor_seconds)
                 if abs(self.beat_times[nearest_index] - self.cursor_seconds) <= tolerance:
                     self.beat_selected.emit(nearest_index)
-                else:
-                    self.cursor_changed.emit(self.cursor_seconds)
             else:
                 self.cursor_changed.emit(self.cursor_seconds)
         else:
@@ -277,9 +276,9 @@ class WaveformPanel(QWidget):
         layout.addWidget(self.scroll)
 
         self.generate_button.clicked.connect(self.generate_requested.emit)
-        self.fit_button.clicked.connect(self.canvas.fit)
-        self.zoom_in_button.clicked.connect(lambda: self.canvas.zoom(0.5))
-        self.zoom_out_button.clicked.connect(lambda: self.canvas.zoom(2.0))
+        self.fit_button.clicked.connect(self._fit)
+        self.zoom_in_button.clicked.connect(self._zoom_in)
+        self.zoom_out_button.clicked.connect(self._zoom_out)
         self.scroll.valueChanged.connect(self._scroll_changed)
         self.canvas.beat_selected.connect(self.beat_selected.emit)
         self.canvas.cursor_changed.connect(self._cursor_changed)
@@ -312,6 +311,18 @@ class WaveformPanel(QWidget):
         self.position.setText("--:--")
         self.generate_button.setEnabled(can_generate)
         self.scroll.setEnabled(False)
+
+    def _fit(self):
+        self.canvas.fit()
+        self._sync_scrollbar()
+
+    def _zoom_in(self):
+        self.canvas.zoom(0.5)
+        self._sync_scrollbar()
+
+    def _zoom_out(self):
+        self.canvas.zoom(2.0)
+        self._sync_scrollbar()
 
     def _cursor_changed(self, seconds: float):
         self.position.setText(_time_label(seconds))
