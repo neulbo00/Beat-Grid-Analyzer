@@ -593,3 +593,18 @@
   - Subtitle Edit Audio Visualizer: https://subtitleedit.github.io/subtitleedit/features/audio-visualizer.html
   - Subtitle Edit Overview: https://subtitleedit.github.io/subtitleedit/overview.html
   - Subtitle Edit Point Sync: https://subtitleedit.github.io/subtitleedit/features/point-sync.html
+
+
+## 2026-12-03 | 작업 완료 기록: 분석기 내 자막 번인 영상 출력 기능 구현
+- 실제 변경: 신규 `beatgrid/subtitle_burner.py`를 추가했다. 선택한 동영상/저장 분석 프로젝트 검증, FFmpeg 실행, 진행률 수집, H.264 MP4 출력, 음성 stream copy 우선 및 실패 시 AAC 192kbps 재시도, FFprobe 기반 입력 길이/출력 비디오 스트림 확인, 중복 파일명 자동 번호, 임시 출력/실패 파일 정리를 구현했다.
+- 실제 변경: `beatgrid/gui.py` 분석 작업 버튼과 같은 행에 '자막 영상 만들기' 버튼을 추가했다. 파일 목록에서 동영상 하나를 선택하면 대응 분석 프로젝트를 자동으로 찾고 별도 QThread에서 번인을 실행한다. 음원 및 복수 선택은 비활성/거부하며, 작업 중 분석/프로젝트 편집과 중복 실행을 막고 진행률·성공·오류를 로그/대화상자로 알린다.
+- 시간축 안전 보완: GUI의 일반 SRT 출력 설정이 '원본 TC 기준'일 수 있어 해당 SRT 파일을 그대로 번인하면 미디어 0초와 어긋날 수 있음을 확인했다. 이를 피하기 위해 번인 작업은 저장된 분석 프로젝트를 읽고 기존 `export_analysis()`를 임시 작업 폴더에서 다시 호출해 **항상 미디어 시작 0초 기준 SRT**를 생성한다. 이 과정에서 Premiere 원본 TC/DF-NDF 시간축을 사용하지 않으며, 기존 SRT와 프로젝트 파일을 수정하지 않는다. FFmpeg 영상 필터에도 `setpts=PTS-STARTPTS`를 적용해 첫 비디오 프레임을 필터 시간축 0초에 정렬한다.
+- 첫 박/Offset 반영: 임시 SRT는 프로젝트에 저장된 `beat_times`와 `first_beat_index`를 기존 내보내기 함수로 재생성하므로, 첫 박 이전의 영상 프레임은 유지하고 자막 큐는 최종 첫 박 기준부터 표시한다. 사용자가 GUI에서 첫 박/판정을 바꾼 뒤에는 기존 재출력 버튼으로 프로젝트를 저장한 후 번인해야 한다.
+- 파일 보호/출력: 결과는 원본 폴더의 `BURN` 아래 `{원본 stem}_BURN.mp4`로 생성하고, 중복 시 `_001`, `_002`를 붙인다. 원본 영상/기존 SRT/프로젝트는 덮어쓰지 않는다. 영상은 H.264 재인코딩, 음성은 가능한 경우 원본 스트림 복사, MP4 호환 문제 시 AAC 재인코딩을 시도한다. `-shortest`는 사용하지 않는다.
+- 문서/버전: README와 PROJECT_SPEC에 사용 순서, 프로젝트 파일 필요 조건, 미디어 시작 기준 번인, 출력 폴더/코덱 정책 및 실기 검증 한계를 반영했다. 버전을 `1.2.0-beta.6`으로 갱신했다. Python 의존성은 추가하지 않았으며 FFmpeg/FFprobe는 외부 설치를 사용한다.
+- 정적/모의 검증: 신규 `subtitle_burner.py`의 Python 구문 컴파일 통과. GUI의 신규 QThread 작업자 및 번인 핸들러 구문 컴파일 통과. SRT 프로젝트 경로 생성, 출력 파일명 충돌 번호, SRT 큐 형식 검증 통과. 가짜 FFmpeg/FFprobe를 사용한 모의 파이프라인에서 프로젝트의 SRT 설정이 source TC여도 media 기준으로 재생성하는 점, 출력 경로/진행률, 중복 파일명, 음성 복사 실패 후 AAC 재시도, 프로젝트 원본 경로 불일치 시 임시/예약 출력 정리를 확인했다.
+- 테스트 기록: 첫 모의 인코딩은 테스트용 가짜 출력이 코드의 최소 파일 크기 조건(1KB)에 미달해 실패했다. 테스트 픽스처를 2KB로 수정해 재실행했고 파이프라인 검증은 통과했다. 이는 실제 FFmpeg 인코딩 실패가 아니다.
+- 미검증 사항: 이 세션에는 사용자의 Windows GUI와 실제 공연 영상이 없어 Windows GUI 실기동, 실제 FFmpeg/libass 인코딩, 원본과 출력의 A/V 싱크 및 길이 비교, 29.97 DF/일반 FPS, VFR/비표준 PTS, 다중 오디오 스트림, 회전/색상 메타데이터, Premiere 재생은 검증하지 못했다. 모의 FFmpeg는 실제 코덱 동작을 대체하지 않는다. FFmpeg 빌드에 `subtitles`/libass 필터와 `libx264` 인코더가 포함되어 있어야 한다.
+- 사용 조건/남은 위험: 번인할 동영상에 대응하는 저장 분석 프로젝트가 필요하다. 프로젝트가 없거나 프로젝트에 기록된 원본 경로와 선택 영상이 다르면 번인을 거부한다. 첫 박/판정 변경 직후 재출력하지 않았다면 마지막 저장 프로젝트 기준으로 번인하므로, 먼저 기존 재출력 버튼을 눌러야 한다. 실제 미디어에서 오디오 스트림 복사 및 AAC fallback 성공 여부, 프레임 타임스탬프 보존은 사용자 테스트가 필요하다.
+- GitHub 반영 커밋: 작업 시작 기록 `9f69dae21c5550c924c88379f8d27b13b1010c75`; 신규 번인 모듈 `4391fc729cea070dd8b8974097f72f8225ac6fee`, 미디어 시간축 보정 `79295e94e80ad9dd997f5a7ffa3bc5d90f105057`, 원본 경로 검증 `4a5318f73f859d3f9e4d09e4dbf8eef06fdb553b`; GUI 연결 `7ea5a37bebeb6b83c72c4ace04279a9cacdec1d9`, 프로젝트 기반 SRT 보정 `7c35259e519073206ea1574cce972681f738ca1c`; 버전 `e5e0f4f3930d61a5d43f8b9964c9bb74b006abd1`; README/PROJECT_SPEC 갱신 `77ace537ba17e9694b711d1dcabf22d507a9337c`, `19a1393809e73be643d99a2514d91b6117f6a4f9`, `c61af0fd43573e8cb2e224a3e09e73c244baf025`, `5800f0c834d072f9c4d5b8bbd565ab7d055a9409`.
+- 다음 단계: 최신 저장소를 내려받아 Windows에서 실행한다. 짧은 MP4 한 개를 분석해 프로젝트 저장 후 첫 박을 조정하고 재출력한 다음, 파일 목록에서 해당 영상 하나를 선택해 번인한다. 출력 MP4를 Premiere/플레이어에서 재생해 첫 박 이전 영상 보존, 첫 자막 시작 시점, 영상/음성 싱크, 전체 길이를 확인한다. 실패 로그와 FFprobe 정보를 바탕으로 후속 보완한다.
