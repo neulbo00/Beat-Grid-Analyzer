@@ -481,3 +481,11 @@
 - 재조회 검증: 최신 GitHub에서 analyzer SHA 8139b35945c111a68d2fa81a01d672038f94ebdc, version SHA 4a7559038eb51eefe58121da61163f69b819c9d9, README SHA 9f6f83b115073f13601030ad1deeb952e85e40c5, PROJECT_SPEC SHA 4a8684bddf8c78094110f5c684bf0802329a4205, WORK_LOG SHA 91a80eae7214aa19c277303a670c79a9271e78bc를 다시 읽어 반영을 확인했다.
 - 미검증 사항: 전체 프로젝트 py_compile/자동 테스트, 사용자의 실제 MP4를 새 분석기로 재판독, Windows GUI 동작, SRT 출력 결과 및 Premiere 싱크는 아직 실행하지 못했다. 독립 계산은 환산 로직의 핵심 수치만 확인한 것이며 프로그램 전체 테스트를 대체하지 않는다.
 - 다음 단계: 최신 beatgrid/analyzer.py, beatgrid/version.py를 같은 경로에 덮어쓰고 실행한다. DF/NDF 선택값을 원본 제작 설정에 맞춘 뒤 DAY1_M01.mp4 한 개를 원본 TC 기준으로 분석해 로그의 TIM/TSC/TSZ 판독 결과와 SRT 시작 시각을 확인한다. 원본 DF/NDF를 모르면 임의로 선택하지 말고 Premiere/원본 제작 설정을 먼저 확인한다.
+
+## 2026-12-03 | 작업 시작 기록: 음악 시작 감지 sustain 초기화 오류 수정
+- 사용자 보고: DAY1_M10.mp4 분석 중 `cannot access local variable 'sustain' where it is not associated with a value` 오류로 분석 실패.
+- 코드 확인: `detect_music_start()`에서 `sustain`은 `if len(active):` 분기 내부에서만 초기화되지만, 대응하는 `else:` 분기에서도 `rms_segment[:sustain]`으로 참조한다. 따라서 해당 윈도우에서 `active`가 비어 있으면 미초기화 지역변수 오류가 발생한다.
+- 수정 예정: `sustain` 계산을 두 분기보다 앞선 공통 영역으로 이동해 두 경로에서 정의되도록 한다. 탐지 기준, 임계값, 분기 조건 및 BPM/첫 박/Offset 계산은 변경하지 않는다.
+- 예상 영향: 기존 active 구간 탐지 동작은 그대로 유지하고, active가 없는 첫 윈도우를 평가하는 경로의 예외만 방지한다.
+- 검증 계획: 수정 전후 코드 흐름과 들여쓰기를 재확인하고, 가능한 경우 해당 함수의 두 분기에서 `sustain`이 항상 정의됨을 정적 확인한다. 이 환경에서는 Windows GUI 및 DAY1_M10.mp4 실영상 분석을 실행할 수 없으므로 사용자 재시험이 필요하다.
+
