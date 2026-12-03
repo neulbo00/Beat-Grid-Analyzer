@@ -1,0 +1,335 @@
+from __future__ import annotations
+
+from bisect import bisect_left
+from pathlib import Path
+
+import numpy as np
+from PySide6.QtCore import Qt, QThread, Signal
+from PySide6.QtGui import QColor, QPainter, QPen
+from PySide6.QtWidgets import (
+    QHBoxLayout,
+    QLabel,
+    QPushButton,
+    QScrollBar,
+    QVBoxLayout,
+    QWidget,
+)
+
+from .analyzer import _load_audio
+from .waveform import load_waveform_cache, save_waveform_cache
+
+
+def _time_label(seconds: float) -> str:
+    value = max(0, int(seconds))
+    hours, remainder = divmod(value, 3600)
+    minutes, secs = divmod(remainder, 60)
+    return f"{hours:02d}:{minutes:02d}:{secs:02d}" if hours else f"{minutes:02d}:{secs:02d}"
+
+
+class WaveformCacheWorker(QThread):
+    completed = Signal(str, object, str)
+
+    def __init__(self, media_path: str, parent=None):
+        super().__init__(parent)
+        self.media_path = str(Path(media_path))
+
+    def run(self):
+        temporary_path = None
+        try:
+            cache = load_waveform_cache(self.media_path)
+            if cache is None:
+                samples, sample_rate, temporary_path = _load_audio(
+                    Path(self.media_path)
+                )
+                save_waveform_cache(
+                    self.media_path, samples, sample_rate
+                )
+                cache = load_waveform_cache(self.media_path)
+            if cache is None:
+                raise RuntimeError("파형 캐시를 생성하거나 읽지 못했습니다.")
+            self.completed.emit(self.media_path, cache, "")
+        except Exception as error:
+            self.completed.emit(self.media_path, None, str(error))
+        finally:
+            if temporary_path is not None:
+                temporary_path.unlink(missing_ok=True)
+
+
+class WaveformCanvas(QWidget):
+    beat_selected = Signal(int)
+    cursor_changed = Signal(float)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.minimum = None
+        self.maximum = None
+        self.bin_duration = 0.01
+        self.duration = 0.0
+        self.beat_times: list[float] = []
+        self.first_beat_index = 0
+        self.selected_beat_index = None
+        self.cursor_seconds = 0.0
+        self.view_start = 0.0
+        self.view_span = 1.0
+        self.amplitude_scale = 1.0
+        self.setMinimumHeight(105)
+        self.setMouseTracking(True)
+
+    def set_waveform(self, cache: dict | None):
+        if cache is None:
+            self.minimum = None
+            self.maximum = None
+            self.duration = 0.0
+            self.update()
+            return
+        self.minimum = np.asarray(cache["minimum"], dtype=np.float32)
+        self.maximum = np.asarray(cache["maximum"], dtype=np.float32)
+        self.bin_duration = float(cache["bin_duration_seconds"])
+        self.duration = float(cache["duration_seconds"])
+        self.view_start = 0.0
+        self.view_span = max(self.duration, 0.01)
+        if self.minimum.size:
+            sample = np.concatenate((np.abs(self.minimum), np.abs(self.maximum)))
+            self.amplitude_scale = max(
+                float(np.percentile(sample, 95)), 1e-6
+            )
+        else:
+            self.amplitude_scale = 1.0
+        self.update()
+
+    def set_beats(self, beat_times: list[float], first_beat_index: int):
+        self.beat_times = list(beat_times)
+        self.first_beat_index = int(first_beat_index)
+        self.update()
+
+    def set_selected_beat(self, index: int | None):
+        self.selected_beat_index = index
+        self.update()
+
+    def set_view(self, start: float, span: float):
+        self.view_span = min(max(float(span), 0.05), max(self.duration, 0.05))
+        self.view_start = min(
+            max(float(start), 0.0),
+            max(0.0, self.duration - self.view_span),
+        )
+        self.update()
+
+    def zoom(self, factor: float):
+        if self.duration <= 0:
+            return
+        center = self.view_start + self.view_span / 2.0
+        new_span = min(max(self.view_span * factor, 0.5), self.duration)
+        self.set_view(center - new_span / 2.0, new_span)
+
+    def fit(self):
+        if self.duration > 0:
+            self.set_view(0.0, self.duration)
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.fillRect(self.rect(), QColor("#11161d"))
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, False)
+
+        if self.minimum is None or self.maximum is None:
+            painter.setPen(QColor("#aeb8c5"))
+            painter.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter,
+                             "파형 데이터가 없습니다. 원본 미디어가 있으면 '파형 생성'을 눌러주세요.")
+            return
+
+        width = max(1, self.width())
+        height = max(1, self.height())
+        top = 18
+        bottom = height - 10
+        baseline = (top + bottom) // 2
+        amplitude_height = max(8, (bottom - top) // 2 - 3)
+        start = self.view_start
+        span = max(self.view_span, 0.001)
+        end = min(self.duration, start + span)
+
+        painter.setPen(QColor("#34404e"))
+        painter.drawLine(0, baseline, width, baseline)
+
+        painter.setPen(QPen(QColor("#718eaa"), 1))
+        bin_count = len(self.minimum)
+        for x in range(width):
+            t0 = start + (x / width) * span
+            t1 = start + ((x + 1) / width) * span
+            first = min(bin_count - 1, max(0, int(t0 / self.bin_duration)))
+            last = min(bin_count, max(first + 1, int(np.ceil(t1 / self.bin_duration))))
+            low = float(np.min(self.minimum[first:last]))
+            high = float(np.max(self.maximum[first:last]))
+            y_top = baseline - int(min(1.0, max(0.0, high / self.amplitude_scale)) * amplitude_height)
+            y_bottom = baseline - int(max(-1.0, min(0.0, low / self.amplitude_scale)) * amplitude_height)
+            painter.drawLine(x, y_top, x, y_bottom)
+
+        visible_beats = []
+        if self.beat_times:
+            first_index = max(0, bisect_left(self.beat_times, start) - 1)
+            for index in range(first_index, len(self.beat_times)):
+                beat_time = self.beat_times[index]
+                if beat_time > end:
+                    break
+                if beat_time >= start:
+                    visible_beats.append((index, beat_time))
+
+        pixels_per_second = width / span
+        beat_pixel_gap = (
+            abs(self.beat_times[1] - self.beat_times[0]) * pixels_per_second
+            if len(self.beat_times) > 1 else 10.0
+        )
+        stride = max(1, int(np.ceil(3.0 / max(beat_pixel_gap, 0.01))))
+        for index, beat_time in visible_beats:
+            if index not in {self.first_beat_index, self.selected_beat_index} and index % stride:
+                continue
+            x = int(round((beat_time - start) * pixels_per_second))
+            if index == self.first_beat_index:
+                painter.setPen(QPen(QColor("#ed7777"), 2))
+            elif index == self.selected_beat_index:
+                painter.setPen(QPen(QColor("#64c7d8"), 2))
+            else:
+                painter.setPen(QPen(QColor("#c18b42"), 1))
+            painter.drawLine(x, top, x, bottom)
+
+        if start <= self.cursor_seconds <= end:
+            x = int(round((self.cursor_seconds - start) * pixels_per_second))
+            painter.setPen(QPen(QColor("#f0f0f0"), 1, Qt.PenStyle.DashLine))
+            painter.drawLine(x, top, x, bottom)
+
+        target_ticks = max(2, width // 115)
+        raw_step = span / target_ticks
+        magnitude = 10 ** np.floor(np.log10(max(raw_step, 0.001)))
+        step = min(
+            (1, 2, 5, 10),
+            key=lambda value: abs(value * magnitude - raw_step),
+        ) * magnitude
+        first_tick = np.ceil(start / step) * step
+        painter.setPen(QColor("#8f9baa"))
+        tick = first_tick
+        while tick <= end:
+            x = int(round((tick - start) * pixels_per_second))
+            painter.drawLine(x, top - 3, x, top + 2)
+            painter.drawText(x + 3, 12, _time_label(tick))
+            tick += step
+
+    def mousePressEvent(self, event):
+        if self.minimum is None or self.duration <= 0:
+            return
+        x = min(max(float(event.position().x()), 0.0), float(self.width()))
+        seconds = self.view_start + (x / max(1, self.width())) * self.view_span
+        self.cursor_seconds = min(max(seconds, 0.0), self.duration)
+        nearest_index = None
+        if self.beat_times:
+            candidate = bisect_left(self.beat_times, self.cursor_seconds)
+            options = [
+                index for index in (candidate - 1, candidate)
+                if 0 <= index < len(self.beat_times)
+            ]
+            if options:
+                nearest_index = min(
+                    options,
+                    key=lambda index: abs(self.beat_times[index] - self.cursor_seconds),
+                )
+                period = (
+                    self.beat_times[1] - self.beat_times[0]
+                    if len(self.beat_times) > 1 else 0.5
+                )
+                tolerance = min(0.12, max(0.03, period * 0.20))
+                if abs(self.beat_times[nearest_index] - self.cursor_seconds) <= tolerance:
+                    self.beat_selected.emit(nearest_index)
+                else:
+                    self.cursor_changed.emit(self.cursor_seconds)
+            else:
+                self.cursor_changed.emit(self.cursor_seconds)
+        else:
+            self.cursor_changed.emit(self.cursor_seconds)
+        self.update()
+
+
+class WaveformPanel(QWidget):
+    generate_requested = Signal()
+    beat_selected = Signal(int)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.canvas = WaveformCanvas(self)
+        self.status = QLabel("분석 결과를 선택하면 파형을 표시합니다.")
+        self.position = QLabel("--:--")
+        self.generate_button = QPushButton("파형 생성")
+        self.fit_button = QPushButton("전체 보기")
+        self.zoom_in_button = QPushButton("확대 +")
+        self.zoom_out_button = QPushButton("축소 −")
+        self.scroll = QScrollBar(Qt.Orientation.Horizontal)
+        self.scroll.setRange(0, 1000)
+        self.scroll.setEnabled(False)
+
+        controls = QHBoxLayout()
+        controls.addWidget(self.generate_button)
+        controls.addWidget(self.fit_button)
+        controls.addWidget(self.zoom_in_button)
+        controls.addWidget(self.zoom_out_button)
+        controls.addWidget(self.status, 1)
+        controls.addWidget(self.position)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(4)
+        layout.addLayout(controls)
+        layout.addWidget(self.canvas, 1)
+        layout.addWidget(self.scroll)
+
+        self.generate_button.clicked.connect(self.generate_requested.emit)
+        self.fit_button.clicked.connect(self.canvas.fit)
+        self.zoom_in_button.clicked.connect(lambda: self.canvas.zoom(0.5))
+        self.zoom_out_button.clicked.connect(lambda: self.canvas.zoom(2.0))
+        self.scroll.valueChanged.connect(self._scroll_changed)
+        self.canvas.beat_selected.connect(self.beat_selected.emit)
+        self.canvas.cursor_changed.connect(self._cursor_changed)
+
+    def set_status(self, message: str, can_generate: bool = False):
+        self.status.setText(message)
+        self.generate_button.setEnabled(can_generate)
+
+    def set_waveform(self, cache: dict, beat_times: list[float], first_beat_index: int):
+        self.canvas.set_waveform(cache)
+        self.canvas.set_beats(beat_times, first_beat_index)
+        self.canvas.set_selected_beat(None)
+        self.status.setText(
+            f"파형 준비 완료 · {_time_label(cache['duration_seconds'])} · "
+            f"{len(beat_times)}박"
+        )
+        self.generate_button.setEnabled(False)
+        self._sync_scrollbar()
+
+    def set_beat_data(self, beat_times: list[float], first_beat_index: int):
+        self.canvas.set_beats(beat_times, first_beat_index)
+
+    def set_selected_beat(self, index: int | None):
+        self.canvas.set_selected_beat(index)
+
+    def clear(self, message: str, can_generate: bool = False):
+        self.canvas.set_waveform(None)
+        self.canvas.set_beats([], 0)
+        self.status.setText(message)
+        self.position.setText("--:--")
+        self.generate_button.setEnabled(can_generate)
+        self.scroll.setEnabled(False)
+
+    def _cursor_changed(self, seconds: float):
+        self.position.setText(_time_label(seconds))
+        self.canvas.cursor_seconds = seconds
+        self.canvas.update()
+
+    def _scroll_changed(self, value: int):
+        duration = self.canvas.duration
+        max_start = max(0.0, duration - self.canvas.view_span)
+        self.canvas.set_view(max_start * value / 1000.0, self.canvas.view_span)
+
+    def _sync_scrollbar(self):
+        duration = self.canvas.duration
+        max_start = max(0.0, duration - self.canvas.view_span)
+        self.scroll.blockSignals(True)
+        self.scroll.setValue(
+            int(round(1000 * self.canvas.view_start / max_start))
+            if max_start > 0 else 0
+        )
+        self.scroll.setEnabled(max_start > 0)
+        self.scroll.blockSignals(False)
