@@ -284,7 +284,7 @@ def detect_music_start(
         y=onset_y, sr=onset_sr, hop_length=HOP, n_fft=1024
     )
     frame_count = min(len(rms), len(onset))
-    if frame_count < int(5 * sr / HOP):
+    if frame_count < int(5 * onset_sr / HOP):
         return None, None
     rms = rms[:frame_count]
     onset = onset[:frame_count]
@@ -302,7 +302,7 @@ def detect_music_start(
 
     # A low absolute floor handles digital silence; the local comparison
     # detects a rise from room tone without assuming the file starts silent.
-    absolute_floor = max(float(np.max(rms)) * 0.015, 1e-6)
+    absolute_floor = max(float(np.percentile(rms, 99)) * 0.015, 1e-6)
     best_candidate = None
 
     for window_start in range(0, frame_count - window + 1, step):
@@ -359,10 +359,10 @@ def detect_music_start(
                 continue
             candidate_frame = 0
 
-        confidence = min(1.0, max(0.0, (periodicity - 0.08) / 0.42))
+        periodicity_score = min(1.0, max(0.0, (periodicity - 0.08) / 0.42))
         best_candidate = (
             candidate_frame / frames_per_second,
-            confidence,
+            periodicity_score,
         )
         # Windows are scanned from the beginning, so the first qualifying
         # onset is preferred over a later, stronger chorus or drum entrance.
