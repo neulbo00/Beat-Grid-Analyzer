@@ -38,6 +38,7 @@ from .analyzer import (
 )
 from .subtitle_burner import burn_subtitles, matching_project_path
 from .lyrics import LyricsEditorDialog
+from .preview import PreviewDialog
 from .version import VERSION
 
 
@@ -261,7 +262,7 @@ class MainWindow(QMainWindow):
 
         self.srt_time_basis = QComboBox()
         self.srt_time_basis.addItem("미디어 시작 기준 (기본)", "media")
-        self.srt_time_basis.addItem("원본 TC 기준 (Premiere용)", "source")
+        self.srt_time_basis.addItem("원본 TC 기준 (외부 편집용)", "source")
 
         # Two settings per row to preserve vertical space for beat review.
         settings_rows = [
@@ -294,7 +295,11 @@ class MainWindow(QMainWindow):
         self.cancel_btn.setEnabled(False)
         action_row.addWidget(self.analyze_btn, 2)
         action_row.addWidget(self.cancel_btn, 1)
-        self.burn_btn = QPushButton("자막 영상 만들기")
+        self.preview_btn = QPushButton("미리보기")
+        self.preview_btn.setMinimumHeight(42)
+        self.preview_btn.setEnabled(False)
+        action_row.addWidget(self.preview_btn, 1)
+        self.burn_btn = QPushButton("최종 영상 만들기 (번인)")
         self.burn_btn.setMinimumHeight(42)
         self.burn_btn.setEnabled(False)
         action_row.addWidget(self.burn_btn, 2)
@@ -352,6 +357,7 @@ class MainWindow(QMainWindow):
         root.addWidget(splitter, 1)
 
         self.file_list.itemSelectionChanged.connect(self.update_burn_button)
+        self.preview_btn.clicked.connect(self.preview_selected_video)
         self.burn_btn.clicked.connect(self.burn_selected_video)
         self.add_files_btn.clicked.connect(self.add_files)
         self.add_folder_btn.clicked.connect(self.add_folder)
@@ -448,6 +454,68 @@ class MainWindow(QMainWindow):
             and (self.burn_worker is None or not self.burn_worker.isRunning())
         )
         self.burn_btn.setEnabled(enabled)
+        self.preview_btn.setEnabled(enabled)
+
+    def _project_for_preview(self, video_path: Path) -> Path:
+        project_path = matching_project_path(video_path)
+        successful = self._successful()
+        selected_index = self.result_select.currentIndex()
+        selected_analysis = None
+        selected_is_match = False
+        if 0 <= selected_index < len(successful):
+            candidate = successful[selected_index][0]
+            if candidate.path.resolve() == video_path.resolve():
+                selected_analysis = candidate
+                selected_is_match = True
+        if selected_analysis is None:
+            for analysis, _outputs, _error in successful:
+                if analysis.path.resolve() == video_path.resolve():
+                    selected_analysis = analysis
+                    break
+        if selected_analysis is not None:
+            if selected_is_match:
+                # Preserve the currently visible manual beat edits before preview.
+                for row in range(min(self.beat_table.rowCount(), len(selected_analysis.vocal_flags))):
+                    choice = self.beat_table.cellWidget(row, 3)
+                    if choice is not None:
+                        selected_analysis.vocal_flags[row] = choice.currentIndex() == 1
+            saved_project = self.analysis_project_files.get(id(selected_analysis))
+            if saved_project is not None:
+                project_path = Path(saved_project)
+            if selected_is_match:
+                project_path = self._persist_project(
+                    selected_analysis, self._output_dir_for(selected_analysis)
+                )
+        if not project_path.is_file():
+            raise FileNotFoundError(
+                "이 동영상의 저장된 분석 프로젝트를 찾지 못했습니다. 먼저 동영상을 분석하거나 프로젝트를 불러오세요.\n"
+                f"예상 경로: {project_path}"
+            )
+        return project_path
+
+    def preview_selected_video(self):
+        selected = self.file_list.selectedItems()
+        if len(selected) != 1:
+            QMessageBox.information(
+                self, "동영상 선택", "목록에서 미리보기할 동영상 하나를 선택하세요."
+            )
+            return
+        video_path = Path(selected[0].text())
+        if video_path.suffix.lower() not in VIDEO_EXTS:
+            QMessageBox.information(
+                self, "동영상 선택", "미리보기는 동영상 파일만 지원합니다."
+            )
+            return
+        try:
+            project_path = self._project_for_preview(video_path)
+            self.preview_dialog = PreviewDialog(video_path, project_path, self)
+            self.preview_dialog.show()
+            self.log.append(
+                f"미리보기 시작: {video_path.name} / 원본 영상 + 가사·박자 오버레이"
+            )
+        except Exception as error:
+            self.log.append(f"미리보기 실행 실패: {error}")
+            QMessageBox.critical(self, "미리보기 실행 실패", str(error))
 
     def burn_selected_video(self):
         selected = self.file_list.selectedItems()
@@ -491,7 +559,7 @@ class MainWindow(QMainWindow):
                 f"예상 경로: {project_path}\n\n"
                 "먼저 동영상을 분석해 프로젝트를 저장하세요.",
             )
-            self.log.append(f"자막 영상 만들기 실패: 프로젝트 없음 / {project_path}")
+            self.log.append(f"최종 영상 만들기 실패: 프로젝트 없음 / {project_path}")
             return
 
         self.analyze_btn.setEnabled(False)
@@ -502,7 +570,7 @@ class MainWindow(QMainWindow):
         self.progress.setValue(0)
         self.progress.show()
         self.log.append(
-            f"자막 영상 만들기 시작: {video_path.name} / "
+            "f"최종 영상 만들기 시작: {video_path.name} / "
             "저장된 박자 프로젝트에서 미디어 시작 기준 SRT 생성"
         )
         self.burn_worker = BurnWorker(str(video_path), str(project_path))
@@ -520,13 +588,13 @@ class MainWindow(QMainWindow):
         self.update_burn_button()
 
         if error:
-            self.log.append(f"자막 영상 만들기 실패: {error}")
-            QMessageBox.critical(self, "자막 영상 만들기 실패", error)
+            self.log.append(f"최종 영상 만들기 실패: {error}")
+            QMessageBox.critical(self, "최종 영상 만들기 실패", error)
             return
 
-        self.log.append(f"자막 영상 출력 완료: {output_path}")
+        self.log.append(f"최종 영상 출력 완료: {output_path}")
         QMessageBox.information(
-            self, "자막 영상 출력 완료",
+            self, "최종 영상 출력 완료",
             f"새 영상 파일을 만들었습니다.\n{output_path}\n\n"
             "원본 영상과 SRT는 변경하지 않았습니다.",
         )
