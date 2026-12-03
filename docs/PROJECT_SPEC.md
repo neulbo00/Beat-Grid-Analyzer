@@ -234,3 +234,10 @@
 - 이 글꼴 설정은 가사 표시 전용이다. 박자 표시, 일반 GUI 컨트롤, 가사 원문, SRT/JSON 내용, 싱크와 화면 배치는 변경하지 않는다.
 - 폰트 파일을 프로그램에 포함하거나 시스템에 설치하지 않는다. 대상 PC에 Meiryo가 없으면 Qt/FFmpeg 렌더러의 대체 글꼴이 사용될 수 있으므로, 실제 영상 결과는 대상 Windows 환경에서 확인한다.
 
+
+## BPM 후보 교차 검증 및 첫 박 기본값
+- 기존 librosa BPM과 onset-strength ACF Shadow Validation은 유지하며, 진단 후보마다 전체 구간의 onset-grid 정렬 외에 4개 구간별 최적 위상 정렬, 구간 간 위상 안정도, 구간별 독립 ACF 템포 후보를 기록한다.
+- 구간별 템포 후보는 템포 변화 가능성을 살펴보는 관측값이다. Tempo Map이나 자동 BPM 변경으로 사용하지 않으며, 짧거나 불안정한 구간은 값이 없을 수 있다.
+- 후보의 ACF, onset 정렬, 위상 안정도, 구간별 템포는 서로 다른 관측 지표다. 단일 점수로 정답 확률을 만들거나 자동으로 최종 BPM을 교체하지 않는다.
+- Essentia RhythmExtractor2013은 BPM 외에 tick 초 위치, confidence, BPM estimates, beat intervals를 제공하는 독립 비교 엔진 후보로 기록한다. 다만 공식 문서상 44.1kHz 입력 조건과 공식 Windows pip wheel 부재가 확인되어 기본 Windows/Python 의존성에는 포함하지 않는다. 별도 지원 가능한 배포 경로와 사용자 환경 검증 후 재검토한다.
+- 첫 박 Offset UI의 초기값은 -1초(자동)로 한다. 사용자가 0초를 명시 입력하면 수동 첫 박으로 처리한다. 기존 파일별 bpm.json에 저장된 0초는 기존 의미대로 명시적 수동 Offset으로 유지한다.
