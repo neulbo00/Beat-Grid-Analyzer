@@ -871,6 +871,13 @@ class MainWindow(QMainWindow):
             )
             event.ignore()
             return
+        if self.waveform_worker is not None and self.waveform_worker.isRunning():
+            QMessageBox.information(
+                self, "파형 준비 중",
+                "파형 캐시 생성 또는 불러오기가 끝난 뒤 프로그램을 종료할 수 있습니다."
+            )
+            event.ignore()
+            return
         super().closeEvent(event)
 
     def add_paths(self, values: list[str]):
