@@ -191,6 +191,8 @@ class TCCueMonitorDialog(QDialog):
         self.table.setColumnWidth(2, 75)
         self.table.horizontalHeader().setStretchLastSection(True)
         self.table.setSelectionBehavior(QTableWidget.SelectRows)
+        # This is a navigation-only monitor. Prevent Qt's default double-click cell editing.
+        self.table.setEditTriggers(QTableWidget.NoEditTriggers)
         self.table.cellDoubleClicked.connect(self._seek_to_row)
         layout.addWidget(self.table, 1)
 
@@ -214,6 +216,7 @@ class TCCueMonitorDialog(QDialog):
             values = (self._format_tc(start), self._format_tc(end), kind, text)
             for column, value in enumerate(values):
                 item = QTableWidgetItem(value)
+                item.setFlags(item.flags() & ~Qt.ItemIsEditable)
                 if column == 0:
                     item.setData(Qt.UserRole, int(start))
                 self.table.setItem(row, column, item)
