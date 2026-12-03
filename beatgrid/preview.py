@@ -10,11 +10,31 @@ from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
 from PySide6.QtMultimediaWidgets import QVideoWidget
 from PySide6.QtWidgets import (
     QDialog, QHBoxLayout, QLabel, QPushButton,
-    QSlider, QStackedLayout, QVBoxLayout, QWidget,
+    QSlider, QVBoxLayout, QWidget,
 )
 
 from .analyzer import export_analysis, load_analysis_project
 from .lyrics import lyrics_file_paths
+
+
+class OverlayVideoWidget(QVideoWidget):
+    """Video surface that keeps child overlay widgets above the native video surface."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._overlay = None
+
+    def set_overlay(self, overlay: QWidget):
+        self._overlay = overlay
+        overlay.setParent(self)
+        overlay.setGeometry(self.rect())
+        overlay.raise_()
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        if self._overlay is not None:
+            self._overlay.setGeometry(self.rect())
+            self._overlay.raise_()
 
 
 _TIME = re.compile(r"^(\d{2}):(\d{2}):(\d{2}),(\d{3})$")
@@ -126,10 +146,11 @@ class PreviewDialog(QDialog):
         self._lyric_starts = [cue[0] for cue in self._lyric_cues]
 
         root = QVBoxLayout(self)
-        self.video_widget = QVideoWidget()
+        self.video_widget = OverlayVideoWidget()
         self.video_widget.setAspectRatioMode(Qt.KeepAspectRatio)
         self.overlay = QWidget()
         self.overlay.setAttribute(Qt.WA_StyledBackground, False)
+        self.overlay.setAttribute(Qt.WA_TransparentForMouseEvents, True)
         self.overlay.setStyleSheet("background: transparent;")
         overlay_layout = QVBoxLayout(self.overlay)
         overlay_layout.setContentsMargins(40, 0, 40, 30)
@@ -158,11 +179,8 @@ class PreviewDialog(QDialog):
         bottom_row.addWidget(self.beat_label, 1, Qt.AlignRight | Qt.AlignBottom)
         overlay_layout.addLayout(bottom_row)
 
-        stack = QStackedLayout()
-        stack.setStackingMode(QStackedLayout.StackAll)
-        stack.addWidget(self.video_widget)
-        stack.addWidget(self.overlay)
-        root.addLayout(stack, 1)
+        self.video_widget.set_overlay(self.overlay)
+        root.addWidget(self.video_widget, 1)
 
         controls = QHBoxLayout()
         self.play_button = QPushButton("재생")
