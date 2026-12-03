@@ -1082,3 +1082,31 @@
 - 예상 영향: 메인 미리보기의 영상 출력 경로만 바뀐다. 분석 프로젝트 JSON, BPM/beat_times/first_beat_index/vocal_flags, SRT 파일 구조/시간값, 가사 싱크, 최종 MP4 번인 경로는 유지한다. CPU 기반 프레임 렌더링으로 고해상도/고프레임 영상에서 재생 부하가 늘 수 있다.
 - 검증 계획: 변경 코드의 구문 컴파일, QVideoSink 연결과 QVideoFrame.paint 기반 단일 위젯 합성, 박자/가사 활성 큐 갱신, 기존 SRT 파싱/내보내기/FFmpeg 번인 파일 비변경을 확인한다. 이 환경에서는 PySide6/Windows GUI를 실기동할 수 없으므로 영상 프레임 표시, 실제 박자 가시성, CPU 부하 및 오디오/영상 동기화는 사용자 PC에서 확인해야 한다.
 
+## 2026-12-03 | 작업 완료 기록: 메인 미리보기 영상 프레임 직접 합성 구조로 전환
+
+### 실제 변경
+- `beatgrid/preview.py`에서 메인 미리보기의 `QVideoWidget` 및 자식 오버레이 위젯 구조를 제거했다.
+- `QMediaPlayer.setVideoSink(QVideoSink)`로 디코딩된 프레임을 받고, `videoFrameChanged`에서 일반 `QWidget`에 최신 `QVideoFrame`을 전달한다.
+- 일반 위젯의 `paintEvent`에서 `QVideoFrame.paint`로 영상을 그린 뒤 동일한 `QPainter`로 가사(왼쪽 하단)와 박자(오른쪽 하단)를 그린다. 영상과 표시 그래픽이 같은 페인트 표면이므로 별도 위젯의 Z-order나 네이티브 영상 표면 위젯 겹치기에 의존하지 않는다.
+- 기존 박자 SRT 임시 생성, SRT 파싱, 미디어 시작 기준 큐 판정, 가사 SRT 로드, 재생/일시정지/탐색 및 시간 표시 로직은 유지했다.
+- 상태 표시줄에 박자 SRT 큐 개수를 표시하고, 큐가 0개이면 렌더링 문제와 데이터 미생성 문제를 구분할 수 있도록 경고한다.
+- `beatgrid/version.py`를 `1.2.0-beta.17`로 갱신했다. README와 PROJECT_SPEC에 새 미리보기 구조와 성능상 주의점을 기록했다.
+- `beatgrid/analyzer.py`, `beatgrid/subtitle_burner.py`, 분석 프로젝트/가사 데이터 형식, 최종 FFmpeg 번인 코드는 변경하지 않았다.
+
+### 외부 기술 근거
+- Qt 공식 PySide6 문서에서 `QMediaPlayer.setVideoSink`와 `QVideoSink.videoFrameChanged` 프레임 수신 API를 확인했다.
+- Qt 공식 `QVideoFrame.paint(QPainter, QRectF, PaintOptions)` 문서에서 일반 QPainter로 프레임을 그리는 API를 확인했다. Qt 문서는 해당 경로가 보통 하드웨어 가속 없이 렌더링될 수 있다고 명시하므로 성능 저하는 가능성으로 남긴다.
+- 참고: Qt for Python QMediaPlayer / QVideoSink / QVideoFrame API 문서. 사용자 응답에서 해당 공식 문서를 인용했다.
+
+### 코드 검토 및 검증
+- GitHub에서 수정된 `preview.py`를 다시 읽어 메인 미리보기의 QVideoWidget 사용이 제거되고, QVideoSink 연결, QVideoFrame.paint 호출, 같은 QWidget 내 영상/가사/박자 페인팅, 박자 큐 수 표시가 반영된 것을 확인했다.
+- 버전 파일, README, PROJECT_SPEC을 다시 읽어 beta.17 및 새 렌더링 구조의 설명을 확인했다.
+- 최종 번인 파일 `beatgrid/subtitle_burner.py`와 분석/박자 내보내기 `beatgrid/analyzer.py`는 수정하지 않았음을 확인했다.
+- 관련 커밋: 작업 전 기록 `4fd38a95810b0ce3c001e47358740dc0c32285f8`; 미리보기 코드 `5510d66eade5c132d13b53e832d723c0aad44e6f`; 버전 `91059ad663f45d354ad02e9d8e761ddec2201470`; README 최종 변경은 저장소에서 재확인한다; PROJECT_SPEC `e4f6e308766eb2867a116370e32942a3d83c3844`.
+
+### 미검증 사항 및 남은 위험
+- 이 실행 환경에서는 PySide6 GUI와 Windows 미디어 백엔드를 구동할 수 없어 Python 모듈 import/GUI 실기동/영상 디코딩/프레임 표시/실제 박자 가시성은 검증하지 못했다. GitHub 소스 재조회와 공식 API 대조 검증이며 Windows 실행 성공을 의미하지 않는다.
+- Qt 공식 문서의 주의처럼 `QVideoFrame.paint`는 소프트웨어 렌더링이 될 수 있다. 고해상도/고프레임 영상에서 CPU 사용량, 재생 부드러움, 오디오/영상 동기화는 사용자 PC에서 확인해야 한다.
+- 프레임 회전 메타데이터가 포함된 세로 영상의 방향, 다양한 코덱/픽셀 포맷은 별도 실영상 검증이 필요하다.
+- 다음 사용자 테스트: beta.17 실행 → 분석된 영상 하나 선택 → 미리보기 실행. 영상이 보이는지, 첫 박 이후 박자 표시가 오른쪽 하단에 나타나는지, 탐색 시 표시가 바뀌는지, 가사가 있는 경우 왼쪽 하단에 나타나는지 확인한다. 재생이 끊기거나 화면이 검게 나오면 영상 해상도/FPS와 프로그램 로그를 함께 확인한다.
+
