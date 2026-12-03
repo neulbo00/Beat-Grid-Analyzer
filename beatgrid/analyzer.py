@@ -334,10 +334,16 @@ def export_analysis(
     # Each cue follows the same anchor-aligned groups as the TXT export.
     srt_circles_per_line = 8
 
+    # SRT playback markers begin at the selected first beat. Earlier beat
+    # data remains intact for TXT/CSV and analysis; only its SRT cues are hidden.
+    srt_groups = [
+        (start, end) for start, end in display_groups if start >= anchor
+    ]
+
     with srt_path.open("w", encoding="utf-8") as handle:
         cue_number = 1
         for group_index, (first_beat_index, end_beat_index) in enumerate(
-            display_groups
+            srt_groups
         ):
             line_index = group_index // srt_circles_per_line
             circle_index = group_index % srt_circles_per_line
