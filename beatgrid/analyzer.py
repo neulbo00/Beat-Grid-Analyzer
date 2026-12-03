@@ -1029,6 +1029,27 @@ def analyze(
 
         first_beat = float(offset) if offset is not None else detected_offset
 
+        # Shadow diagnostics never feed back into the established BPM,
+        # first-beat anchor, or generated beat grid.
+        bpm_diagnostics = None
+        first_beat_diagnostics = None
+        try:
+            bpm_diagnostics = shadow_validate_bpm(
+                bpm_segment, sr, raw_bpm, final_bpm, cancel_check
+            )
+            first_beat_diagnostics = validate_first_beat_phase(
+                y, sr, detected_offset, final_bpm, cancel_check
+            )
+        except AnalysisCancelled:
+            raise
+        except Exception as diagnostic_error:
+            bpm_diagnostics = {
+                "status": "diagnostic_failed",
+                "error": str(diagnostic_error)[:500],
+                "candidates": [],
+            }
+            first_beat_diagnostics = {"status": "diagnostic_failed"}
+
         if first_beat < 0 or first_beat >= duration:
             raise ValueError("첫 박 위치는 곡 길이 안의 0초 이상 값이어야 합니다.")
 
@@ -1090,6 +1111,8 @@ def analyze(
             music_start=music_start,
             music_start_score=music_start_score,
             detected_first_beat=detected_offset,
+            bpm_diagnostics=bpm_diagnostics,
+            first_beat_diagnostics=first_beat_diagnostics,
         )
     finally:
         if temporary_path:
