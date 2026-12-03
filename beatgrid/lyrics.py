@@ -558,7 +558,6 @@ class LyricsEditorDialog(QDialog):
 
         if self.auto_link_checkbox.isChecked() and key == "start" and row > 0:
             previous_end = self.table.item(row - 1, 2)
-            previous_end_value = self._timing_value(row - 1, "end")
             previous_start = self._timing_value(row - 1, "start")
             may_update = (
                 previous_end is not None
@@ -572,7 +571,6 @@ class LyricsEditorDialog(QDialog):
 
         elif self.auto_link_checkbox.isChecked() and key == "end" and row < self.table.rowCount() - 1:
             next_start = self.table.item(row + 1, 1)
-            next_start_value = self._timing_value(row + 1, "start")
             next_end = self._timing_value(row + 1, "end")
             may_update = (
                 next_start is not None
