@@ -121,10 +121,20 @@ class Worker(QThread):
                 if diagnostics.get("status") == "ok":
                     summaries = []
                     for candidate in diagnostics.get("candidates", [])[:5]:
+                        phase_stability = candidate.get("phase_stability")
+                        phase_text = (
+                            f"{phase_stability:.2f}"
+                            if isinstance(phase_stability, (int, float)) else "n/a"
+                        )
+                        local_bpms = ",".join(
+                            f"{value:.1f}" if isinstance(value, (int, float)) else "-"
+                            for value in candidate.get("segment_peak_bpm", [])
+                        )
                         summaries.append(
                             f"{candidate['bpm']:.2f} "
                             f"(ACF {candidate['acf_periodicity']:.3f}, "
-                            f"구간편차 {candidate['segment_spread']:.3f})"
+                            f"구간편차 {candidate['segment_spread']:.3f}, "
+                            f"위상안정 {phase_text}, 구간BPM {local_bpms})"
                         )
                     self.message.emit(
                         f"Shadow BPM 진단(정답 판정 아님, 현재 {diagnostics.get('reference_bpm', analysis.bpm):.2f}): "
