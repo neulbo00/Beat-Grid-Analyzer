@@ -254,6 +254,7 @@ class WaveformPanel(QWidget):
         self.status = QLabel("분석 결과를 선택하면 파형을 표시합니다.")
         self.position = QLabel("--:--")
         self.generate_button = QPushButton("파형 생성")
+        self.generate_button.setEnabled(False)
         self.fit_button = QPushButton("전체 보기")
         self.zoom_in_button = QPushButton("확대 +")
         self.zoom_out_button = QPushButton("축소 −")
