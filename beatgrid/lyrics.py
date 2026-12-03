@@ -7,7 +7,7 @@ import tempfile
 from bisect import bisect_right
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QUrl
+from PySide6.QtCore import QEvent, Qt, QUrl
 from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
 from PySide6.QtMultimediaWidgets import QVideoWidget
 from .analyzer import export_analysis
@@ -445,7 +445,54 @@ class LyricsEditorDialog(QDialog):
         self.table.itemChanged.connect(self._on_timing_item_changed)
         self.tc_monitor_btn.clicked.connect(self.open_tc_monitor)
 
+        # Keyboard transport/marking shortcuts are installed only on non-text
+        # editing widgets so I/O and arrow keys remain usable inside text inputs.
+        self.video_widget.setFocusPolicy(Qt.StrongFocus)
+        for widget in (
+            self.video_widget, self.play_button, self.seek_slider,
+            self.time_label, self.video_status, self.tc_monitor_btn,
+            self.table, self.auto_link_checkbox, self.seek_line_btn,
+            self.set_start_btn, self.set_end_btn, self.refresh_btn,
+            self.status,
+        ):
+            widget.installEventFilter(self)
+
         self._load_existing()
+
+    def eventFilter(self, watched, event):
+        if event.type() != QEvent.KeyPress:
+            return super().eventFilter(watched, event)
+
+        key = event.key()
+        modifiers = event.modifiers()
+        blocked_modifiers = Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier
+        if modifiers & blocked_modifiers:
+            return super().eventFilter(watched, event)
+
+        if key == Qt.Key_Space:
+            self.toggle_playback()
+            return True
+
+        if key in (Qt.Key_Left, Qt.Key_Right):
+            step_ms = 500 if modifiers & Qt.ShiftModifier else 1000
+            direction = -1 if key == Qt.Key_Left else 1
+            current = self.player.position()
+            duration = self.player.duration()
+            target = max(0, current + direction * step_ms)
+            if duration > 0:
+                target = min(duration, target)
+            self.player.setPosition(target)
+            return True
+
+        if key == Qt.Key_I:
+            self.set_current_time("start")
+            return True
+
+        if key == Qt.Key_O:
+            self.set_current_time("end")
+            return True
+
+        return super().eventFilter(watched, event)
 
     def _load_existing(self):
         lines = []
