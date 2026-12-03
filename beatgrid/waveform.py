@@ -44,8 +44,9 @@ def build_waveform_envelope(
     bin_count = int(math.ceil(values.size / samples_per_bin))
     padded_count = bin_count * samples_per_bin
     if padded_count != values.size:
-        padded = np.zeros(padded_count, dtype=np.float32)
+        padded = np.empty(padded_count, dtype=np.float32)
         padded[:values.size] = values
+        padded[values.size:] = values[-1]
         values = padded
 
     frames = values.reshape(bin_count, samples_per_bin)
