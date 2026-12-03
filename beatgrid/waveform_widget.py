@@ -88,6 +88,7 @@ class WaveformCanvas(QWidget):
         self.duration = float(cache["duration_seconds"])
         self.view_start = 0.0
         self.view_span = max(self.duration, 0.01)
+        self.cursor_seconds = 0.0
         if self.minimum.size:
             sample = np.concatenate((np.abs(self.minimum), np.abs(self.maximum)))
             self.amplitude_scale = max(
