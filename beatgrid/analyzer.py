@@ -53,6 +53,8 @@ class Analysis:
     music_start: float | None = None
     music_start_score: float | None = None
     detected_first_beat: float | None = None
+    bpm_diagnostics: dict | None = None
+    first_beat_diagnostics: dict | None = None
 
 
 PROJECT_FORMAT = "beat-grid-analyzer-project"
@@ -105,6 +107,8 @@ def save_analysis_project(
             "music_start": result.music_start,
             "music_start_score": result.music_start_score,
             "detected_first_beat": result.detected_first_beat,
+            "bpm_diagnostics": result.bpm_diagnostics,
+            "first_beat_diagnostics": result.first_beat_diagnostics,
         },
         "output_settings": {
             "beats_per_line": int((output_settings or {}).get("beats_per_line", 8)),
@@ -246,6 +250,8 @@ def load_analysis_project(
         music_start=optional_number("music_start"),
         music_start_score=optional_number("music_start_score"),
         detected_first_beat=optional_number("detected_first_beat"),
+        bpm_diagnostics=(data.get("bpm_diagnostics") if isinstance(data.get("bpm_diagnostics"), dict) else None),
+        first_beat_diagnostics=(data.get("first_beat_diagnostics") if isinstance(data.get("first_beat_diagnostics"), dict) else None),
     )
 
     settings = payload.get("output_settings", {})
