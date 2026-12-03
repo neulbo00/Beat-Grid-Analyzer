@@ -287,7 +287,7 @@ def probe_video_timing(path: Path, fallback_mode: str = "unknown") -> dict:
 
     if result["timecode_mode"] == "unknown" and fallback_mode in {"DF", "NDF"}:
         result["timecode_mode"] = fallback_mode
-        if result["source_start_seconds"] is None:
+        if result["source_start_timecode"] is None:
             result["timecode_source"] = "메타데이터 판별 불가, 사용자 선택"
     elif result["timecode_mode"] == "unknown" and result["source_start_timecode"] is None:
         result["timecode_source"] = (
