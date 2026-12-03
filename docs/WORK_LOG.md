@@ -549,3 +549,15 @@
 - 작업 전 기록 커밋: `6d45d8e38f82431c3d17e8e8a2fd3d7b7c4dc9ae`.
 - 작업 후 기록 커밋: 이 완료 기록을 포함한 커밋 SHA는 GitHub 업데이트 응답 및 재조회로 확인한다.
 - 다음 작업: 최신 `beatgrid/gui.py`, `beatgrid/analyzer.py`, `docs/PROJECT_SPEC.md`를 확인해 분석 리스트의 원본 경로, SRT 생성/저장 위치, 최종 Offset 데이터 흐름과 GUI 메뉴 구조를 추적한다. 그 결과를 바탕으로 번인 모듈을 기존 메뉴에 최소 범위로 연결하고, 구현 전 별도의 작업 시작 기록을 남긴다.
+
+
+## 2026-12-03 | 작업 시작 기록: 분석기 내 자막 번인 영상 출력 기능 구현
+- 사용자 요청: 사전 설계에서 기능상 치명적 문제가 없다면 실제 코드를 작성한다. 별도 프로그램이 아니라 기존 분석기 화면의 분석 작업 영역에 기능을 추가한다.
+- 현재 코드 확인: `beatgrid/gui.py`의 `Worker`는 원본 미디어 경로를 보유하고, 분석 SRT는 원본 파일 폴더의 `output_timecodes` 아래 `{stem}_{ext}_보컬마커.srt` 규칙으로 생성한다. `export_analysis()`는 현재 `Analysis.beat_times` 및 `first_beat_index`를 반영해 첫 박 기준 SRT를 다시 생성한다. 따라서 최신 SRT를 입력으로 사용하면 수동 첫 박/Offset 재출력 결과를 반영할 수 있다.
+- 구현 예정: 별도 모듈 `beatgrid/subtitle_burner.py`에 FFmpeg 실행, SRT/영상 검증, BURN 출력 디렉터리 생성, 중복 파일명 자동 번호, 임시 출력 후 성공 시 최종 이름 변경, 실패 시 임시 파일 정리 기능을 추가한다. `beatgrid/gui.py`에는 선택한 영상 파일에 대해 실행하는 '자막 영상 만들기' 버튼과 별도 QThread 작업자/진행 로그를 추가한다.
+- 입력/출력 규칙: 선택 목록의 원본 영상과 대응하는 `output_timecodes/{stem}_{ext}_보컬마커.srt`만 사용한다. 음원 파일은 거부한다. 결과는 원본 폴더의 `BURN/{stem}_BURN.mp4`로 만들고 같은 이름이 있으면 `_001`, `_002`를 붙인다. 원본 영상과 SRT는 수정하지 않는다. BURN 하위 폴더는 현재 폴더 추가가 최상위 파일만 스캔하므로 분석 목록에 자동 재등록되지 않는다.
+- 영상/음성 처리 원칙: 자막 번인은 영상 재인코딩이 필요하다. H.264 영상과 AAC 호환 MP4를 기본 출력으로 하며 음성은 우선 stream copy를 시도하고, MP4 mux 호환 문제일 때만 AAC 재인코딩으로 한 차례 재시도한다. 입력 비디오/오디오 스트림 매핑, 메타데이터, 프레임 타임스탬프 보존을 명시하고 `-shortest`로 길이를 임의 절단하지 않는다.
+- GUI 영향 제한: 기존 분석 Worker/분석·첫 박·Offset·프로젝트/SRT 내보내기 계산은 변경하지 않는다. 새 작업자는 독립 스레드에서 FFmpeg를 실행하고 진행/완료/실패 로그를 GUI로 전달한다. 동시 분석/번인 실행은 막는다.
+- 변경 예정: `beatgrid/subtitle_burner.py` 신규, `beatgrid/gui.py`, `docs/PROJECT_SPEC.md`, `README.md`, `beatgrid/version.py`, `docs/WORK_LOG.md`.
+- 검증 계획: 신규 모듈 구문/단위 검증, 파일명 충돌/잘못된 입력/SRT 누락/FFmpeg 미설치/실패 시 임시파일 정리의 정적·가능한 로컬 테스트, GUI signal/thread 흐름 정적 확인, GitHub 재조회로 반영 확인. 이 세션에는 사용자의 Windows GUI와 실제 공연 영상 파일이 없으므로 실제 인코딩, 영상·음성 싱크, VFR/비표준 PTS, Premiere 재생은 실기 검증 불가로 분리 기록한다.
+- 위험 및 제한: FFmpeg/libass 설치 상태, 영상별 디코더/인코더 호환성, 원본의 복수 비디오/오디오 스트림, 회전 메타데이터 및 특수 타임스탬프는 사용자 미디어에서 검증해야 한다. 오디오 stream copy 및 AAC fallback은 구현하되 모든 코덱에서 무손실 호환을 보장하지 않는다.
