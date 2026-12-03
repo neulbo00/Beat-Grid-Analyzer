@@ -413,11 +413,14 @@ def analyze(
         # The onset detector is conservative; if it cannot find a stable
         # periodic region, retain the previous BPM-range-based fallback.
         music_start, music_start_confidence = detect_music_start(y, sr)
+        music_segment_is_usable = False
         if music_start is not None:
             music_start_sample = min(
                 max(int(round(music_start * sr)), 0), len(percussive) - 1
             )
             music_segment = percussive[music_start_sample:]
+            music_segment_is_usable = len(music_segment) >= sr * 2
+        if music_segment_is_usable:
             _check_cancel(cancel_check)
             _, music_beat_frames = librosa.beat.beat_track(
                 y=music_segment, sr=sr, hop_length=HOP, start_bpm=120
@@ -431,6 +434,9 @@ def analyze(
                 if len(music_beat_times) else music_start
             )
         else:
+            if music_start is not None:
+                music_start = None
+                music_start_confidence = None
             detected_beat_times = librosa.frames_to_time(
                 beat_frames, sr=sr, hop_length=HOP
             )
