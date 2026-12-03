@@ -173,6 +173,7 @@ class MainWindow(QMainWindow):
         self.resize(1250, 820)
         self.paths: list[str] = []
         self.last_results = []
+        self.analysis_project_files = {}
         self.beats_per_line = 8
         self.worker = None
         self.selected_first_beat_row = None
@@ -471,6 +472,7 @@ class MainWindow(QMainWindow):
         self.log.clear()
         self.result_select.clear()
         self.beat_table.setRowCount(0)
+        self.analysis_project_files.clear()
 
         self.worker = Worker(self.paths, settings)
         self.worker.message.connect(self.log.append)
@@ -500,6 +502,12 @@ class MainWindow(QMainWindow):
             if analysis is not None:
                 success_count += 1
                 self.result_select.addItem(analysis.path.name)
+                project_files = [
+                    Path(output) for output in outputs
+                    if str(output).endswith(".bga.json")
+                ]
+                if project_files:
+                    self.analysis_project_files[id(analysis)] = project_files[-1]
 
         if cancelled:
             self.log.append(
@@ -547,11 +555,19 @@ class MainWindow(QMainWindow):
             "srt_time_basis": self.srt_time_basis.currentData(),
         }
 
+    def _output_dir_for(self, analysis) -> Path:
+        project_file = self.analysis_project_files.get(id(analysis))
+        if project_file is not None:
+            return project_file.parent
+        return analysis.path.parent / "output_timecodes"
+
     def _persist_project(self, analysis, output_dir: Path) -> Path:
         project_file = analysis_project_path(analysis, output_dir)
-        return save_analysis_project(
+        saved_path = save_analysis_project(
             analysis, project_file, self._current_output_settings()
         )
+        self.analysis_project_files[id(analysis)] = saved_path
+        return saved_path
 
     def load_projects(self):
         project_files, _ = QFileDialog.getOpenFileNames(
@@ -573,7 +589,8 @@ class MainWindow(QMainWindow):
                 )
                 continue
 
-            self.last_results.append((analysis, [], None))
+            self.last_results.append((analysis, [Path(project_file)], None))
+            self.analysis_project_files[id(analysis)] = Path(project_file)
             self.result_select.addItem(analysis.path.name)
             if analysis.path.exists():
                 self.add_paths([str(analysis.path)])
@@ -661,7 +678,7 @@ class MainWindow(QMainWindow):
         selected_beat_time = analysis.beat_times[row]
         analysis.first_beat_index = row
 
-        output_dir = analysis.path.parent / "output_timecodes"
+        output_dir = self._output_dir_for(analysis)
         output_settings = self._current_output_settings()
         outputs = export_analysis(
             analysis,
@@ -705,7 +722,7 @@ class MainWindow(QMainWindow):
             choice = self.beat_table.cellWidget(row, 3)
             analysis.vocal_flags[row] = choice.currentIndex() == 1
 
-        output_dir = analysis.path.parent / "output_timecodes"
+        output_dir = self._output_dir_for(analysis)
         output_settings = self._current_output_settings()
         outputs = export_analysis(
             analysis,
