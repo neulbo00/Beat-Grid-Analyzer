@@ -38,7 +38,7 @@ class WaveformEnvelopeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             source = Path(temporary) / "sample.wav"
             source.write_bytes(b"source-audio")
-            samples = np.zeros(2205, dtype=np.float32)
+            samples = np.zeros(2200, dtype=np.float32)
             samples[1100] = 0.8
 
             cache_path = save_waveform_cache(source, samples, 22050)
