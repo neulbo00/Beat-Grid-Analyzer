@@ -268,7 +268,7 @@ class MainWindow(QMainWindow):
         settings_rows = [
             ("BPM (0=자동)", self.bpm, "첫 박 Offset 초 (자동)", self.offset),
             ("곡 시작 TC (초)", self.bpm_range_start, "곡 길이 (초, 0=파일 끝)", self.bpm_range_duration),
-            ("한 줄 똑딱 수", self.beats, "보컬 민감도", self.sensitivity),
+            ("한 줄 표시 칸 수", self.beats, "보컬 민감도", self.sensitivity),
             ("최소 유지 박 수", self.min_run, "DF/NDF 판별 불가 시", self.tc_fallback),
         ]
         for row, (left_label, left_widget, right_label, right_widget) in enumerate(settings_rows):
