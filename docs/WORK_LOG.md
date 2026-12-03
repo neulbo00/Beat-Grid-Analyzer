@@ -678,3 +678,11 @@
 - Adobe Premiere Create Captions: https://helpx.adobe.com/premiere/desktop/add-text-images/insert-captions/create-captions.html
 - Netflix Subtitle Timing Guidelines: https://partnerhelp.netflixstudios.com/hc/en-us/articles/360051554394-Timed-Text-Style-Guide-Subtitle-Timing-Guidelines
 - Subtitling 3.0 Enhanced Guidelines (2026): https://subtitling3.0.leeds.ac.uk/wp-content/uploads/sites/124/2026/09/Enhanced-Subtitling-Guidelines-1.pdf
+
+
+## 2026-12-03 | 작업 시작 기록: SRT 현재 박자 표시를 ▶ 단독 기호로 변경
+- 사용자 요청: 8칸 그리드에서 현재 진행 중인 칸을 `▶` 하나로 표시하고, 나머지 7칸은 `○`로 표시한다. 예: `▶ ○ ○ ○ ○ ○ ○ ○` → `○ ▶ ○ ○ ○ ○ ○ ○`.
+- 사전 확인: 최신 `beatgrid/analyzer.py`의 `export_analysis()`에서 SRT 슬롯을 생성하며, 현재 칸은 `▶○`, 나머지는 `○`로 출력한다. SRT 큐는 표시 그룹마다 생성되고 `circle_index`가 0~7로 순환한다. 표시 그룹은 기존 설계대로 원본 2박을 대표한다.
+- 영향 범위 검토: 슬롯 문자열 생성 부분만 변경한다. BPM/박자 분석, 첫 박 기준, 그룹 생성, SRT 시작·종료 타임코드, 큐 번호, TXT 및 CSV 출력, GUI, FFmpeg 번인 코드는 변경하지 않는다. 따라서 데이터 및 시간축 영향은 없어야 한다.
+- 검증 계획: 코드 변경 후 SRT 생성 로직에서 매 큐에 정확히 8칸이 있고 현재 칸에만 `▶`가 있으며 나머지 7칸은 `○`인지, 8개 위치가 순서대로 이동하는지 자동 검사한다. Python 구문 검사 및 TXT/CSV 코드가 변경되지 않았는지 diff를 확인한다. Windows 팟플레이어 및 실제 번인 영상의 글꼴/간격 렌더링은 사용자 PC에서 별도 확인이 필요하며 이 환경에서는 미검증으로 남긴다.
+- 이번 변경은 표시 문자만 바꾸는 최소 수정으로 진행하며, 기존 SRT 타임코드나 박자 데이터를 재계산하지 않는다.
