@@ -438,7 +438,7 @@ class MainWindow(QMainWindow):
             project_path = self._persist_project(
                 analysis, self._output_dir_for(analysis)
             )
-        dialog = LyricsEditorDialog(analysis, project_path, self)
+        dialog = LyricsEditorDialog(analysis, project_path, self, beats_per_line=self.beats.value())
         if dialog.exec():
             self.log.append(
                 f"가사 저장 완료: {analysis.path.name} / "
