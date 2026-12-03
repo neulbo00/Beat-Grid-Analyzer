@@ -171,8 +171,8 @@ class MainWindow(QMainWindow):
 
         form.addRow("BPM (0=자동)", self.bpm)
         form.addRow("첫 박 Offset 초 (자동)", self.offset)
-        form.addRow("BPM 분석 시작 초", self.bpm_range_start)
-        form.addRow("BPM 분석 길이 초 (0=파일 끝)", self.bpm_range_duration)
+        form.addRow("곡 시작 TC (초)", self.bpm_range_start)
+        form.addRow("곡 길이 (초, 0=파일 끝)", self.bpm_range_duration)
         form.addRow("한 줄 똑딱 수", self.beats)
         form.addRow("보컬 민감도", self.sensitivity)
         form.addRow("최소 유지 박 수", self.min_run)
