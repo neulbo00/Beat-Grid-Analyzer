@@ -34,6 +34,7 @@ from PySide6.QtWidgets import (
 
 from .analyzer import (
     AnalysisCancelled, SUPPORTED_EXTS, analyze, export_analysis, read_overrides,
+    analysis_project_path, load_analysis_project, save_analysis_project,
 )
 from .version import VERSION
 
@@ -84,12 +85,29 @@ class Worker(QThread):
                 )
                 if self.cancel_event.is_set():
                     raise AnalysisCancelled("분석 중단 요청을 처리했습니다.")
+                output_dir = Path(path).parent / "output_timecodes"
                 outputs = export_analysis(
                     analysis,
-                    Path(path).parent / "output_timecodes",
+                    output_dir,
                     self.settings["beats_per_line"],
                     self.settings.get("srt_time_basis", "media"),
                 )
+                project_file = analysis_project_path(analysis, output_dir)
+                try:
+                    save_analysis_project(
+                        analysis,
+                        project_file,
+                        {
+                            "beats_per_line": self.settings["beats_per_line"],
+                            "srt_time_basis": self.settings.get("srt_time_basis", "media"),
+                        },
+                    )
+                    outputs.append(project_file)
+                    self.message.emit(f"분석 프로젝트 저장: {project_file.name}")
+                except Exception as project_error:
+                    self.message.emit(
+                        f"경고: 분석 결과 출력은 완료했지만 프로젝트 저장 실패: {project_error}"
+                    )
                 results.append((analysis, outputs, None))
                 self.message.emit(
                     f"완료: {Path(path).name} / BPM {analysis.bpm:.2f}"
@@ -255,6 +273,9 @@ class MainWindow(QMainWindow):
         action_row.addWidget(self.cancel_btn, 1)
         right_layout.addLayout(action_row)
 
+        self.load_project_btn = QPushButton("저장된 분석 프로젝트 불러오기")
+        right_layout.addWidget(self.load_project_btn)
+
         self.progress = QProgressBar()
         self.progress.setRange(0, 0)
         self.progress.hide()
@@ -306,6 +327,7 @@ class MainWindow(QMainWindow):
         self.clear_btn.clicked.connect(self.clear_files)
         self.analyze_btn.clicked.connect(self.start_analysis)
         self.cancel_btn.clicked.connect(self.cancel_analysis)
+        self.load_project_btn.clicked.connect(self.load_projects)
         self.result_select.currentIndexChanged.connect(
             self.show_selected_result
         )
@@ -443,6 +465,7 @@ class MainWindow(QMainWindow):
         self.analyze_btn.setEnabled(False)
         self.cancel_btn.setEnabled(True)
         self.cancel_btn.setText("분석 중단")
+        self.load_project_btn.setEnabled(False)
         self.save_edits_btn.setEnabled(False)
         self.progress.show()
         self.log.clear()
@@ -470,6 +493,7 @@ class MainWindow(QMainWindow):
         self.analyze_btn.setEnabled(True)
         self.cancel_btn.setEnabled(False)
         self.cancel_btn.setText("분석 중단")
+        self.load_project_btn.setEnabled(True)
         success_count = 0
 
         for analysis, outputs, error in results:
@@ -515,6 +539,64 @@ class MainWindow(QMainWindow):
             item for item in self.last_results
             if item[0] is not None
         ]
+
+    def _current_output_settings(self) -> dict:
+        self.beats_per_line = self.beats.value()
+        return {
+            "beats_per_line": self.beats_per_line,
+            "srt_time_basis": self.srt_time_basis.currentData(),
+        }
+
+    def _persist_project(self, analysis, output_dir: Path) -> Path:
+        project_file = analysis_project_path(analysis, output_dir)
+        return save_analysis_project(
+            analysis, project_file, self._current_output_settings()
+        )
+
+    def load_projects(self):
+        project_files, _ = QFileDialog.getOpenFileNames(
+            self,
+            "분석 프로젝트 불러오기",
+            "",
+            "Beat Grid Analyzer 프로젝트 (*.bga.json);;JSON 파일 (*.json)",
+        )
+        if not project_files:
+            return
+
+        loaded = 0
+        for project_file in project_files:
+            try:
+                analysis, output_settings, warning = load_analysis_project(project_file)
+            except Exception as error:
+                self.log.append(
+                    f"프로젝트 불러오기 실패: {Path(project_file).name}: {error}"
+                )
+                continue
+
+            self.last_results.append((analysis, [], None))
+            self.result_select.addItem(analysis.path.name)
+            if analysis.path.exists():
+                self.add_paths([str(analysis.path)])
+
+            self.beats.setValue(output_settings["beats_per_line"])
+            self.srt_time_basis.setCurrentIndex(
+                self.srt_time_basis.findData(output_settings["srt_time_basis"])
+            )
+            self.log.append(f"프로젝트 불러오기 완료: {Path(project_file).name}")
+            if warning:
+                self.log.append(f"주의: {warning}")
+            loaded += 1
+
+        if loaded:
+            self.beats_per_line = self.beats.value()
+            self.save_edits_btn.setEnabled(True)
+            selected_index = self.result_select.count() - 1
+            self.result_select.setCurrentIndex(selected_index)
+            self.show_selected_result(selected_index)
+            self.log.append(
+                f"저장된 분석 데이터 {loaded}개를 불러왔습니다. "
+                "원본 미디어를 다시 분석하지 않고 출력만 재생성할 수 있습니다."
+            )
 
     def show_selected_result(self, index: int):
         successful = self._successful()
@@ -579,12 +661,16 @@ class MainWindow(QMainWindow):
         selected_beat_time = analysis.beat_times[row]
         analysis.first_beat_index = row
 
+        output_dir = analysis.path.parent / "output_timecodes"
+        output_settings = self._current_output_settings()
         outputs = export_analysis(
             analysis,
-            analysis.path.parent / "output_timecodes",
-            self.beats_per_line,
-            self.srt_time_basis.currentData(),
+            output_dir,
+            output_settings["beats_per_line"],
+            output_settings["srt_time_basis"],
         )
+        project_file = self._persist_project(analysis, output_dir)
+        outputs.append(project_file)
         self.last_results = [
             (item[0], outputs if item[0] is analysis else item[1], item[2])
             for item in self.last_results
@@ -619,12 +705,19 @@ class MainWindow(QMainWindow):
             choice = self.beat_table.cellWidget(row, 3)
             analysis.vocal_flags[row] = choice.currentIndex() == 1
 
-        export_analysis(
+        output_dir = analysis.path.parent / "output_timecodes"
+        output_settings = self._current_output_settings()
+        outputs = export_analysis(
             analysis,
-            analysis.path.parent / "output_timecodes",
-            self.beats_per_line,
-            self.srt_time_basis.currentData(),
+            output_dir,
+            output_settings["beats_per_line"],
+            output_settings["srt_time_basis"],
         )
+        try:
+            outputs.append(self._persist_project(analysis, output_dir))
+            self.log.append(f"분석 프로젝트 갱신: {outputs[-1].name}")
+        except Exception as error:
+            self.log.append(f"경고: 출력은 완료했지만 프로젝트 저장 실패: {error}")
         if analysis.srt_export_warning:
             self.log.append(analysis.srt_export_warning)
         self.log.append(f"수정 판정 저장 완료: {analysis.path.name}")
