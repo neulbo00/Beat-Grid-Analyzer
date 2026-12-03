@@ -70,6 +70,12 @@ class Worker(QThread):
                     path,
                     bpm=override.get("bpm", self.settings["bpm"]),
                     offset=override.get("offset", self.settings["offset"]),
+                    bpm_range_start=override.get(
+                        "bpm_range_start", self.settings["bpm_range_start"]
+                    ),
+                    bpm_range_duration=override.get(
+                        "bpm_range_duration", self.settings["bpm_range_duration"]
+                    ),
                     sensitivity=self.settings["sensitivity"],
                     min_run=self.settings["min_run"],
                     cancel_check=self.cancel_event.is_set,
@@ -145,6 +151,13 @@ class MainWindow(QMainWindow):
         self.offset.setRange(-1, 86400)
         self.offset.setDecimals(3)
         self.offset.setSpecialValueText("자동")
+        self.bpm_range_start = QDoubleSpinBox()
+        self.bpm_range_start.setRange(0, 86400)
+        self.bpm_range_start.setDecimals(3)
+        self.bpm_range_duration = QDoubleSpinBox()
+        self.bpm_range_duration.setRange(0, 86400)
+        self.bpm_range_duration.setDecimals(3)
+        self.bpm_range_duration.setSpecialValueText("파일 끝까지")
         self.beats = QSpinBox()
         self.beats.setRange(1, 32)
         self.beats.setValue(8)
@@ -158,13 +171,15 @@ class MainWindow(QMainWindow):
 
         form.addRow("BPM (0=자동)", self.bpm)
         form.addRow("첫 박 Offset 초 (자동)", self.offset)
+        form.addRow("BPM 분석 시작 초", self.bpm_range_start)
+        form.addRow("BPM 분석 길이 초 (0=파일 끝)", self.bpm_range_duration)
         form.addRow("한 줄 똑딱 수", self.beats)
         form.addRow("보컬 민감도", self.sensitivity)
         form.addRow("최소 유지 박 수", self.min_run)
         right_layout.addWidget(settings)
 
         self.save_settings = QCheckBox(
-            "현재 BPM/Offset을 파일 폴더의 bpm.json에 저장"
+            "현재 BPM/Offset/분석 구간을 파일 폴더의 bpm.json에 저장"
         )
         right_layout.addWidget(self.save_settings)
 
@@ -336,6 +351,8 @@ class MainWindow(QMainWindow):
             "offset": (
                 self.offset.value() if self.offset.value() >= 0 else None
             ),
+            "bpm_range_start": self.bpm_range_start.value(),
+            "bpm_range_duration": self.bpm_range_duration.value(),
             "sensitivity": self.sensitivity.value(),
             "min_run": self.min_run.value(),
             "beats_per_line": self.beats.value(),
@@ -349,6 +366,8 @@ class MainWindow(QMainWindow):
                         config[Path(path).name] = {
                             "bpm": settings["bpm"],
                             "offset": settings["offset"],
+                            "bpm_range_start": settings["bpm_range_start"],
+                            "bpm_range_duration": settings["bpm_range_duration"],
                         }
                 (Path(parent) / "bpm.json").write_text(
                     json.dumps(config, ensure_ascii=False, indent=2),
