@@ -9,6 +9,8 @@ import uuid
 from pathlib import Path
 from typing import Callable
 
+from .lyrics import lyrics_file_paths
+
 VIDEO_EXTS = {
     ".mp4", ".mov", ".mkv", ".avi", ".m4v", ".mxf",
     ".mts", ".m2ts", ".ts",
@@ -171,11 +173,34 @@ def burn_subtitles(
             if generated_srt != local_srt:
                 shutil.copyfile(generated_srt, local_srt)
 
+            # Optional lyric SRT is maintained by the analyzer's integrated
+            # lyric editor. Keep the two subtitle streams independent so each
+            # can be positioned at its own lower corner.
+            lyric_source = lyrics_file_paths(project_file)["srt"]
+            lyric_srt = work_dir / "lyrics.srt"
+            if lyric_source.is_file():
+                lyric_text = lyric_source.read_text(encoding="utf-8-sig")
+                if not _SRT_CUE.search(lyric_text):
+                    raise ValueError(
+                        f"가사 SRT에 유효한 타임코드가 없습니다: {lyric_source}"
+                    )
+                shutil.copyfile(lyric_source, lyric_srt)
+                video_filter = (
+                    "setpts=PTS-STARTPTS,"
+                    "subtitles=captions.srt:force_style=Alignment=3\\,MarginV=30\\,MarginR=40,"
+                    "subtitles=lyrics.srt:force_style=Alignment=1\\,MarginV=30\\,MarginL=40"
+                )
+            else:
+                video_filter = (
+                    "setpts=PTS-STARTPTS,"
+                    "subtitles=captions.srt:force_style=Alignment=3\\,MarginV=30\\,MarginR=40"
+                )
+
             common = [
                 ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
                 "-i", str(source),
                 "-map", "0:v:0", "-map", "0:a?",
-                "-vf", "setpts=PTS-STARTPTS,subtitles=captions.srt",
+                "-vf", video_filter,
                 "-c:v", "libx264", "-preset", "medium", "-crf", "18",
                 "-pix_fmt", "yuv420p", "-fps_mode", "passthrough",
                 "-map_metadata", "0", "-map_chapters", "0",
