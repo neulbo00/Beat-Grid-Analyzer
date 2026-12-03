@@ -246,3 +246,7 @@ Beat-Grid-Analyzer/
 ├─ run_windows.bat
 └─ README.md
 ```
+
+
+### 1.2.0-beta.13
+- 가사 원문 입력창은 Excel 등에서 복사한 내용을 서식 없이 일반 텍스트로 붙여넣는다. 셀 탭은 공백으로 바꾸고 행 줄바꿈은 유지한다.
