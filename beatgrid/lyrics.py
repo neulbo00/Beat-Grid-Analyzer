@@ -14,7 +14,7 @@ from .analyzer import export_analysis
 
 from PySide6.QtWidgets import (
     QDialog, QDialogButtonBox, QHBoxLayout, QLabel, QMessageBox,
-    QPushButton, QSlider, QSplitter, QTableWidget,
+    QCheckBox, QPushButton, QSlider, QSplitter, QTableWidget,
     QTableWidgetItem, QTextEdit, QVBoxLayout, QWidget,
 )
 
@@ -243,6 +243,7 @@ class LyricsEditorDialog(QDialog):
         self.project_path = Path(project_path)
         self.files = lyrics_file_paths(project_path)
         self._seeking = False
+        self._sync_update = False
         self._duration_ms = max(0, int(float(analysis.duration) * 1000))
         self._temporary = tempfile.TemporaryDirectory(prefix="bga_lyrics_preview_")
         self._beat_cues: list[tuple[int, int, str]] = []
@@ -389,6 +390,14 @@ class LyricsEditorDialog(QDialog):
         self.table.setSelectionMode(QTableWidget.SingleSelection)
         root.addWidget(self.table, 2)
 
+        self.auto_link_checkbox = QCheckBox("인접 가사 자동 연결 (시작 → 앞 줄 종료 / 종료 → 다음 줄 시작)")
+        self.auto_link_checkbox.setChecked(True)
+        self.auto_link_checkbox.setToolTip(
+            "켜면 현재 줄의 시작을 지정할 때 앞 줄 종료를, 현재 줄의 종료를 지정할 때 다음 줄 시작을 같은 시각으로 연결합니다. "
+            "이미 직접 입력한 이웃 시간은 덮어쓰지 않습니다. 자동 입력된 시간은 표에서 직접 수정할 수 있습니다."
+        )
+        root.addWidget(self.auto_link_checkbox)
+
         timing_controls = QHBoxLayout()
         self.seek_line_btn = QPushButton("선택 가사 시작으로 이동")
         self.set_start_btn = QPushButton("현재 위치를 시작으로")
@@ -430,7 +439,7 @@ class LyricsEditorDialog(QDialog):
         self.set_end_btn.clicked.connect(lambda: self.set_current_time("end"))
         self.seek_line_btn.clicked.connect(self.seek_to_selected_line)
         self.table.itemSelectionChanged.connect(self.update_preview_lyric)
-        self.table.itemChanged.connect(lambda _item: self.refresh_tc_monitor_timeline())
+        self.table.itemChanged.connect(self._on_timing_item_changed)
         self.tc_monitor_btn.clicked.connect(self.open_tc_monitor)
 
         self._load_existing()
@@ -457,6 +466,7 @@ class LyricsEditorDialog(QDialog):
 
     def _set_rows(self, lines: list[str], timings: list[dict] | None = None):
         timings = timings or []
+        self.table.blockSignals(True)
         self.table.setRowCount(len(lines))
         for row, line in enumerate(lines):
             text_item = QTableWidgetItem(line)
@@ -471,7 +481,9 @@ class LyricsEditorDialog(QDialog):
                     display_value = ""
                 item = QTableWidgetItem(display_value)
                 item.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
+                item.setData(Qt.UserRole, bool(timing.get(f"{key}_auto_linked", False)))
                 self.table.setItem(row, column, item)
+        self.table.blockSignals(False)
         if lines:
             self.table.selectRow(0)
         self.update_preview_lyric()
@@ -479,9 +491,13 @@ class LyricsEditorDialog(QDialog):
     def refresh_rows(self):
         old = []
         for row in range(self.table.rowCount()):
+            start_item = self.table.item(row, 1)
+            end_item = self.table.item(row, 2)
             old.append({
-                "start": self.table.item(row, 1).text() if self.table.item(row, 1) else "",
-                "end": self.table.item(row, 2).text() if self.table.item(row, 2) else "",
+                "start": start_item.text() if start_item else "",
+                "end": end_item.text() if end_item else "",
+                "start_auto_linked": bool(start_item.data(Qt.UserRole)) if start_item else False,
+                "end_auto_linked": bool(end_item.data(Qt.UserRole)) if end_item else False,
             })
         lines = self.text.toPlainText().splitlines()
         timings = []
@@ -491,6 +507,8 @@ class LyricsEditorDialog(QDialog):
                 timings.append({
                     "start": self._parse_optional(previous.get("start", "")),
                     "end": self._parse_optional(previous.get("end", "")),
+                    "start_auto_linked": previous.get("start_auto_linked", False),
+                    "end_auto_linked": previous.get("end_auto_linked", False),
                 })
         except ValueError:
             QMessageBox.warning(self, "시간 형식 오류", "시작/종료 시간은 숫자 초 단위로 입력하세요.")
@@ -503,23 +521,73 @@ class LyricsEditorDialog(QDialog):
         value = (value or "").strip()
         return None if not value else float(value)
 
+    def _set_timing_value(self, row: int, key: str, seconds: float, auto_linked: bool):
+        column = 1 if key == "start" else 2
+        item = self.table.item(row, column)
+        if item is None:
+            item = QTableWidgetItem()
+            self.table.setItem(row, column, item)
+        self._sync_update = True
+        item.setText(f"{seconds:.3f}")
+        item.setData(Qt.UserRole, bool(auto_linked))
+        self._sync_update = False
+
+    def _timing_value(self, row: int, key: str):
+        column = 1 if key == "start" else 2
+        item = self.table.item(row, column)
+        return self._parse_optional(item.text() if item else "")
+
+    def _on_timing_item_changed(self, item):
+        if not self._sync_update and item.column() in (1, 2):
+            # A user edit converts an automatically linked value into an independent manual value.
+            item.setData(Qt.UserRole, False)
+        self.refresh_tc_monitor_timeline()
+        self.update_preview_lyric()
+
     def set_current_time(self, key: str):
         row = self.table.currentRow()
         if row < 0:
             self.status.setText("먼저 싱크를 지정할 가사 행을 선택하세요.")
             return
         seconds = self.player.position() / 1000.0
-        column = 1 if key == "start" else 2
-        item = self.table.item(row, column)
-        if item is None:
-            item = QTableWidgetItem()
-            self.table.setItem(row, column, item)
-        item.setText(f"{seconds:.3f}")
-        self.table.setCurrentCell(row, column)
+        self._set_timing_value(row, key, seconds, False)
+        linked_message = ""
+
+        if self.auto_link_checkbox.isChecked() and key == "start" and row > 0:
+            previous_end = self.table.item(row - 1, 2)
+            previous_end_value = self._timing_value(row - 1, "end")
+            previous_start = self._timing_value(row - 1, "start")
+            may_update = (
+                previous_end is not None
+                and (not previous_end.text().strip() or bool(previous_end.data(Qt.UserRole)))
+            )
+            if may_update and (previous_start is None or previous_start < seconds):
+                self._set_timing_value(row - 1, "end", seconds, True)
+                linked_message = f" · 앞 {row:03d}번 종료도 연결"
+            elif may_update:
+                linked_message = " · 앞 줄 시간 역전으로 자동 연결 생략"
+
+        elif self.auto_link_checkbox.isChecked() and key == "end" and row < self.table.rowCount() - 1:
+            next_start = self.table.item(row + 1, 1)
+            next_start_value = self._timing_value(row + 1, "start")
+            next_end = self._timing_value(row + 1, "end")
+            may_update = (
+                next_start is not None
+                and (not next_start.text().strip() or bool(next_start.data(Qt.UserRole)))
+            )
+            if may_update and (next_end is None or next_end > seconds):
+                self._set_timing_value(row + 1, "start", seconds, True)
+                linked_message = f" · 다음 {row + 2:03d}번 시작도 연결"
+            elif may_update:
+                linked_message = " · 다음 줄 시간 역전으로 자동 연결 생략"
+
+        self.table.setCurrentCell(row, 1 if key == "start" else 2)
         self.status.setText(
-            f"{row + 1:03d}번 가사 {('시작' if key == 'start' else '종료')} 지정: {seconds:.3f}초"
+            f"{row + 1:03d}번 가사 {('시작' if key == 'start' else '종료')} 지정: "
+            f"{seconds:.3f}초{linked_message}"
         )
         self.update_preview_lyric()
+        self.refresh_tc_monitor_timeline()
 
     def seek_to_selected_line(self):
         row = self.table.currentRow()
@@ -670,13 +738,21 @@ class LyricsEditorDialog(QDialog):
                 end_text = self.table.item(row, 2).text() if self.table.item(row, 2) else ""
                 start = self._parse_optional(start_text)
                 end = self._parse_optional(end_text)
-                if (start is None) != (end is None):
-                    raise ValueError(f"{row + 1}번 가사는 시작과 종료 시간을 모두 입력하거나 모두 비워야 합니다.")
-                if start is not None and (
-                    start < 0 or end <= start or end > self.analysis.duration + 0.05
-                ):
-                    raise ValueError(f"{row + 1}번 가사의 시간 범위가 올바르지 않습니다.")
-                timings.append({"start": start, "end": end})
+                for label, value in (("시작", start), ("종료", end)):
+                    if value is not None and (
+                        not math.isfinite(value) or value < 0 or value > self.analysis.duration + 0.05
+                    ):
+                        raise ValueError(f"{row + 1}번 가사의 {label} 시간이 올바르지 않습니다.")
+                if start is not None and end is not None and end <= start:
+                    raise ValueError(f"{row + 1}번 가사의 종료 시간은 시작 시간보다 늦어야 합니다.")
+                start_item = self.table.item(row, 1)
+                end_item = self.table.item(row, 2)
+                timings.append({
+                    "start": start,
+                    "end": end,
+                    "start_auto_linked": bool(start_item.data(Qt.UserRole)) if start_item else False,
+                    "end_auto_linked": bool(end_item.data(Qt.UserRole)) if end_item else False,
+                })
             srt = build_lyrics_srt(lines, timings, self.analysis.duration)
             self.files["txt"].parent.mkdir(parents=True, exist_ok=True)
             self.files["txt"].write_text(self.text.toPlainText().rstrip("\n") + "\n", encoding="utf-8")
@@ -696,7 +772,7 @@ class LyricsEditorDialog(QDialog):
         except (OSError, ValueError, TypeError) as error:
             QMessageBox.warning(self, "가사 저장 실패", str(error))
             return
-        active_count = sum(1 for item in timings if item["start"] is not None)
+        active_count = sum(1 for item in timings if item["start"] is not None and item["end"] is not None)
         self.status.setText(
             f"저장 완료: TXT {self.files['txt'].name} / SRT {active_count}개 항목 생성"
         )
