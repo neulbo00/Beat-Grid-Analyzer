@@ -36,7 +36,7 @@ from .analyzer import (
     AnalysisCancelled, SUPPORTED_EXTS, VIDEO_EXTS, analyze, export_analysis, read_overrides,
     analysis_project_path, load_analysis_project, save_analysis_project,
 )
-from .subtitle_burner import burn_subtitles, matching_srt_path
+from .subtitle_burner import burn_subtitles, matching_project_path
 from .version import VERSION
 
 
@@ -171,15 +171,15 @@ class BurnWorker(QThread):
     progress = Signal(int)
     done = Signal(object, object)
 
-    def __init__(self, video_path: str, srt_path: str):
+    def __init__(self, video_path: str, project_path: str):
         super().__init__()
         self.video_path = video_path
-        self.srt_path = srt_path
+        self.project_path = project_path
 
     def run(self):
         try:
             output_path = burn_subtitles(
-                self.video_path, self.srt_path, self.progress.emit
+                self.video_path, self.project_path, self.progress.emit
             )
             self.done.emit(str(output_path), None)
         except Exception as error:
@@ -437,15 +437,21 @@ class MainWindow(QMainWindow):
             )
             return
 
-        srt_path = matching_srt_path(video_path)
-        if not srt_path.is_file():
+        project_path = matching_project_path(video_path)
+        for analysis, _outputs, _error in self._successful():
+            if analysis.path.resolve() == video_path.resolve():
+                saved_project = self.analysis_project_files.get(id(analysis))
+                if saved_project is not None:
+                    project_path = Path(saved_project)
+                break
+        if not project_path.is_file():
             QMessageBox.warning(
-                self, "SRT 파일 없음",
-                "이 동영상에 연결할 분석 SRT를 찾지 못했습니다.\n"
-                f"예상 경로: {srt_path}\n\n"
-                "먼저 분석을 실행하거나, 첫 박/판정을 수정한 뒤 SRT를 다시 출력하세요.",
+                self, "분석 프로젝트 없음",
+                "이 동영상의 저장된 분석 프로젝트를 찾지 못했습니다.\n"
+                f"예상 경로: {project_path}\n\n"
+                "먼저 동영상을 분석해 프로젝트를 저장하세요.",
             )
-            self.log.append(f"자막 영상 만들기 실패: SRT 없음 / {srt_path}")
+            self.log.append(f"자막 영상 만들기 실패: 프로젝트 없음 / {project_path}")
             return
 
         self.analyze_btn.setEnabled(False)
@@ -456,11 +462,13 @@ class MainWindow(QMainWindow):
         self.progress.setValue(0)
         self.progress.show()
         self.log.append(
-            f"자막 영상 만들기 시작: {video_path.name} / SRT {srt_path.name}"
+            f"자막 영상 만들기 시작: {video_path.name} / "
+            "저장된 박자 프로젝트에서 미디어 시작 기준 SRT 생성"
         )
-        self.burn_worker = BurnWorker(str(video_path), str(srt_path))
+        self.burn_worker = BurnWorker(str(video_path), str(project_path))
         self.burn_worker.progress.connect(self.progress.setValue)
         self.burn_worker.done.connect(self.burn_finished)
+        self.burn_worker.finished.connect(self.update_burn_button)
         self.burn_worker.start()
 
     def burn_finished(self, output_path, error):
