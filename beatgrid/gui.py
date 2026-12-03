@@ -137,7 +137,7 @@ class Worker(QThread):
                 phase = analysis.first_beat_diagnostics or {}
                 if phase.get("status") == "ok":
                     self.message.emit(
-                        "첫 박 위상 참고: 평균 onset 지지 "
+                        "자동 첫 박 후보 위상 참고: 평균 onset 지지 "
                         f"{phase['mean_onset_support']:.3f} / "
                         f"중앙 onset 거리 "
                         f"{phase['median_nearest_onset_distance_seconds']:.3f}초"
