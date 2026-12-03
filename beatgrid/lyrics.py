@@ -535,7 +535,10 @@ class LyricsEditorDialog(QDialog):
     def _timing_value(self, row: int, key: str):
         column = 1 if key == "start" else 2
         item = self.table.item(row, column)
-        return self._parse_optional(item.text() if item else "")
+        try:
+            return self._parse_optional(item.text() if item else "")
+        except ValueError:
+            return None
 
     def _on_timing_item_changed(self, item):
         if not self._sync_update and item.column() in (1, 2):
