@@ -868,7 +868,7 @@ def shadow_validate_bpm(
         "duration_seconds": float(len(y) / sr),
         "reference_bpm": float(final_bpm),
         "candidate_count": len(candidates),
-        "candidates": candidates[:12],
+        "candidates": candidates[:18],
         "interpretation": (
             "관측 지표이며 BPM 정답 확률이 아닙니다. "
             "박/반박 및 마디 수준은 음악적 해석이 필요합니다."
