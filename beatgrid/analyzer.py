@@ -777,7 +777,8 @@ def shadow_validate_bpm(
     peaks = []
     for lag in range(min_lag + 1, max_lag):
         if (
-            autocorrelation[lag] >= autocorrelation[lag - 1]
+            autocorrelation[lag] > 0.05
+            and autocorrelation[lag] >= autocorrelation[lag - 1]
             and autocorrelation[lag] > autocorrelation[lag + 1]
         ):
             peaks.append((float(autocorrelation[lag]), lag))
@@ -865,6 +866,7 @@ def shadow_validate_bpm(
         "method": "onset_strength_acf",
         "frame_rate": float(frame_rate),
         "duration_seconds": float(len(y) / sr),
+        "reference_bpm": float(final_bpm),
         "candidate_count": len(candidates),
         "candidates": candidates[:12],
         "interpretation": (
