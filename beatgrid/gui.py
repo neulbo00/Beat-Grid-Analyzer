@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
     QComboBox,
+    QDialog,
     QDoubleSpinBox,
     QFileDialog,
     QGridLayout,
@@ -169,23 +170,163 @@ class Worker(QThread):
         self.done.emit(results, cancelled)
 
 
-class BurnWorker(QThread):
-    progress = Signal(int)
-    done = Signal(object, object)
+class BurnBatchWorker(QThread):
+    progress = Signal(int, int)
+    item_started = Signal(int)
+    item_finished = Signal(int, object, object)
+    done = Signal(object)
 
-    def __init__(self, video_path: str, project_path: str):
-        super().__init__()
-        self.video_path = video_path
-        self.project_path = project_path
+    def __init__(self, jobs: list[tuple[str, str]], parent=None):
+        super().__init__(parent)
+        self.jobs = jobs
 
     def run(self):
-        try:
-            output_path = burn_subtitles(
-                self.video_path, self.project_path, self.progress.emit
+        results = []
+        total = len(self.jobs)
+        for index, (video_path, project_path) in enumerate(self.jobs):
+            self.item_started.emit(index)
+            output_path = None
+            error_text = None
+            try:
+                output_path = burn_subtitles(
+                    video_path,
+                    project_path,
+                    lambda value, current=index: self.progress.emit(current, value),
+                )
+                output_path = str(output_path)
+            except Exception as error:
+                error_text = str(error)
+
+            results.append((video_path, output_path, error_text))
+            self.item_finished.emit(index, output_path, error_text)
+
+        self.done.emit(results)
+
+
+class BurnBatchDialog(QDialog):
+    started = Signal()
+    completed = Signal(object)
+
+    def __init__(self, jobs: list[tuple[str, str]], parent=None):
+        super().__init__(parent)
+        self.jobs = jobs
+        self.results = []
+        self.setWindowTitle("복수 파일 번인")
+        self.resize(760, 520)
+
+        layout = QVBoxLayout(self)
+        layout.addWidget(QLabel(
+            f"선택한 동영상 {len(jobs)}개를 순서대로 번인합니다. "
+            "동시에 여러 파일을 인코딩하지 않아 PC 부하를 줄입니다."
+        ))
+
+        self.queue = QListWidget()
+        self.queue_items = []
+        for video_path, project_path in jobs:
+            item = QListWidgetItem(f"{Path(video_path).name}  |  대기")
+            item.setToolTip(
+                f"원본: {video_path}\n분석 프로젝트: {project_path}"
             )
-            self.done.emit(str(output_path), None)
-        except Exception as error:
-            self.done.emit(None, str(error))
+            self.queue.addItem(item)
+            self.queue_items.append(item)
+        layout.addWidget(self.queue, 1)
+
+        self.current_label = QLabel("번인 대기")
+        layout.addWidget(self.current_label)
+        self.current_progress = QProgressBar()
+        self.current_progress.setRange(0, 100)
+        self.current_progress.setValue(0)
+        layout.addWidget(self.current_progress)
+
+        self.total_label = QLabel(f"전체 진행률: 0 / {len(jobs)}")
+        layout.addWidget(self.total_label)
+        self.total_progress = QProgressBar()
+        self.total_progress.setRange(0, 100)
+        self.total_progress.setValue(0)
+        layout.addWidget(self.total_progress)
+
+        self.log = QTextEdit()
+        self.log.setReadOnly(True)
+        self.log.setMaximumHeight(105)
+        layout.addWidget(self.log)
+
+        self.close_button = QPushButton("닫기")
+        self.close_button.setEnabled(False)
+        self.close_button.clicked.connect(self.close)
+        layout.addWidget(self.close_button)
+
+        self.worker = BurnBatchWorker(jobs, self)
+        self.worker.item_started.connect(self._item_started)
+        self.worker.progress.connect(self._progress_changed)
+        self.worker.item_finished.connect(self._item_finished)
+        self.worker.done.connect(self._worker_done)
+        self.worker.finished.connect(self._thread_finished)
+
+    def start(self):
+        self.started.emit()
+        self.worker.start()
+
+    def _item_started(self, index: int):
+        video_path = self.jobs[index][0]
+        self.current_label.setText(
+            f"[{index + 1}/{len(self.jobs)}] 번인 중: {Path(video_path).name}"
+        )
+        self.current_progress.setValue(0)
+        self.queue_items[index].setText(
+            f"{Path(video_path).name}  |  번인 중"
+        )
+
+    def _progress_changed(self, index: int, value: int):
+        self.current_progress.setValue(value)
+        total = len(self.jobs)
+        overall = int((index * 100 + value) / total) if total else 100
+        self.total_progress.setValue(overall)
+        self.total_label.setText(
+            f"전체 진행률: {index + 1} / {total}개 처리 중"
+        )
+
+    def _item_finished(self, index: int, output_path, error_text):
+        video_path = self.jobs[index][0]
+        if error_text:
+            self.queue_items[index].setText(
+                f"{Path(video_path).name}  |  실패"
+            )
+            self.queue_items[index].setToolTip(
+                f"원본: {video_path}\n오류: {error_text}"
+            )
+            self.log.append(
+                f"실패: {Path(video_path).name}\n{error_text}"
+            )
+        else:
+            self.queue_items[index].setText(
+                f"{Path(video_path).name}  |  완료"
+            )
+            self.queue_items[index].setToolTip(
+                f"원본: {video_path}\n출력: {output_path}"
+            )
+            self.log.append(f"완료: {output_path}")
+
+    def _worker_done(self, results):
+        self.results = results
+
+    def _thread_finished(self):
+        success_count = sum(1 for _source, output, error in self.results if output and not error)
+        failure_count = len(self.results) - success_count
+        self.current_label.setText("일괄 번인 작업 종료")
+        self.current_progress.setValue(100)
+        self.total_progress.setValue(100)
+        self.total_label.setText(
+            f"전체 완료: 성공 {success_count} / 실패 {failure_count} / 전체 {len(self.jobs)}"
+        )
+        self.close_button.setEnabled(True)
+        self.completed.emit(self.results)
+
+    def closeEvent(self, event):
+        if self.worker.isRunning():
+            event.ignore()
+            return
+        super().closeEvent(event)
+
 
 class MainWindow(QMainWindow):
     def __init__(self):
@@ -198,7 +339,7 @@ class MainWindow(QMainWindow):
         self.analysis_output_settings = {}
         self.beats_per_line = 8
         self.worker = None
-        self.burn_worker = None
+        self.burn_dialog = None
         self.selected_first_beat_row = None
 
         central = QWidget()
@@ -470,14 +611,23 @@ class MainWindow(QMainWindow):
 
     def update_burn_button(self):
         selected = self.file_list.selectedItems()
-        enabled = (
-            len(selected) == 1
-            and Path(selected[0].text()).suffix.lower() in VIDEO_EXTS
-            and (self.worker is None or not self.worker.isRunning())
-            and (self.burn_worker is None or not self.burn_worker.isRunning())
+        selected_videos = [
+            item for item in selected
+            if Path(item.text()).suffix.lower() in VIDEO_EXTS
+        ]
+        busy = (
+            (self.worker is not None and self.worker.isRunning())
+            or (
+                self.burn_dialog is not None
+                and self.burn_dialog.worker.isRunning()
+            )
         )
-        self.burn_btn.setEnabled(enabled)
-        self.preview_btn.setEnabled(enabled)
+        self.burn_btn.setEnabled(bool(selected_videos) and not busy)
+        self.preview_btn.setEnabled(
+            len(selected) == 1
+            and len(selected_videos) == 1
+            and not busy
+        )
 
     def _project_for_preview(self, video_path: Path) -> Path:
         project_path = matching_project_path(video_path)
@@ -540,88 +690,99 @@ class MainWindow(QMainWindow):
             self.log.append(f"미리보기 실행 실패: {error}")
             QMessageBox.critical(self, "미리보기 실행 실패", str(error))
 
-    def burn_selected_video(self):
-        selected = self.file_list.selectedItems()
-        if len(selected) != 1:
-            QMessageBox.information(
-                self, "동영상 선택", "목록에서 번인할 동영상 하나를 선택하세요."
-            )
-            return
-        video_path = Path(selected[0].text())
-        if video_path.suffix.lower() not in VIDEO_EXTS:
-            QMessageBox.information(
-                self, "동영상 선택", "자막 번인은 동영상 파일만 지원합니다."
-            )
-            return
-
+    def _project_for_burn(self, video_path: Path) -> Path:
+        video_path = video_path.expanduser().resolve()
         project_path = matching_project_path(video_path)
         successful = self._successful()
         selected_result = self.result_select.currentIndex()
-        # Prefer the currently selected analysis project when it belongs to
-        # this video. This matters when multiple saved projects reference
-        # the same source media but contain different manual beat edits.
-        selected_match = False
+
         if 0 <= selected_result < len(successful):
             selected_analysis = successful[selected_result][0]
-            if selected_analysis.path.resolve() == video_path.resolve():
+            if selected_analysis.path.expanduser().resolve() == video_path:
                 saved_project = self.analysis_project_files.get(id(selected_analysis))
                 if saved_project is not None:
-                    project_path = Path(saved_project)
-                    selected_match = True
-        if not selected_match:
-            for analysis, _outputs, _error in successful:
-                if analysis.path.resolve() == video_path.resolve():
-                    saved_project = self.analysis_project_files.get(id(analysis))
-                    if saved_project is not None:
-                        project_path = Path(saved_project)
-                    break
-        if not project_path.is_file():
-            QMessageBox.warning(
-                self, "분석 프로젝트 없음",
-                "이 동영상의 저장된 분석 프로젝트를 찾지 못했습니다.\n"
-                f"예상 경로: {project_path}\n\n"
-                "먼저 동영상을 분석해 프로젝트를 저장하세요.",
+                    return Path(saved_project).expanduser().resolve()
+
+        for analysis, _outputs, _error in successful:
+            if analysis.path.expanduser().resolve() == video_path:
+                saved_project = self.analysis_project_files.get(id(analysis))
+                if saved_project is not None:
+                    return Path(saved_project).expanduser().resolve()
+                break
+        return project_path
+
+    def burn_selected_video(self):
+        selected = self.file_list.selectedItems()
+        videos = []
+        seen = set()
+        for item in selected:
+            video_path = Path(item.text()).expanduser().resolve()
+            if video_path.suffix.lower() not in VIDEO_EXTS:
+                continue
+            normalized = str(video_path).casefold()
+            if normalized not in seen:
+                videos.append(video_path)
+                seen.add(normalized)
+
+        if not videos:
+            QMessageBox.information(
+                self, "동영상 선택",
+                "왼쪽 파일 목록에서 번인할 동영상을 하나 이상 선택하세요."
             )
-            self.log.append(f"최종 영상 만들기 실패: 프로젝트 없음 / {project_path}")
             return
 
+        jobs = [
+            (str(video_path), str(self._project_for_burn(video_path)))
+            for video_path in videos
+        ]
+        skipped = len(selected) - len(videos)
+        self.burn_dialog = BurnBatchDialog(jobs, self)
+        self.burn_dialog.started.connect(self._set_burn_busy)
+        self.burn_dialog.completed.connect(self.burn_batch_finished)
+        self.burn_dialog.show()
+        self.burn_dialog.start()
+
+        self.log.append(
+            f"복수 파일 번인 시작: 동영상 {len(videos)}개 / 순차 처리"
+            + (f" / 동영상이 아닌 파일 {skipped}개 제외" if skipped else "")
+        )
+
+    def _set_burn_busy(self):
         self.analyze_btn.setEnabled(False)
         self.load_project_btn.setEnabled(False)
         self.save_edits_btn.setEnabled(False)
         self.burn_btn.setEnabled(False)
         self.preview_btn.setEnabled(False)
-        self.progress.setRange(0, 100)
-        self.progress.setValue(0)
-        self.progress.show()
-        self.log.append(
-            f"최종 영상 만들기 시작: {video_path.name} / "
-            "저장된 박자 프로젝트에서 미디어 시작 기준 SRT 생성"
-        )
-        self.burn_worker = BurnWorker(str(video_path), str(project_path))
-        self.burn_worker.progress.connect(self.progress.setValue)
-        self.burn_worker.done.connect(self.burn_finished)
-        self.burn_worker.finished.connect(self.update_burn_button)
-        self.burn_worker.start()
 
-    def burn_finished(self, output_path, error):
-        self.progress.hide()
-        self.progress.setRange(0, 0)
-        self.analyze_btn.setEnabled(True)
+    def burn_batch_finished(self, results):
+        success = []
+        failures = []
+        for video_path, output_path, error_text in results:
+            if error_text or not output_path:
+                failures.append((video_path, error_text or "출력 파일을 확인하지 못했습니다."))
+                self.log.append(
+                    f"최종 영상 번인 실패: {Path(video_path).name}: "
+                    f"{error_text or '출력 파일 없음'}"
+                )
+            else:
+                success.append((video_path, output_path))
+                self.log.append(f"최종 영상 출력 완료: {output_path}")
+
+        self.analyze_btn.setEnabled(self.worker is None or not self.worker.isRunning())
         self.load_project_btn.setEnabled(True)
         self.save_edits_btn.setEnabled(bool(self._successful()))
         self.update_burn_button()
 
-        if error:
-            self.log.append(f"최종 영상 만들기 실패: {error}")
-            QMessageBox.critical(self, "최종 영상 만들기 실패", error)
-            return
-
-        self.log.append(f"최종 영상 출력 완료: {output_path}")
-        QMessageBox.information(
-            self, "최종 영상 출력 완료",
-            f"새 영상 파일을 만들었습니다.\n{output_path}\n\n"
-            "원본 영상과 SRT는 변경하지 않았습니다.",
+        summary = (
+            f"일괄 번인 종료: 성공 {len(success)} / "
+            f"실패 {len(failures)} / 전체 {len(results)}"
         )
+        self.log.append(summary)
+        if failures:
+            self.log.append(
+                "실패 파일: " + ", ".join(Path(path).name for path, _error in failures)
+            )
+
     def add_paths(self, values: list[str]):
         known = set(self.paths)
         for value in values:
