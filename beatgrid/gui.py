@@ -753,6 +753,9 @@ class MainWindow(QMainWindow):
         self.save_edits_btn.setEnabled(False)
         self.burn_btn.setEnabled(False)
         self.preview_btn.setEnabled(False)
+        self.lyrics_btn.setEnabled(False)
+        self.set_first_beat_btn.setEnabled(False)
+        self.result_select.setEnabled(False)
 
     def burn_batch_finished(self, results):
         success = []
@@ -770,7 +773,15 @@ class MainWindow(QMainWindow):
 
         self.analyze_btn.setEnabled(self.worker is None or not self.worker.isRunning())
         self.load_project_btn.setEnabled(True)
-        self.save_edits_btn.setEnabled(bool(self._successful()))
+        self.result_select.setEnabled(True)
+        successful = self._successful()
+        result_index = self.result_select.currentIndex()
+        has_result = 0 <= result_index < len(successful)
+        self.save_edits_btn.setEnabled(bool(successful))
+        self.lyrics_btn.setEnabled(has_result)
+        self.set_first_beat_btn.setEnabled(
+            has_result and self.selected_first_beat_row is not None
+        )
         self.update_burn_button()
 
         summary = (
@@ -782,6 +793,19 @@ class MainWindow(QMainWindow):
             self.log.append(
                 "실패 파일: " + ", ".join(Path(path).name for path, _error in failures)
             )
+
+    def closeEvent(self, event):
+        if (
+            self.burn_dialog is not None
+            and self.burn_dialog.worker.isRunning()
+        ):
+            QMessageBox.information(
+                self, "번인 진행 중",
+                "복수 파일 번인이 끝난 뒤 프로그램을 종료할 수 있습니다."
+            )
+            event.ignore()
+            return
+        super().closeEvent(event)
 
     def add_paths(self, values: list[str]):
         known = set(self.paths)
