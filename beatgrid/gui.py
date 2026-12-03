@@ -37,6 +37,7 @@ from .analyzer import (
     analysis_project_path, load_analysis_project, save_analysis_project,
 )
 from .subtitle_burner import burn_subtitles, matching_project_path
+from .lyrics import LyricsEditorDialog
 from .version import VERSION
 
 
@@ -299,8 +300,11 @@ class MainWindow(QMainWindow):
         action_row.addWidget(self.burn_btn, 2)
         right_layout.addLayout(action_row)
 
-        self.load_project_btn = QPushButton("저장된 분석 프로젝트 불러오기")
+        self.load_project_btn = QPushButton("분석 프로젝트 여러 개 불러오기")
         right_layout.addWidget(self.load_project_btn)
+        self.lyrics_btn = QPushButton("선택 프로젝트 가사 입력 / 싱크 편집")
+        self.lyrics_btn.setEnabled(False)
+        right_layout.addWidget(self.lyrics_btn)
 
         self.progress = QProgressBar()
         self.progress.setRange(0, 0)
@@ -356,6 +360,7 @@ class MainWindow(QMainWindow):
         self.analyze_btn.clicked.connect(self.start_analysis)
         self.cancel_btn.clicked.connect(self.cancel_analysis)
         self.load_project_btn.clicked.connect(self.load_projects)
+        self.lyrics_btn.clicked.connect(self.edit_selected_lyrics)
         self.result_select.currentIndexChanged.connect(
             self.show_selected_result
         )
@@ -412,6 +417,27 @@ class MainWindow(QMainWindow):
                 background-color: #40536c;
             }
         """)
+
+    def edit_selected_lyrics(self):
+        successful = self._successful()
+        index = self.result_select.currentIndex()
+        if index < 0 or index >= len(successful):
+            QMessageBox.information(
+                self, "프로젝트 선택", "먼저 가사를 편집할 분석 프로젝트를 선택하세요."
+            )
+            return
+        analysis = successful[index][0]
+        project_path = self.analysis_project_files.get(id(analysis))
+        if project_path is None:
+            project_path = self._persist_project(
+                analysis, self._output_dir_for(analysis)
+            )
+        dialog = LyricsEditorDialog(analysis, project_path, self)
+        if dialog.exec():
+            self.log.append(
+                f"가사 저장 완료: {analysis.path.name} / "
+                f"{dialog.files['srt'].name}"
+            )
 
     def update_burn_button(self):
         selected = self.file_list.selectedItems()
@@ -688,13 +714,20 @@ class MainWindow(QMainWindow):
             self,
             "분석 프로젝트 불러오기",
             "",
-            "Beat Grid Analyzer 프로젝트 (*.bga.json);;JSON 파일 (*.json)",
+            "Beat Grid Analyzer 프로젝트 복수 선택 (*.bga.json);;JSON 파일 (*.json)",
         )
         if not project_files:
             return
 
         loaded = 0
+        existing_projects = {
+            str(Path(value).resolve()) for value in self.analysis_project_files.values()
+        }
         for project_file in project_files:
+            normalized_project = str(Path(project_file).resolve())
+            if normalized_project in existing_projects:
+                self.log.append(f"이미 불러온 프로젝트이므로 건너뜀: {Path(project_file).name}")
+                continue
             try:
                 analysis, output_settings, warning = load_analysis_project(project_file)
             except Exception as error:
@@ -705,6 +738,7 @@ class MainWindow(QMainWindow):
 
             self.last_results.append((analysis, [Path(project_file)], None))
             self.analysis_project_files[id(analysis)] = Path(project_file)
+            existing_projects.add(normalized_project)
             self.analysis_output_settings[id(analysis)] = output_settings
             self.result_select.addItem(analysis.path.name)
             if analysis.path.exists():
@@ -735,6 +769,7 @@ class MainWindow(QMainWindow):
         self.beat_table.setRowCount(0)
         self.selected_first_beat_row = None
         self.set_first_beat_btn.setEnabled(False)
+        self.lyrics_btn.setEnabled(0 <= index < len(successful))
         if index < 0 or index >= len(successful):
             return
 
