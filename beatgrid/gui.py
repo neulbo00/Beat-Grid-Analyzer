@@ -1228,6 +1228,7 @@ class MainWindow(QMainWindow):
         self.waveform_panel.set_waveform(
             cache, current.beat_times, current.first_beat_index
         )
+        self.waveform_panel.set_selected_beat(self.selected_first_beat_row)
 
     def generate_waveform_for_selected(self):
         current = self._current_selected_analysis()
