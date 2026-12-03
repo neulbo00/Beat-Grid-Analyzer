@@ -12,7 +12,7 @@ from PySide6.QtWidgets import (
     QComboBox,
     QDoubleSpinBox,
     QFileDialog,
-    QFormLayout,
+    QGridLayout,
     QGroupBox,
     QHeaderView,
     QLabel,
@@ -154,7 +154,9 @@ class MainWindow(QMainWindow):
         right_layout = QVBoxLayout(right)
 
         settings = QGroupBox("분석 설정")
-        form = QFormLayout(settings)
+        form = QGridLayout(settings)
+        form.setHorizontalSpacing(12)
+        form.setVerticalSpacing(6)
         self.bpm = QDoubleSpinBox()
         self.bpm.setRange(0, 300)
         self.bpm.setDecimals(2)
@@ -181,18 +183,25 @@ class MainWindow(QMainWindow):
         self.min_run.setRange(1, 16)
         self.min_run.setValue(2)
 
-        form.addRow("BPM (0=자동)", self.bpm)
-        form.addRow("첫 박 Offset 초 (자동)", self.offset)
-        form.addRow("곡 시작 TC (초)", self.bpm_range_start)
-        form.addRow("곡 길이 (초, 0=파일 끝)", self.bpm_range_duration)
-        form.addRow("한 줄 똑딱 수", self.beats)
-        form.addRow("보컬 민감도", self.sensitivity)
-        form.addRow("최소 유지 박 수", self.min_run)
         self.tc_fallback = QComboBox()
         self.tc_fallback.addItem("자동 판별만 사용", "unknown")
         self.tc_fallback.addItem("판별 불가 시 DF", "DF")
         self.tc_fallback.addItem("판별 불가 시 NDF", "NDF")
-        form.addRow("DF/NDF 판별 불가 시", self.tc_fallback)
+
+        # Two settings per row to preserve vertical space for beat review.
+        settings_rows = [
+            ("BPM (0=자동)", self.bpm, "첫 박 Offset 초 (자동)", self.offset),
+            ("곡 시작 TC (초)", self.bpm_range_start, "곡 길이 (초, 0=파일 끝)", self.bpm_range_duration),
+            ("한 줄 똑딱 수", self.beats, "보컬 민감도", self.sensitivity),
+            ("최소 유지 박 수", self.min_run, "DF/NDF 판별 불가 시", self.tc_fallback),
+        ]
+        for row, (left_label, left_widget, right_label, right_widget) in enumerate(settings_rows):
+            form.addWidget(QLabel(left_label), row, 0)
+            form.addWidget(left_widget, row, 1)
+            form.addWidget(QLabel(right_label), row, 2)
+            form.addWidget(right_widget, row, 3)
+        form.setColumnStretch(1, 1)
+        form.setColumnStretch(3, 1)
         right_layout.addWidget(settings)
 
         self.save_settings = QCheckBox(
