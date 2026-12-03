@@ -781,7 +781,7 @@ class LyricsEditorDialog(QDialog):
             self, "가사 저장 완료",
             f"가사 원문과 싱크 정보를 저장했습니다.\n\n"
             f"TXT: {self.files['txt']}\nJSON: {self.files['json']}\nSRT: {self.files['srt']}\n\n"
-            "시간을 입력한 가사만 SRT에 출력됩니다."
+            "시작과 종료가 모두 입력된 가사만 SRT에 출력됩니다. 한쪽만 지정한 임시 싱크도 JSON에 저장됩니다."
         )
         self.accept()
 
