@@ -97,7 +97,7 @@ class Worker(QThread):
                 if analysis.music_start is not None:
                     self.message.emit(
                         f"음악 시작 자동 감지: {analysis.music_start:.3f}초"
-                        f" / 주기성 신뢰도 {analysis.music_start_confidence:.2f}"
+                        f" / 박 주기성 점수 {analysis.music_start_score:.2f}"
                     )
                 else:
                     self.message.emit(
