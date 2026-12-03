@@ -459,3 +459,13 @@
 - 남은 위험: Premiere의 'Use Media Source' 환경설정은 타임코드 표시 설정일 수 있으며, 그 설정만으로 렌더링된 파일에 시작 TC 메타데이터가 기록된다고 보장할 수 없다. FFprobe 로그에서 '시작 TC'가 실제로 판독되는지 확인해야 한다. SRT는 밀리초 형식이므로 Premiere 버전/시퀀스 FPS에 따른 반올림 차이도 실영상 검증이 필요하다.
 - GitHub 반영 커밋: 작업 전 기록 `cb7d2d89ade2dadd8a41c7ec646093ecd5734e4c`; analyzer 최종 수정 `13f8a5a6cd0405d6f2fc46ea7808b36496591025`; GUI 최종 수정 `208e3402b1496513fa1deb6dbf76f878a5b5475b`; PROJECT_SPEC `a7f22b30391caf61449c3fd3cf33f77eb0418ab0`; README 최종 수정 `d0f8f8305f2e1d57407d9df002a03bef0e13a378`; 버전 `29755894c27f409baf9abda53f3daf69dce32525`.
 - 다음 단계: 최신 파일을 덮어쓴 뒤 TC 메타데이터가 명확한 짧은 영상 한 개를 분석한다. 로그에 FPS/DF-NDF/시작 TC가 표시되는지 확인하고, 기본 기준 SRT와 원본 TC 기준 SRT를 각각 생성해 Premiere에서 Source Timecode 가져오기 및 실제 첫 박 싱크를 비교한다.
+
+
+## 2026-12-03 | 작업 시작 기록: QuickTime TIM/TSC/TSZ 원본 TC 판독 보완
+- 사용자 제공 DAY1_M01.mp4의 MediaInfo 결과에서 TIM=`00;02;02;28`, TSC=`30000`, TSZ=`1001` 확인.
+- 사용자가 실행한 FFprobe trace에서 `[169]TIM`, `[169]TSC`, `[169]TSZ`가 MP4 `udta` 영역에 존재함을 확인. 기본 `-show_streams -show_format` 출력에는 나타나지 않지만 `-export_all 1`을 추가하면 format tags로 노출되는 것을 사용자 PC에서 재현했다.
+- 변경 목적: FFprobe 호출에 `-export_all 1`을 추가하고, QuickTime user-data 태그의 시작 TC 및 시간축을 판독해 기존 SRT 원본 TC 기준 출력 경로에 연결한다.
+- 판독 원칙: `TIM`의 네 필드 세미콜론은 일반 SMPTE 표기의 DF 구분자와 동일하다고 단정하지 않는다. `TSC/TSZ`와 영상 FPS 일치 여부를 검증하고, DF/NDF는 기존 GUI 대체 선택값을 사용한다. 자동 판별만 선택된 상태에서 표기만으로 모드를 확정할 수 없으면 원본 TC SRT를 안전하게 생략한다.
+- 변경 예정: `beatgrid/analyzer.py`, `beatgrid/version.py`, `README.md`, `docs/PROJECT_SPEC.md`, `docs/WORK_LOG.md`.
+- 영향 범위: BPM/박자 분석, 음악 시작/첫 박 추정, 수동 Offset, TXT/CSV, 미디어 시작 기준 SRT는 변경하지 않는다. FFprobe의 원본 TC 메타데이터 수집 경로와 QuickTime 태그 해석만 보완한다.
+- 검증 계획: 코드 구문 검사, TIM 네 필드 정규화, TSC/TSZ와 FPS 일치/불일치, DF/NDF 수동 선택 및 자동 판별 상태의 환산/실패 처리를 독립 테스트하고 GitHub 재조회로 반영 여부를 확인한다. 사용자의 실제 MP4 전체 분석, Windows GUI, Premiere 싱크는 별도 미검증으로 기록한다.
