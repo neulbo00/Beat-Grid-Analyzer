@@ -136,12 +136,6 @@ class LyricsEditorDialog(QDialog):
                 "end": self.table.item(row, 2).text() if self.table.item(row, 2) else "",
             })
         lines = self.text.toPlainText().splitlines()
-        if len(lines) != self.table.rowCount():
-            QMessageBox.information(
-                self, "가사 목록 갱신 필요",
-                "가사 줄 수가 변경되었습니다. 먼저 TXT 내용으로 가사 목록 갱신을 눌러주세요."
-            )
-            return
         timings = []
         try:
             for row in range(len(lines)):
@@ -163,6 +157,12 @@ class LyricsEditorDialog(QDialog):
 
     def save(self):
         lines = self.text.toPlainText().splitlines()
+        if len(lines) != self.table.rowCount():
+            QMessageBox.information(
+                self, "가사 목록 갱신 필요",
+                "가사 줄 수가 변경되었습니다. 먼저 TXT 내용으로 가사 목록 갱신을 눌러주세요."
+            )
+            return
         timings = []
         try:
             for row, line in enumerate(lines):
