@@ -566,6 +566,7 @@ class MainWindow(QMainWindow):
         self.load_project_btn.setEnabled(False)
         self.save_edits_btn.setEnabled(False)
         self.burn_btn.setEnabled(False)
+        self.preview_btn.setEnabled(False)
         self.progress.setRange(0, 100)
         self.progress.setValue(0)
         self.progress.show()
