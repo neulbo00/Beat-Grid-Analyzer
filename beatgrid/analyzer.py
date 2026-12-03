@@ -994,7 +994,7 @@ def export_analysis(
                 # ignore or override inline SRT color tags. The arrow advances
                 # once per two-beat group; circles show the eight display slots.
                 slots = [
-                    f"▶○" if index == circle_index else "○"
+                    "▶" if index == circle_index else "○"
                     for index in range(srt_circles_per_line)
                 ]
     
