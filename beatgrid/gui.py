@@ -41,6 +41,7 @@ from .subtitle_burner import burn_subtitles, matching_project_path
 from .lyrics import LyricsEditorDialog
 from .preview import PreviewDialog
 from .version import VERSION
+from .waveform_widget import WaveformCacheWorker, WaveformPanel
 
 
 class Worker(QThread):
@@ -385,6 +386,9 @@ class MainWindow(QMainWindow):
         self.worker = None
         self.burn_dialog = None
         self.selected_first_beat_row = None
+        self.waveform_worker = None
+        self.waveform_worker_path = None
+        self.waveform_worker_result = None
 
         central = QWidget()
         self.setCentralWidget(central)
@@ -526,7 +530,16 @@ class MainWindow(QMainWindow):
             QHeaderView.Stretch
         )
         self.beat_table.verticalHeader().setVisible(False)
-        right_layout.addWidget(self.beat_table, 1)
+
+        self.waveform_panel = WaveformPanel()
+        self.waveform_panel.setMinimumHeight(150)
+        self.review_splitter = QSplitter(Qt.Vertical)
+        self.review_splitter.addWidget(self.waveform_panel)
+        self.review_splitter.addWidget(self.beat_table)
+        self.review_splitter.setStretchFactor(0, 1)
+        self.review_splitter.setStretchFactor(1, 2)
+        self.review_splitter.setSizes([220, 300])
+        right_layout.addWidget(self.review_splitter, 1)
 
         self.set_first_beat_btn = QPushButton(
             "선택한 박을 첫 박(1박)으로 지정하고 이후 번호 재정렬"
@@ -560,6 +573,12 @@ class MainWindow(QMainWindow):
         )
         self.save_edits_btn.clicked.connect(self.save_manual_edits)
         self.beat_table.cellClicked.connect(self.select_first_beat_row)
+        self.waveform_panel.generate_requested.connect(
+            self.generate_waveform_for_selected
+        )
+        self.waveform_panel.beat_selected.connect(
+            self.select_beat_from_waveform
+        )
         self.set_first_beat_btn.clicked.connect(self.set_selected_as_first_beat)
 
         self.setStyleSheet("""
@@ -1111,9 +1130,14 @@ class MainWindow(QMainWindow):
         self.set_first_beat_btn.setEnabled(False)
         self.lyrics_btn.setEnabled(0 <= index < len(successful))
         if index < 0 or index >= len(successful):
+            self.waveform_panel.clear("분석 결과를 선택하면 파형을 표시합니다.")
             return
 
         analysis = successful[index][0]
+        self.waveform_panel.set_beat_data(
+            analysis.beat_times, analysis.first_beat_index
+        )
+        self._load_waveform_for_analysis(analysis)
         saved_settings = self.analysis_output_settings.get(id(analysis))
         if saved_settings is not None:
             self.beats.setValue(saved_settings["beats_per_line"])
@@ -1143,9 +1167,84 @@ class MainWindow(QMainWindow):
             choice.setCurrentIndex(1 if current_flag else 0)
             self.beat_table.setCellWidget(row, 3, choice)
 
+    def _current_selected_analysis(self):
+        successful = self._successful()
+        index = self.result_select.currentIndex()
+        if index < 0 or index >= len(successful):
+            return None
+        return successful[index][0]
+
+    def _load_waveform_for_analysis(self, analysis):
+        path = str(analysis.path)
+        if self.waveform_worker is not None and self.waveform_worker.isRunning():
+            self.waveform_panel.clear("다른 파형 작업이 끝나기를 기다리는 중입니다.")
+            return
+        self._start_waveform_worker(path)
+
+    def _start_waveform_worker(self, path: str):
+        self.waveform_panel.clear("파형 캐시 확인/생성 중...", False)
+        self.waveform_worker_result = None
+        self.waveform_worker_path = path
+        worker = WaveformCacheWorker(path, self)
+        worker.completed.connect(self._waveform_worker_completed)
+        worker.finished.connect(self._waveform_worker_finished)
+        self.waveform_worker = worker
+        worker.start()
+
+    def _waveform_worker_completed(self, path: str, cache, error: str):
+        self.waveform_worker_result = (path, cache, error)
+
+    def _waveform_worker_finished(self):
+        result = self.waveform_worker_result
+        self.waveform_worker = None
+        self.waveform_worker_path = None
+        self.waveform_worker_result = None
+
+        current = self._current_selected_analysis()
+        if current is None:
+            self.waveform_panel.clear("분석 결과를 선택하면 파형을 표시합니다.")
+            return
+        current_path = str(current.path)
+        if result is None or result[0] != current_path:
+            self._start_waveform_worker(current_path)
+            return
+
+        _path, cache, error = result
+        if cache is None:
+            can_generate = current.path.exists()
+            self.waveform_panel.clear(
+                f"파형을 준비하지 못했습니다: {error}",
+                can_generate,
+            )
+            self.log.append(f"파형 준비 실패: {current.path.name}: {error}")
+            return
+        self.waveform_panel.set_waveform(
+            cache, current.beat_times, current.first_beat_index
+        )
+
+    def generate_waveform_for_selected(self):
+        current = self._current_selected_analysis()
+        if current is None:
+            return
+        if not current.path.exists():
+            self.waveform_panel.clear(
+                "원본 미디어가 없어 파형을 생성할 수 없습니다."
+            )
+            return
+        if self.waveform_worker is not None and self.waveform_worker.isRunning():
+            return
+        self._start_waveform_worker(str(current.path))
+
+    def select_beat_from_waveform(self, row: int):
+        if row < 0 or row >= self.beat_table.rowCount():
+            return
+        self.beat_table.selectRow(row)
+        self.select_first_beat_row(row, 0)
+
     def select_first_beat_row(self, row: int, column: int):
         self.selected_first_beat_row = row
         self.set_first_beat_btn.setEnabled(True)
+        self.waveform_panel.set_selected_beat(row)
         self.log.append(
             f"첫 박 후보 선택: {row + 1}번째 행 "
             f"({self.beat_table.item(row, 1).text()})"
