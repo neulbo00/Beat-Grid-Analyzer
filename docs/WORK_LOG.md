@@ -469,3 +469,15 @@
 - 변경 예정: `beatgrid/analyzer.py`, `beatgrid/version.py`, `README.md`, `docs/PROJECT_SPEC.md`, `docs/WORK_LOG.md`.
 - 영향 범위: BPM/박자 분석, 음악 시작/첫 박 추정, 수동 Offset, TXT/CSV, 미디어 시작 기준 SRT는 변경하지 않는다. FFprobe의 원본 TC 메타데이터 수집 경로와 QuickTime 태그 해석만 보완한다.
 - 검증 계획: 코드 구문 검사, TIM 네 필드 정규화, TSC/TSZ와 FPS 일치/불일치, DF/NDF 수동 선택 및 자동 판별 상태의 환산/실패 처리를 독립 테스트하고 GitHub 재조회로 반영 여부를 확인한다. 사용자의 실제 MP4 전체 분석, Windows GUI, Premiere 싱크는 별도 미검증으로 기록한다.
+
+
+## 2026-12-03 | 작업 완료 기록: QuickTime TIM/TSC/TSZ 원본 TC 판독 보완
+- 실제 변경: beatgrid/analyzer.py의 FFprobe 명령에 -export_all 1을 추가했다. FFprobe가 MP4 udta의 비표준 QuickTime 사용자 태그를 JSON format tags로 내보내도록 했다.
+- 실제 변경: 표준 stream/container timecode 판독 경로는 유지하고, 표준 TC가 없을 때 [169]TIM/언어 접미사가 붙은 TIM 태그와 TSC/TSZ를 보조 판독한다. TIM 네 필드를 분리하고 TSC/TSZ의 비율이 영상 FPS와 0.01fps 이내로 일치하는지 확인한다.
+- DF/NDF 안전 처리: QuickTime TIM의 네 필드 세미콜론은 DF 여부를 나타내는 표준 구분자로 단정하지 않는다. 기존 GUI의 '판별 불가 시 DF/NDF' 사용자 선택을 적용해 변환하며, 기본 '자동 판별만 사용' 상태에서는 TC 원문은 감지 로그에 남기되 모드를 추정하지 않고 원본 TC 기준 SRT를 생략한다. BPM/박자/TXT/CSV/미디어 시작 기준 SRT 경로는 변경하지 않았다.
+- 문서/버전: docs/PROJECT_SPEC.md와 README에 QuickTime 태그 판독 및 DF/NDF 수동 선택 원칙을 추가했다. 버전을 1.2.0-beta.4로 올렸다.
+- 독립 계산 검증: 제공된 TIM=00;02;02;28, TSC=30000, TSZ=1001, 영상 FPS 30000/1001 조합에서 시간축 비율 일치를 확인했다. TIM 네 필드 분리 결과 00, 02, 02, 28을 확인했고, DF 선택 시 122.9228초, NDF 선택 시 123.0562667초로 서로 다르게 환산됨을 확인했다. 자동 모드에서는 둘 중 하나를 임의 선택하지 않는 정책을 확인했다.
+- GitHub 반영: 작업 전 기록 9e4295b0fcc7c980d61fa9624e4577dbee7f5365; analyzer 구현/후속 보완 e706c21436fb68a95f8e6694311857d939730dbf, 6a5c68901fb8ca2fee64567147b1327e06b040d7; PROJECT_SPEC 3ac5c2e93b63558b34fbf14c4847482227b763ff; version 2feea21a24afb6c8a1f1de95c4ab2c353cdc6d3c; README f2dca528b5c990dec566b952528f0e1ee41ee0d1.
+- 재조회 검증: 최신 GitHub에서 analyzer SHA 8139b35945c111a68d2fa81a01d672038f94ebdc, version SHA 4a7559038eb51eefe58121da61163f69b819c9d9, README SHA 9f6f83b115073f13601030ad1deeb952e85e40c5, PROJECT_SPEC SHA 4a8684bddf8c78094110f5c684bf0802329a4205, WORK_LOG SHA 91a80eae7214aa19c277303a670c79a9271e78bc를 다시 읽어 반영을 확인했다.
+- 미검증 사항: 전체 프로젝트 py_compile/자동 테스트, 사용자의 실제 MP4를 새 분석기로 재판독, Windows GUI 동작, SRT 출력 결과 및 Premiere 싱크는 아직 실행하지 못했다. 독립 계산은 환산 로직의 핵심 수치만 확인한 것이며 프로그램 전체 테스트를 대체하지 않는다.
+- 다음 단계: 최신 beatgrid/analyzer.py, beatgrid/version.py를 같은 경로에 덮어쓰고 실행한다. DF/NDF 선택값을 원본 제작 설정에 맞춘 뒤 DAY1_M01.mp4 한 개를 원본 TC 기준으로 분석해 로그의 TIM/TSC/TSZ 판독 결과와 SRT 시작 시각을 확인한다. 원본 DF/NDF를 모르면 임의로 선택하지 말고 Premiere/원본 제작 설정을 먼저 확인한다.
