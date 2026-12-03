@@ -242,6 +242,7 @@ class LyricsEditorDialog(QDialog):
 
     def __init__(self, analysis, project_path: str | Path, parent=None, beats_per_line: int = 8):
         super().__init__(parent)
+        self._media_shutdown = False
         self.analysis = analysis
         self.project_path = Path(project_path)
         self.files = lyrics_file_paths(project_path)
@@ -835,7 +836,24 @@ class LyricsEditorDialog(QDialog):
         )
         self.accept()
 
-    def closeEvent(self, event):
+    def _shutdown_media(self):
+        """Stop playback and release media resources on every dialog exit path."""
+        if self._media_shutdown:
+            return
+        self._media_shutdown = True
+
         self.player.stop()
+        self.player.setSource(QUrl())
+        self.player.setVideoOutput(None)
+        self.player.setAudioOutput(None)
         self._temporary.cleanup()
+
+    def done(self, result):
+        # accept() and reject() call done() without necessarily sending
+        # closeEvent(), so stop playback here as well as on window-close.
+        self._shutdown_media()
+        super().done(result)
+
+    def closeEvent(self, event):
+        self._shutdown_media()
         super().closeEvent(event)
