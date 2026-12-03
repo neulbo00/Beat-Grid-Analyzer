@@ -634,6 +634,7 @@ class MainWindow(QMainWindow):
             if analysis is not None:
                 success_count += 1
                 self.result_select.addItem(analysis.path.name)
+                self.result_select.setItemData(self.result_select.count() - 1, str(analysis.path), Qt.ToolTipRole)
                 project_files = [
                     Path(output) for output in outputs
                     if str(output).endswith(".bga.json")
@@ -712,7 +713,7 @@ class MainWindow(QMainWindow):
     def load_projects(self):
         project_files, _ = QFileDialog.getOpenFileNames(
             self,
-            "분석 프로젝트 불러오기",
+            "분석 프로젝트 여러 개 불러오기",
             "",
             "Beat Grid Analyzer 프로젝트 복수 선택 (*.bga.json);;JSON 파일 (*.json)",
         )
@@ -741,6 +742,7 @@ class MainWindow(QMainWindow):
             existing_projects.add(normalized_project)
             self.analysis_output_settings[id(analysis)] = output_settings
             self.result_select.addItem(analysis.path.name)
+            self.result_select.setItemData(self.result_select.count() - 1, str(Path(project_file).resolve()), Qt.ToolTipRole)
             if analysis.path.exists():
                 self.add_paths([str(analysis.path)])
 
