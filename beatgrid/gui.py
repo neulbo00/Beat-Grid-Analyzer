@@ -703,8 +703,13 @@ class MainWindow(QMainWindow):
             output_settings["beats_per_line"],
             output_settings["srt_time_basis"],
         )
-        project_file = self._persist_project(analysis, output_dir)
-        outputs.append(project_file)
+        project_warning = None
+        try:
+            project_file = self._persist_project(analysis, output_dir)
+            outputs.append(project_file)
+        except Exception as error:
+            project_warning = f"결과 파일은 출력했지만 프로젝트 저장에 실패했습니다: {error}"
+            self.log.append(f"경고: {project_warning}")
         self.last_results = [
             (item[0], outputs if item[0] is analysis else item[1], item[2])
             for item in self.last_results
@@ -725,7 +730,8 @@ class MainWindow(QMainWindow):
             "선택한 박을 1박으로 지정했습니다.\n"
             "이전 박의 타임코드와 분석 데이터도 모두 보존했습니다.\n"
             "이전 박은 음수 및 0번으로 표시하고, 결과 파일을 다시 출력했습니다.\n"
-            + (analysis.srt_export_warning if analysis.srt_export_warning else "SRT 시간 기준: " + str(self.srt_time_basis.currentText())),
+            + (analysis.srt_export_warning if analysis.srt_export_warning else "SRT 시간 기준: " + str(self.srt_time_basis.currentText()))
+            + ("\\n" + project_warning if project_warning else ""),
         )
 
     def save_manual_edits(self):
@@ -747,11 +753,13 @@ class MainWindow(QMainWindow):
             output_settings["beats_per_line"],
             output_settings["srt_time_basis"],
         )
+        project_warning = None
         try:
             outputs.append(self._persist_project(analysis, output_dir))
             self.log.append(f"분석 프로젝트 갱신: {outputs[-1].name}")
         except Exception as error:
-            self.log.append(f"경고: 출력은 완료했지만 프로젝트 저장 실패: {error}")
+            project_warning = f"출력은 완료했지만 프로젝트 저장 실패: {error}"
+            self.log.append(f"경고: {project_warning}")
         if analysis.srt_export_warning:
             self.log.append(analysis.srt_export_warning)
         self.log.append(f"수정 판정 저장 완료: {analysis.path.name}")
@@ -759,7 +767,8 @@ class MainWindow(QMainWindow):
             self,
             "저장 완료",
             "수정한 박 단위 판정을 반영해 결과를 다시 출력했습니다.\n"
-            + (analysis.srt_export_warning if analysis.srt_export_warning else "SRT 시간 기준: " + str(self.srt_time_basis.currentText())),
+            + (analysis.srt_export_warning if analysis.srt_export_warning else "SRT 시간 기준: " + str(self.srt_time_basis.currentText()))
+            + ("\\n" + project_warning if project_warning else ""),
         )
 
 
