@@ -174,6 +174,7 @@ class MainWindow(QMainWindow):
         self.paths: list[str] = []
         self.last_results = []
         self.analysis_project_files = {}
+        self.analysis_output_settings = {}
         self.beats_per_line = 8
         self.worker = None
         self.selected_first_beat_row = None
@@ -473,6 +474,7 @@ class MainWindow(QMainWindow):
         self.result_select.clear()
         self.beat_table.setRowCount(0)
         self.analysis_project_files.clear()
+        self.analysis_output_settings.clear()
 
         self.worker = Worker(self.paths, settings)
         self.worker.message.connect(self.log.append)
@@ -506,6 +508,10 @@ class MainWindow(QMainWindow):
                     Path(output) for output in outputs
                     if str(output).endswith(".bga.json")
                 ]
+                self.analysis_output_settings[id(analysis)] = {
+                    "beats_per_line": self.worker.settings["beats_per_line"],
+                    "srt_time_basis": self.worker.settings.get("srt_time_basis", "media"),
+                }
                 if project_files:
                     self.analysis_project_files[id(analysis)] = project_files[-1]
 
@@ -569,6 +575,7 @@ class MainWindow(QMainWindow):
             analysis, project_file, self._current_output_settings()
         )
         self.analysis_project_files[id(analysis)] = saved_path
+        self.analysis_output_settings[id(analysis)] = self._current_output_settings()
         return saved_path
 
     def load_projects(self):
@@ -593,6 +600,7 @@ class MainWindow(QMainWindow):
 
             self.last_results.append((analysis, [Path(project_file)], None))
             self.analysis_project_files[id(analysis)] = Path(project_file)
+            self.analysis_output_settings[id(analysis)] = output_settings
             self.result_select.addItem(analysis.path.name)
             if analysis.path.exists():
                 self.add_paths([str(analysis.path)])
@@ -626,6 +634,13 @@ class MainWindow(QMainWindow):
             return
 
         analysis = successful[index][0]
+        saved_settings = self.analysis_output_settings.get(id(analysis))
+        if saved_settings is not None:
+            self.beats.setValue(saved_settings["beats_per_line"])
+            self.srt_time_basis.setCurrentIndex(
+                self.srt_time_basis.findData(saved_settings["srt_time_basis"])
+            )
+            self.beats_per_line = saved_settings["beats_per_line"]
         self.beat_table.setRowCount(len(analysis.vocal_flags))
 
         for row, (time_sec, auto_flag, current_flag) in enumerate(zip(
