@@ -104,7 +104,7 @@ def _read_srt_cues(path: Path) -> list[tuple[int, int, str]]:
 class LyricsEditorDialog(QDialog):
     """Edit line-based lyrics and their media-relative timings while watching the source video."""
 
-    def __init__(self, analysis, project_path: str | Path, parent=None):
+    def __init__(self, analysis, project_path: str | Path, parent=None, beats_per_line: int = 8):
         super().__init__(parent)
         self.analysis = analysis
         self.project_path = Path(project_path)
@@ -115,7 +115,7 @@ class LyricsEditorDialog(QDialog):
         self._beat_cues: list[tuple[int, int, str]] = []
         self._beat_starts: list[int] = []
         self._last_beat_text = None
-        generated = export_analysis(analysis, self._temporary.name, 8, "media")
+        generated = export_analysis(analysis, self._temporary.name, max(1, int(beats_per_line)), "media")
         beat_srt = next(
             (item for item in generated if item.name.endswith("_보컬마커.srt")),
             None,
