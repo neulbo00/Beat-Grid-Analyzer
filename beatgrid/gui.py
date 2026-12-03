@@ -425,20 +425,43 @@ class MainWindow(QMainWindow):
         """)
 
     def edit_selected_lyrics(self):
-        successful = self._successful()
-        index = self.result_select.currentIndex()
-        if index < 0 or index >= len(successful):
+        selected = self.file_list.selectedItems()
+        if len(selected) != 1:
             QMessageBox.information(
-                self, "프로젝트 선택", "먼저 가사를 편집할 분석 프로젝트를 선택하세요."
+                self, "동영상 선택", "왼쪽 파일 목록에서 가사를 편집할 파일 하나를 선택하세요."
             )
             return
-        analysis = successful[index][0]
+
+        selected_path = Path(selected[0].text()).expanduser().resolve()
+        successful = self._successful()
+        matching = [
+            (index, item[0])
+            for index, item in enumerate(successful)
+            if item[0].path.expanduser().resolve() == selected_path
+        ]
+        if not matching:
+            QMessageBox.information(
+                self, "분석 프로젝트 없음",
+                "왼쪽에서 선택한 파일에 해당하는 분석 프로젝트가 없습니다.\n"
+                "먼저 파일을 분석하거나 저장된 분석 프로젝트를 불러오세요."
+            )
+            return
+
+        # If several projects reference the same media, keep the currently
+        # selected result when it matches; otherwise use the first matching one.
+        result_index = self.result_select.currentIndex()
+        analysis = next(
+            (candidate for index, candidate in matching if index == result_index),
+            matching[0][1],
+        )
         project_path = self.analysis_project_files.get(id(analysis))
         if project_path is None:
             project_path = self._persist_project(
                 analysis, self._output_dir_for(analysis)
             )
-        dialog = LyricsEditorDialog(analysis, project_path, self, beats_per_line=self.beats.value())
+        dialog = LyricsEditorDialog(
+            analysis, project_path, self, beats_per_line=self.beats.value()
+        )
         if dialog.exec():
             self.log.append(
                 f"가사 저장 완료: {analysis.path.name} / "
