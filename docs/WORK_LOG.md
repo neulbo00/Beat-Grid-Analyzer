@@ -1102,7 +1102,7 @@
 - GitHub에서 수정된 `preview.py`를 다시 읽어 메인 미리보기의 QVideoWidget 사용이 제거되고, QVideoSink 연결, QVideoFrame.paint 호출, 같은 QWidget 내 영상/가사/박자 페인팅, 박자 큐 수 표시가 반영된 것을 확인했다.
 - 버전 파일, README, PROJECT_SPEC을 다시 읽어 beta.17 및 새 렌더링 구조의 설명을 확인했다.
 - 최종 번인 파일 `beatgrid/subtitle_burner.py`와 분석/박자 내보내기 `beatgrid/analyzer.py`는 수정하지 않았음을 확인했다.
-- 관련 커밋: 작업 전 기록 `4fd38a95810b0ce3c001e47358740dc0c32285f8`; 미리보기 코드 `5510d66eade5c132d13b53e832d723c0aad44e6f`; 버전 `91059ad663f45d354ad02e9d8e761ddec2201470`; README 최종 변경은 저장소에서 재확인한다; PROJECT_SPEC `e4f6e308766eb2867a116370e32942a3d83c3844`.
+- 관련 커밋: 작업 전 기록 `4fd38a95810b0ce3c001e47358740dc0c32285f8`; 미리보기 코드 `5510d66eade5c132d13b53e832d723c0aad44e6f`; 버전 `91059ad663f45d354ad02e9d8e761ddec2201470`; README 최종 변경 커밋 `ca6fd717449b024a6599cd90c148630fede4c0ca`; PROJECT_SPEC `e4f6e308766eb2867a116370e32942a3d83c3844`.
 
 ### 미검증 사항 및 남은 위험
 - 이 실행 환경에서는 PySide6 GUI와 Windows 미디어 백엔드를 구동할 수 없어 Python 모듈 import/GUI 실기동/영상 디코딩/프레임 표시/실제 박자 가시성은 검증하지 못했다. GitHub 소스 재조회와 공식 API 대조 검증이며 Windows 실행 성공을 의미하지 않는다.
