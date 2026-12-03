@@ -1453,19 +1453,21 @@
 
 ## 2026-12-04 | 작업 완료 기록: Shadow Validation 1차 구현 및 조사
 - 실제 변경:
-  - `beatgrid/analyzer.py`: 기존 분석 결과에 영향을 주지 않는 onset-strength 자기상관 진단을 추가했다. ACF에서 관찰한 주기 후보와 기존 raw/final BPM 및 1/2·1·2배 관계 후보를 모으고, 후보별 ACF 주기성, 최적 onset 정렬 참고값, 4구간 주기성 중앙값/편차를 기록한다.
-  - 같은 파일에 자동 감지 첫 박 후보를 대상으로 별도 위상 참고 지표(예상 박 주변 onset 지지, 가장 가까운 onset 거리)를 추가했다. 수동 Offset, 최종 첫 박, beat grid에는 연결하지 않는다.
+  - `beatgrid/analyzer.py`: 기존 분석 결과에 영향을 주지 않는 onset-strength 자기상관 진단을 추가했다. 기존 tracker가 HPSS 퍼커시브 신호를 사용하는 것과 달리 진단은 원본 믹스 오디오의 onset envelope를 사용한다. ACF에서 관찰한 주기 후보와 기존 raw/final BPM 및 1/2·1·2배 관계 후보를 모으고, 후보별 ACF 주기성, 최적 onset 정렬 참고값, 4구간 주기성 중앙값/편차를 기록한다.
+  - 같은 원본 믹스 onset envelope를 한 번 계산해 BPM 후보 분석과 자동 감지 첫 박 위상 참고 지표(예상 박 주변 onset 지지, 가장 가까운 onset 거리)에 재사용한다. 수동 Offset, 최종 첫 박, beat grid에는 연결하지 않는다.
   - `Analysis`와 프로젝트 JSON에 진단 필드를 선택적으로 저장한다. 프로젝트 스키마 버전 1과 기존 필수 필드는 유지하고, 로더는 새 진단 필드가 없는 과거 파일을 계속 허용한다.
   - 진단 예외는 기존 분석/내보내기 경로와 분리한다. 사용자의 취소 요청은 기존 취소 정책대로 전달한다.
   - `beatgrid/gui.py`: 분석 로그에 현재 BPM, 상위 후보 근거, 자동 첫 박 후보의 별도 위상 지표를 표시한다. 정답 BPM 또는 정답 확률이라고 표시하지 않는다.
   - `docs/PROJECT_SPEC.md`, `README.md`에 진단 원칙과 제한을 기록하고 버전을 `1.2.0-beta.21`로 올렸다.
+
+- 성능 보완: BPM 후보 진단과 첫 박 위상 진단이 각각 onset envelope를 다시 계산하지 않도록, 원본 믹스의 half-rate onset envelope 하나를 공유하도록 변경했다. BPM 분석 구간에 해당하는 프레임만 ACF에 사용하고 전체 envelope는 첫 박 위상 측정에 사용한다.
 - 조사한 외부 자료:
   - librosa의 beat tracker는 onset strength 측정, onset 상관 기반 tempo 추정, 해당 tempo와 대략 일치하는 onset peak 선택의 흐름을 사용한다. 이번 구현은 기존 tracker 결과를 바꾸지 않고 onset-strength envelope의 ACF 후보/구간 지표를 별도 계산한다.
   - Ellis(2007)는 박 시점이 onset 강도에 맞아야 한다는 조건과 박 간격의 규칙성이 유지되어야 한다는 조건을 함께 설명한다. 이번 진단은 두 관측을 분리된 지표로 보존하는 초기 형태다.
   - Essentia RhythmExtractor2013은 BPM, tick 위치, confidence, BPM estimates, beat intervals를 제공하는 대안이다. 다만 문서상 입력 44.1kHz 조건과 추가 의존성/배포 영향이 있어 이번 코드에 바로 추가하지 않고, 후속 비교 대상으로 남겼다.
 - 검증한 항목과 결과:
   - 기존 M04 AAC 처리 경로를 동일한 22.05kHz 모노 로딩 + HPSS + 기존 `librosa.beat.beat_track` 조건으로 재실행해 **143.5546875 BPM**, beat tracker frame 519개, 검출 간격 중앙값 약 **0.417959초**를 다시 확인했다. 기존 BPM 계산 호출과 그리드 생성식은 변경하지 않았다.
-  - 저장소에 반영한 `shadow_validate_bpm()` 함수 본문을 격리 Python 테스트 하네스에서 실행해 M04 퍼커시브 신호를 확인했다. 약 **34.92 / 71.78 / 143.55 BPM** 등 복수 주기 후보가 반환됐다. 이 결과는 특정 BPM의 정답 증거가 아니며, 후보 수준/옥타브 모호성이 실제로 나타남을 보여주는 사례로만 기록한다.
+  - 저장소에 반영한 `shadow_validate_bpm()` 함수 본문을 격리 Python 테스트 하네스에서 실행해 M04 원본 믹스 신호를 확인했다. 약 **34.92 / 71.78 / 143.55 BPM** 등 복수 주기 후보가 반환됐다. 이 결과는 특정 BPM의 정답 증거가 아니며, 후보 수준/옥타브 모호성이 실제로 나타남을 보여주는 사례로만 기록한다.
   - 같은 진단 함수 본문을 120 BPM 합성 펄스 신호에 실행해 120 BPM 후보가 포함되는 것과 주변/하위 주기 후보가 함께 나타나는 것을 확인했다. 자동으로 한 후보를 정답 처리하지 않는 것이 필요함을 확인했다.
   - 저장소에 반영한 `validate_first_beat_phase()` 함수 본문도 격리 Python 테스트 하네스에서 실행했다. M04의 2.2291초 앵커, 143.5546875 BPM 조건에서 531개 예상 박 샘플, 평균 onset 지지 약 0.793, 중앙 최근접 onset 거리 약 0.046초를 산출했다. 이는 위상 참고값이며 정답 확률이 아니다.
   - 동일 함수에서 무음 신호가 `no_onset_periodicity`, 2초 입력이 `insufficient_audio`로 분류되는 것을 실행 확인했다.
@@ -1474,7 +1476,7 @@
 - 미검증 사항 및 남은 위험:
   - 위 M04/합성 신호 진단값은 구현 로직의 수치 프로토타입 확인이며, Windows GUI에서 실제 `analyze()`를 구동한 통합 테스트 결과는 아니다. 전체 앱의 Python compile/test suite도 이 환경에서 실행하지 못했다.
   - Windows PySide6 GUI, 대용량 장시간 파일의 추가 처리 시간/메모리, 사용자 FFmpeg 영상 분석/번인, 실제 화면 로그 표시는 미검증이다.
-  - 현재 진단은 기존 beat tracker와 같은 계열의 onset-strength 표현을 별도 ACF 경로로 재평가한다. 완전히 독립된 두 번째 beat-tracking 엔진은 아니다. Essentia 등 다른 엔진은 샘플레이트/배포 조건과 여러 곡의 정답 세트로 별도 비교해야 한다.
+  - 현재 진단은 기존 beat tracker와 다른 입력 표현(HPSS 퍼커시브가 아닌 원본 믹스)을 쓰지만, onset-strength 계열 특징을 사용하는 별도 ACF 경로다. 완전히 독립된 두 번째 beat-tracking 엔진은 아니다. Essentia 등 다른 엔진은 샘플레이트/배포 조건과 여러 곡의 정답 세트로 별도 비교해야 한다.
   - 정답 라벨이 있는 여러 장르/템포의 검증세트가 아직 없다. M04 한 곡으로 자동 선택 규칙이나 가중치를 튜닝하지 않는다.
 - 주요 GitHub 커밋:
   - 분석 프로젝트 선택 필드: `8e08eb4ea27e59b93641d1abe65deee23a1b1f94`
