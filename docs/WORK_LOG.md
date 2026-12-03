@@ -350,3 +350,15 @@
 - SRT 처리 원칙: SRT는 DF/NDF 플래그를 저장하지 않고 경과 시간을 밀리초로 저장하므로, DF/NDF를 SRT 문자열에 기록하지 않는다. 대신 판독된 정확한 프레임레이트에 맞춰 큐 시작/종료 시각을 프레임 경계에 정렬한 뒤 밀리초로 출력한다. DF/NDF 모드는 진단/로그용으로 보존하며, 실제 Premiere 타임코드 표시는 시퀀스 설정에 따른다.
 - 변경 예정: beatgrid/analyzer.py, beatgrid/gui.py, docs/PROJECT_SPEC.md, docs/WORK_LOG.md.
 - 검증 계획: Python 구문 검사, Fraction 기반 프레임레이트/프레임 정렬 함수 단위 테스트, FFprobe JSON 모의 입력으로 DF/NDF/unknown 판별 테스트, GitHub 재조회 검증을 수행한다. 실제 방송 원본 파일, Windows GUI, Premiere 가져오기 및 싱크 테스트는 사용자 환경 확인이 필요하다.
+
+
+## 2026-12-03 | 작업 완료 기록: 영상 프레임레이트·DF/NDF 메타데이터 판독 및 SRT 프레임 정렬
+- 실제 변경: `beatgrid/analyzer.py`에 FFprobe JSON 조회를 추가했다. 영상 스트림의 avg_frame_rate/r_frame_rate를 읽고, 스트림 또는 컨테이너의 timecode 태그에서 세미콜론 표기는 DF, `HH:MM:SS:FF` 표기는 NDF의 단서로 판독한다. 메타데이터가 없거나 모호하면 unknown으로 남기며 임의 추정하지 않는다.
+- 실제 변경: 분석 결과에 판독 프레임레이트, DF/NDF 판독값, 판독 근거를 보존한다. 판독한 프레임레이트가 있는 경우 SRT 큐의 시작/종료 시각을 가장 가까운 프레임 경계에 정렬한 뒤 기존 SRT 밀리초 형식으로 출력한다. TXT/CSV와 BPM/박자 분석 로직은 변경하지 않았다.
+- 실제 변경: `beatgrid/gui.py`에 'DF/NDF 판별 불가 시' 선택 항목을 추가했다. 기본값은 자동 판별만 사용이며, 사용자가 DF 또는 NDF를 대체값으로 선택할 수 있다. 분석 로그에 판독 FPS, 모드, 판독 근거 또는 실패/미판독 상태를 표시한다.
+- 문서 변경: `docs/PROJECT_SPEC.md`에 FFprobe 메타데이터 판독, 자동 판별 한계, SRT의 밀리초 경과 시간 특성, 프레임 경계 정렬 및 Premiere 시퀀스 표시 설정의 역할을 기록했다.
+- 검증: GitHub에서 수정한 analyzer/gui/spec 파일을 재조회해 코드 및 UI 설정이 반영된 것을 확인했다. Fraction 파싱과 DF/NDF 표기 분류, 29.97/59.94 프레임 정렬의 핵심 계산을 별도 Python 계산으로 확인했다. 확인 결과 30000/1001은 약 29.97003, 60000/1001은 약 59.94006으로 판독되고, 세미콜론 표기는 DF, 4필드 콜론 표기는 NDF, 불완전한 표기는 unknown으로 처리된다.
+- 미검증 사항: 저장소 전체 Python 컴파일/자동 테스트, 실제 방송 원본 파일의 FFprobe 출력, Windows GUI, Premiere에 SRT를 가져온 뒤의 실제 싱크/프레임 표시 테스트는 수행하지 못했다. 따라서 구현 코드의 실파일 호환성과 Premiere 결과는 사용자 테스트가 필요하다.
+- 중요 한계: SRT에는 DF/NDF 플래그를 저장할 수 없다. 이 수정은 SRT 큐 시간을 판독된 프레임레이트의 프레임 경계에 맞추는 것이며, Premiere의 DF/NDF 타임코드 표시는 시퀀스 설정을 따른다. 타임코드 태그가 없는 파일은 사용자가 GUI 대체값을 지정해야 하며, 이 선택값은 SRT 밀리초 값 자체를 바꾸지 않는다.
+- GitHub 반영: 작업 전 기록 커밋 `3585f015b19e26e5c1c1fd7f05ea214a46e73132`; analyzer 수정 `5b5389d62097fbbe2c29e8ad1ae46f7acc353244`; GUI 수정 `b644716b24acbd691e72980eeba3b66ba61bbdd2`; 요구사항 문서 수정 `4827aaac54d364463d063fa8ac33231124bcb802`.
+- 다음 단계: 최신 `beatgrid/analyzer.py`, `beatgrid/gui.py`를 기존 프로젝트 폴더의 동일 경로에 덮어쓰고 프로그램을 재실행한다. 우선 DF 메타데이터가 있는 29.97 또는 59.94 원본 한 개와 메타데이터가 없는/모호한 원본 한 개로 로그 및 SRT를 확인한 뒤 Premiere에서 실제 싱크를 검증한다.
