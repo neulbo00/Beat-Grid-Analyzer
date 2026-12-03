@@ -14,7 +14,7 @@ from .analyzer import export_analysis
 
 from PySide6.QtWidgets import (
     QDialog, QDialogButtonBox, QHBoxLayout, QLabel, QMessageBox,
-    QPushButton, QSlider, QSplitter, QStackedLayout, QTableWidget,
+    QPushButton, QSlider, QSplitter, QTableWidget,
     QTableWidgetItem, QTextEdit, QVBoxLayout, QWidget,
 )
 
@@ -61,6 +61,26 @@ def build_lyrics_srt(lines: list[str], timings: list[dict], duration: float) -> 
             f"{cue_number}\n{format_srt_time(start)} --> {format_srt_time(end)}\n{text}"
         )
     return "\n\n".join(blocks) + ("\n" if blocks else "")
+
+
+class OverlayVideoWidget(QVideoWidget):
+    """Video surface that keeps child overlay widgets above the native video surface."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._overlay = None
+
+    def set_overlay(self, overlay: QWidget):
+        self._overlay = overlay
+        overlay.setParent(self)
+        overlay.setGeometry(self.rect())
+        overlay.raise_()
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        if self._overlay is not None:
+            self._overlay.setGeometry(self.rect())
+            self._overlay.raise_()
 
 
 def _read_srt_cues(path: Path) -> list[tuple[int, int, str]]:
@@ -177,10 +197,11 @@ class LyricsEditorDialog(QDialog):
         video_panel = QWidget()
         video_layout = QVBoxLayout(video_panel)
         video_layout.setContentsMargins(0, 0, 0, 0)
-        self.video_widget = QVideoWidget()
+        self.video_widget = OverlayVideoWidget()
         self.video_widget.setAspectRatioMode(Qt.KeepAspectRatio)
         self.overlay = QWidget()
         self.overlay.setAttribute(Qt.WA_StyledBackground, False)
+        self.overlay.setAttribute(Qt.WA_TransparentForMouseEvents, True)
         self.overlay.setStyleSheet("background: transparent;")
         overlay_layout = QVBoxLayout(self.overlay)
         overlay_layout.setContentsMargins(22, 10, 22, 18)
@@ -208,11 +229,8 @@ class LyricsEditorDialog(QDialog):
         bottom_row.addWidget(self.preview_lyric, 1, Qt.AlignLeft | Qt.AlignBottom)
         bottom_row.addWidget(self.preview_beat, 1, Qt.AlignRight | Qt.AlignBottom)
         overlay_layout.addLayout(bottom_row)
-        video_stack = QStackedLayout()
-        video_stack.setStackingMode(QStackedLayout.StackAll)
-        video_stack.addWidget(self.video_widget)
-        video_stack.addWidget(self.overlay)
-        video_layout.addLayout(video_stack, 1)
+        self.video_widget.set_overlay(self.overlay)
+        video_layout.addWidget(self.video_widget, 1)
 
         transport = QHBoxLayout()
         self.play_button = QPushButton("재생")
