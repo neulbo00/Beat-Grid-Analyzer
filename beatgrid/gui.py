@@ -264,6 +264,25 @@ class MainWindow(QMainWindow):
             }
             QPushButton:hover { background: #40536c; }
             QPushButton:disabled { color: #888; }
+
+            QMessageBox {
+                background-color: #20242b;
+            }
+            QMessageBox QLabel {
+                color: #f4f6fb;
+                background-color: transparent;
+            }
+            QMessageBox QPushButton {
+                color: #f4f6fb;
+                background-color: #344256;
+                border: 1px solid #718096;
+                border-radius: 5px;
+                padding: 6px 18px;
+                min-width: 72px;
+            }
+            QMessageBox QPushButton:hover {
+                background-color: #40536c;
+            }
         """)
 
     def add_paths(self, values: list[str]):
