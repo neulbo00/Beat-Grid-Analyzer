@@ -3,6 +3,7 @@ from __future__ import annotations
 import csv
 import json
 import math
+from fractions import Fraction
 import shutil
 import subprocess
 import tempfile
@@ -41,6 +42,9 @@ class Analysis:
     energies: list[float]
     auto_vocal_flags: list[bool]
     first_beat_index: int = 0
+    video_fps: float | None = None
+    timecode_mode: str = "unknown"
+    timecode_source: str = "없음"
 
 
 def format_tc(seconds: float, srt: bool = False) -> str:
@@ -125,6 +129,104 @@ def _load_audio(path: Path, cancel_check=None) -> tuple[np.ndarray, int, Path | 
         raise
 
 
+
+def _parse_rate(value: str | None) -> float | None:
+    if not value or value in {"0/0", "N/A"}:
+        return None
+    try:
+        rate = float(Fraction(value))
+    except (ValueError, ZeroDivisionError):
+        return None
+    return rate if math.isfinite(rate) and 1.0 <= rate <= 240.0 else None
+
+
+def probe_video_timing(path: Path, fallback_mode: str = "unknown") -> dict:
+    """Read video frame rate and explicit embedded timecode notation via ffprobe."""
+    result = {
+        "fps": None,
+        "timecode_mode": "unknown",
+        "timecode_source": "메타데이터 없음",
+    }
+    if path.suffix.lower() not in VIDEO_EXTS:
+        return result
+
+    ffprobe = shutil.which("ffprobe")
+    if not ffprobe:
+        result["timecode_source"] = "ffprobe 없음"
+        if fallback_mode in {"DF", "NDF"}:
+            result["timecode_mode"] = fallback_mode
+            result["timecode_source"] = "사용자 선택"
+        return result
+
+    command = [
+        ffprobe, "-v", "error", "-show_streams", "-show_format",
+        "-of", "json", str(path),
+    ]
+    try:
+        completed = subprocess.run(
+            command, capture_output=True, text=True, encoding="utf-8",
+            errors="replace", timeout=30, check=True,
+        )
+        metadata = json.loads(completed.stdout)
+    except (OSError, subprocess.SubprocessError, json.JSONDecodeError):
+        result["timecode_source"] = "메타데이터 판독 실패"
+        if fallback_mode in {"DF", "NDF"}:
+            result["timecode_mode"] = fallback_mode
+            result["timecode_source"] = "사용자 선택"
+        return result
+
+    streams = metadata.get("streams", [])
+    video_streams = [stream for stream in streams if stream.get("codec_type") == "video"]
+    if video_streams:
+        video = video_streams[0]
+        result["fps"] = (
+            _parse_rate(video.get("avg_frame_rate"))
+            or _parse_rate(video.get("r_frame_rate"))
+        )
+
+    timecode_values = []
+    for stream in streams:
+        tags = stream.get("tags", {}) or {}
+        for key, value in tags.items():
+            if key.lower() == "timecode" and value:
+                timecode_values.append(str(value))
+    format_tags = (metadata.get("format", {}) or {}).get("tags", {}) or {}
+    for key, value in format_tags.items():
+        if key.lower() == "timecode" and value:
+            timecode_values.append(str(value))
+
+    # A semicolon before the frame field is an explicit DF notation.
+    # A colon-separated hh:mm:ss:ff value is treated as NDF notation.
+    # Missing/ambiguous metadata is never guessed.
+    for value in timecode_values:
+        candidate = value.strip()
+        if len(candidate.split(";")) == 2:
+            result["timecode_mode"] = "DF"
+            result["timecode_source"] = f"임베디드 타임코드: {candidate}"
+            break
+        parts = candidate.split(":")
+        if len(parts) == 4 and all(part.isdigit() for part in parts):
+            result["timecode_mode"] = "NDF"
+            result["timecode_source"] = f"임베디드 타임코드: {candidate}"
+            break
+
+    if result["timecode_mode"] == "unknown" and fallback_mode in {"DF", "NDF"}:
+        result["timecode_mode"] = fallback_mode
+        result["timecode_source"] = "메타데이터 판별 불가, 사용자 선택"
+    elif result["timecode_mode"] == "unknown":
+        result["timecode_source"] = (
+            "타임코드 메타데이터 없음 또는 DF/NDF 표기 불명확"
+        )
+    return result
+
+
+def align_to_video_frame(seconds: float, fps: float | None) -> float:
+    """Snap elapsed seconds to the nearest video-frame boundary when known."""
+    if fps is None or fps <= 0:
+        return seconds
+    return round(seconds * fps) / fps
+
+
 def smooth_flags(flags: list[bool], min_run: int) -> list[bool]:
     """Merge short classification runs into their neighboring state."""
     result = list(flags)
@@ -161,8 +263,10 @@ def analyze(
     bpm_range_start: float = 0.0,
     bpm_range_duration: float = 0.0,
     cancel_check=None,
+    tc_fallback_mode: str = "unknown",
 ) -> Analysis:
     path = Path(path)
+    video_timing = probe_video_timing(path, tc_fallback_mode)
     y, sr, temporary_path = _load_audio(path, cancel_check)
 
     try:
@@ -262,6 +366,9 @@ def analyze(
             vocal_flags=list(automatic_flags),
             energies=energies,
             auto_vocal_flags=list(automatic_flags),
+            video_fps=video_timing["fps"],
+            timecode_mode=video_timing["timecode_mode"],
+            timecode_source=video_timing["timecode_source"],
         )
     finally:
         if temporary_path:
@@ -351,9 +458,15 @@ def export_analysis(
         ):
             line_index = group_index // srt_circles_per_line
             circle_index = group_index % srt_circles_per_line
-            start_time = result.beat_times[first_beat_index]
+            start_time = align_to_video_frame(
+                result.beat_times[first_beat_index], result.video_fps
+            )
             end_time = min(
-                start_time + (end_beat_index - first_beat_index) * beat_length,
+                align_to_video_frame(
+                    result.beat_times[first_beat_index]
+                    + (end_beat_index - first_beat_index) * beat_length,
+                    result.video_fps,
+                ),
                 result.duration,
             )
             if end_time <= start_time:
