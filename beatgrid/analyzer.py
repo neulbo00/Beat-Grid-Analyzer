@@ -281,7 +281,7 @@ def load_analysis_project(
     else:
         warnings.append("원본 미디어 식별 정보가 없어 파일 동일성을 확인하지 못했습니다.")
 
-    return analysis, output_settings, ("\\n".join(warnings) if warnings else None)
+    return analysis, output_settings, ("\n".join(warnings) if warnings else None)
 
 
 def format_tc(seconds: float, srt: bool = False) -> str:
