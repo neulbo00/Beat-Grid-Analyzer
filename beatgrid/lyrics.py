@@ -4,10 +4,13 @@ import json
 import math
 from pathlib import Path
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QUrl
+from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
+from PySide6.QtMultimediaWidgets import QVideoWidget
 from PySide6.QtWidgets import (
     QDialog, QDialogButtonBox, QHBoxLayout, QLabel, QMessageBox,
-    QPushButton, QTableWidget, QTableWidgetItem, QTextEdit, QVBoxLayout,
+    QPushButton, QSlider, QSplitter, QStackedLayout, QTableWidget,
+    QTableWidgetItem, QTextEdit, QVBoxLayout, QWidget,
 )
 
 
@@ -56,37 +59,142 @@ def build_lyrics_srt(lines: list[str], timings: list[dict], duration: float) -> 
 
 
 class LyricsEditorDialog(QDialog):
-    """Simple line-based lyric and media-relative timing editor embedded in the analyzer."""
+    """Edit line-based lyrics and their media-relative timings while watching the source video."""
 
     def __init__(self, analysis, project_path: str | Path, parent=None):
         super().__init__(parent)
         self.analysis = analysis
         self.project_path = Path(project_path)
         self.files = lyrics_file_paths(project_path)
+        self._seeking = False
+        self._duration_ms = max(0, int(float(analysis.duration) * 1000))
+
         self.setWindowTitle(f"가사 편집 및 싱크 | {analysis.path.name}")
-        self.resize(900, 650)
+        self.resize(1180, 850)
+        self.setMinimumSize(900, 650)
+        self.setStyleSheet("""
+            QDialog, QWidget { background-color: #20242b; color: #e8eaf0; font-size: 10pt; }
+            QLabel { color: #e8eaf0; background: transparent; }
+            QTextEdit, QTableWidget, QSlider {
+                background-color: #15191f; color: #f4f6fb;
+                border: 1px solid #4b5563; selection-background-color: #34577d;
+                selection-color: #ffffff;
+            }
+            QTextEdit { padding: 7px; }
+            QTableWidget { gridline-color: #394352; }
+            QHeaderView::section {
+                background-color: #303946; color: #f4f6fb;
+                border: 1px solid #4b5563; padding: 6px;
+            }
+            QTableWidget::item { padding: 5px; }
+            QTableWidget::item:selected { background-color: #34577d; color: #ffffff; }
+            QPushButton {
+                background-color: #344256; color: #f4f6fb;
+                border: 1px solid #53657d; border-radius: 5px;
+                padding: 7px 11px;
+            }
+            QPushButton:hover { background-color: #40536c; }
+            QPushButton:pressed { background-color: #26384c; }
+            QPushButton:disabled { color: #858d99; background-color: #292f38; }
+            QSlider::groove:horizontal { height: 6px; background: #46515f; border-radius: 3px; }
+            QSlider::sub-page:horizontal { background: #6d9bc8; border-radius: 3px; }
+            QSlider::handle:horizontal {
+                background: #dce8f5; width: 13px; margin: -5px 0;
+                border-radius: 6px;
+            }
+            QScrollBar:vertical { background: #20242b; width: 12px; margin: 0; }
+            QScrollBar::handle:vertical { background: #536174; min-height: 24px; border-radius: 5px; }
+            QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
+            QMenu { background-color: #20242b; color: #f4f6fb; border: 1px solid #536174; }
+            QMenu::item:selected { background-color: #34577d; }
+            QToolTip { background-color: #303946; color: #ffffff; border: 1px solid #718096; }
+        """)
 
         root = QVBoxLayout(self)
         root.addWidget(QLabel(
-            "TXT의 줄바꿈을 그대로 사용합니다. 각 줄의 시작/종료는 영상 시작 기준 초입니다."
+            "영상을 재생하면서 가사 행을 선택하고, 현재 재생 위치를 시작/종료 시각으로 지정하세요. "
+            "모든 시간은 영상 시작 기준 초입니다."
         ))
+
+        top = QSplitter(Qt.Horizontal)
+        top.setChildrenCollapsible(False)
+
+        video_panel = QWidget()
+        video_layout = QVBoxLayout(video_panel)
+        video_layout.setContentsMargins(0, 0, 0, 0)
+        self.video_widget = QVideoWidget()
+        self.video_widget.setAspectRatioMode(Qt.KeepAspectRatio)
+        self.overlay = QWidget()
+        self.overlay.setAttribute(Qt.WA_StyledBackground, False)
+        self.overlay.setStyleSheet("background: transparent;")
+        overlay_layout = QVBoxLayout(self.overlay)
+        overlay_layout.setContentsMargins(22, 10, 22, 18)
+        overlay_layout.addStretch(1)
+        self.preview_lyric = QLabel("")
+        self.preview_lyric.setAlignment(Qt.AlignLeft | Qt.AlignBottom)
+        self.preview_lyric.setWordWrap(True)
+        self.preview_lyric.setTextFormat(Qt.PlainText)
+        self.preview_lyric.setStyleSheet(
+            "QLabel { color: white; background: transparent; "
+            "font-size: 20px; font-weight: 600; }"
+        )
+        overlay_layout.addWidget(self.preview_lyric)
+        video_stack = QStackedLayout()
+        video_stack.setStackingMode(QStackedLayout.StackAll)
+        video_stack.addWidget(self.video_widget)
+        video_stack.addWidget(self.overlay)
+        video_layout.addLayout(video_stack, 1)
+
+        transport = QHBoxLayout()
+        self.play_button = QPushButton("재생")
+        self.seek_slider = QSlider(Qt.Horizontal)
+        self.seek_slider.setRange(0, self._duration_ms)
+        self.time_label = QLabel("00:00:00.000 / 00:00:00.000")
+        self.time_label.setMinimumWidth(205)
+        transport.addWidget(self.play_button)
+        transport.addWidget(self.seek_slider, 1)
+        transport.addWidget(self.time_label)
+        video_layout.addLayout(transport)
+        self.video_status = QLabel("원본 영상 미리보기")
+        video_layout.addWidget(self.video_status)
+
+        text_panel = QWidget()
+        text_layout = QVBoxLayout(text_panel)
+        text_layout.setContentsMargins(0, 0, 0, 0)
+        text_layout.addWidget(QLabel("가사 원문 (줄바꿈 한 줄 = 가사 한 항목)"))
         self.text = QTextEdit()
         self.text.setPlaceholderText("가사를 붙여넣으세요. 한 줄이 SRT 한 항목이 됩니다.")
-        root.addWidget(QLabel("가사 원문"))
-        root.addWidget(self.text, 1)
-
-        controls = QHBoxLayout()
+        text_layout.addWidget(self.text, 1)
         self.refresh_btn = QPushButton("TXT 내용으로 가사 목록 갱신")
-        controls.addWidget(self.refresh_btn)
-        controls.addWidget(QLabel("시간 입력: 초 단위 (예: 12.450)"))
-        controls.addStretch(1)
-        root.addLayout(controls)
+        text_layout.addWidget(self.refresh_btn)
 
+        top.addWidget(video_panel)
+        top.addWidget(text_panel)
+        top.setStretchFactor(0, 3)
+        top.setStretchFactor(1, 2)
+        top.setSizes([680, 440])
+        root.addWidget(top, 3)
+
+        root.addWidget(QLabel("가사별 시작 / 종료 싱크"))
         self.table = QTableWidget(0, 3)
         self.table.setHorizontalHeaderLabels(["가사", "시작(초)", "종료(초)"])
         self.table.horizontalHeader().setStretchLastSection(True)
-        self.table.setColumnWidth(0, 520)
+        self.table.setColumnWidth(0, 650)
+        self.table.setColumnWidth(1, 125)
+        self.table.setColumnWidth(2, 125)
+        self.table.setSelectionBehavior(QTableWidget.SelectRows)
+        self.table.setSelectionMode(QTableWidget.SingleSelection)
         root.addWidget(self.table, 2)
+
+        timing_controls = QHBoxLayout()
+        self.seek_line_btn = QPushButton("선택 가사 시작으로 이동")
+        self.set_start_btn = QPushButton("현재 위치를 시작으로")
+        self.set_end_btn = QPushButton("현재 위치를 종료로")
+        timing_controls.addWidget(self.seek_line_btn)
+        timing_controls.addStretch(1)
+        timing_controls.addWidget(self.set_start_btn)
+        timing_controls.addWidget(self.set_end_btn)
+        root.addLayout(timing_controls)
 
         self.status = QLabel("")
         root.addWidget(self.status)
@@ -96,7 +204,30 @@ class LyricsEditorDialog(QDialog):
         buttons.rejected.connect(self.reject)
         root.addWidget(buttons)
 
+        self.audio_output = QAudioOutput(self)
+        self.player = QMediaPlayer(self)
+        self.player.setAudioOutput(self.audio_output)
+        self.player.setVideoOutput(self.video_widget)
+        media_path = Path(analysis.path).expanduser().resolve()
+        if media_path.is_file():
+            self.player.setSource(QUrl.fromLocalFile(str(media_path)))
+        else:
+            self.video_status.setText(f"원본 영상을 찾을 수 없습니다: {media_path}")
+
+        self.play_button.clicked.connect(self.toggle_playback)
+        self.player.playbackStateChanged.connect(self.update_play_button)
+        self.player.positionChanged.connect(self.update_position)
+        self.player.durationChanged.connect(self.update_duration)
+        self.player.errorOccurred.connect(self.player_error)
+        self.seek_slider.sliderPressed.connect(self.begin_seek)
+        self.seek_slider.sliderReleased.connect(self.finish_seek)
+        self.seek_slider.valueChanged.connect(self.seek_from_slider)
         self.refresh_btn.clicked.connect(self.refresh_rows)
+        self.set_start_btn.clicked.connect(lambda: self.set_current_time("start"))
+        self.set_end_btn.clicked.connect(lambda: self.set_current_time("end"))
+        self.seek_line_btn.clicked.connect(self.seek_to_selected_line)
+        self.table.itemSelectionChanged.connect(self.update_preview_lyric)
+
         self._load_existing()
 
     def _load_existing(self):
@@ -136,6 +267,9 @@ class LyricsEditorDialog(QDialog):
                 item = QTableWidgetItem(display_value)
                 item.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
                 self.table.setItem(row, column, item)
+        if lines:
+            self.table.selectRow(0)
+        self.update_preview_lyric()
 
     def refresh_rows(self):
         old = []
@@ -163,6 +297,108 @@ class LyricsEditorDialog(QDialog):
     def _parse_optional(value: str):
         value = (value or "").strip()
         return None if not value else float(value)
+
+    def set_current_time(self, key: str):
+        row = self.table.currentRow()
+        if row < 0:
+            self.status.setText("먼저 싱크를 지정할 가사 행을 선택하세요.")
+            return
+        seconds = self.player.position() / 1000.0
+        column = 1 if key == "start" else 2
+        item = self.table.item(row, column)
+        if item is None:
+            item = QTableWidgetItem()
+            self.table.setItem(row, column, item)
+        item.setText(f"{seconds:.3f}")
+        self.table.setCurrentCell(row, column)
+        self.status.setText(
+            f"{row + 1:03d}번 가사 {('시작' if key == 'start' else '종료')} 지정: {seconds:.3f}초"
+        )
+        self.update_preview_lyric()
+
+    def seek_to_selected_line(self):
+        row = self.table.currentRow()
+        if row < 0:
+            self.status.setText("먼저 이동할 가사 행을 선택하세요.")
+            return
+        item = self.table.item(row, 1)
+        if item is None or not item.text().strip():
+            self.status.setText("선택한 가사에 시작 시간이 아직 지정되지 않았습니다.")
+            return
+        try:
+            position = int(round(float(item.text()) * 1000))
+        except ValueError:
+            self.status.setText("시작 시간 값이 숫자가 아닙니다.")
+            return
+        self.player.setPosition(max(0, position))
+        self.status.setText(f"{row + 1:03d}번 가사 시작 위치로 이동했습니다.")
+
+    def update_preview_lyric(self):
+        position = self.player.position() / 1000.0
+        active_text = ""
+        for row in range(self.table.rowCount()):
+            start_item = self.table.item(row, 1)
+            end_item = self.table.item(row, 2)
+            text_item = self.table.item(row, 0)
+            if not start_item or not end_item or not text_item:
+                continue
+            try:
+                start = float(start_item.text())
+                end = float(end_item.text())
+            except (ValueError, TypeError):
+                continue
+            if start <= position < end:
+                active_text = text_item.text()
+                break
+        self.preview_lyric.setText(active_text)
+
+    def update_position(self, position: int):
+        if not self._seeking:
+            self.seek_slider.setValue(position)
+        self.time_label.setText(
+            f"{self._format_time(position)} / {self._format_time(self.player.duration())}"
+        )
+        self.update_preview_lyric()
+
+    def update_duration(self, duration: int):
+        self._duration_ms = duration
+        self.seek_slider.setRange(0, max(0, duration))
+        self.update_position(self.player.position())
+
+    @staticmethod
+    def _format_time(milliseconds: int) -> str:
+        total_seconds, ms = divmod(max(0, milliseconds), 1000)
+        minutes, seconds = divmod(total_seconds, 60)
+        hours, minutes = divmod(minutes, 60)
+        return f"{hours:02d}:{minutes:02d}:{seconds:02d}.{ms:03d}"
+
+    def toggle_playback(self):
+        if self.player.playbackState() == QMediaPlayer.PlaybackState.PlayingState:
+            self.player.pause()
+        else:
+            self.player.play()
+
+    def update_play_button(self, state):
+        self.play_button.setText(
+            "일시정지" if state == QMediaPlayer.PlaybackState.PlayingState else "재생"
+        )
+
+    def begin_seek(self):
+        self._seeking = True
+
+    def finish_seek(self):
+        self.player.setPosition(self.seek_slider.value())
+        self._seeking = False
+
+    def seek_from_slider(self, value: int):
+        if self._seeking:
+            self.time_label.setText(
+                f"{self._format_time(value)} / {self._format_time(self.player.duration())}"
+            )
+
+    def player_error(self, error, message):
+        if error != QMediaPlayer.Error.NoError:
+            self.video_status.setText(f"영상 재생 오류: {message}")
 
     def save(self):
         lines = self.text.toPlainText().splitlines()
@@ -216,3 +452,7 @@ class LyricsEditorDialog(QDialog):
             "시간을 입력한 가사만 SRT에 출력됩니다."
         )
         self.accept()
+
+    def closeEvent(self, event):
+        self.player.stop()
+        super().closeEvent(event)
