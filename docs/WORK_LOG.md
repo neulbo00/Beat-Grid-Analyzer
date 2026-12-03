@@ -446,3 +446,16 @@
 - 영향 범위: BPM, 음악 시작/첫 박 추정, 수동 Offset, 박 데이터, TXT/CSV는 변경하지 않는다. SRT 시간축과 GUI 출력 선택만 변경한다.
 - 변경 예정: beatgrid/analyzer.py, beatgrid/gui.py, docs/PROJECT_SPEC.md, README.md, beatgrid/version.py, docs/WORK_LOG.md.
 - 검증 계획: TC 문자열 파싱, NDF/DF 프레임-초 환산(29.97/59.94 포함), 원본 TC 기준/기본 기준 SRT 출력, TC 누락 시 실패를 단위 테스트한다. 저장소 파일 재조회로 반영을 확인한다. 실제 FFprobe 메타데이터, Windows GUI, Premiere 가져오기 및 싱크는 사용자 PC의 실영상으로 별도 확인해야 한다.
+
+
+## 2026-12-03 | 작업 완료 기록: 원본 TC 기준 SRT 선택 출력 추가
+- 실현 가능성 재검증: FFprobe가 비디오 스트림 또는 컨테이너 메타데이터에 포함된 시작 TC를 제공하는 경우 이를 읽어 SRT 시간축으로 변환할 수 있다. 모든 파일에 TC 메타데이터가 있는 것은 아니며, Premiere의 Source Timecode 가져오기 호환성은 실제 Premiere/미디어 조합으로 확인해야 하므로 베타 기능으로 제공한다.
+- 실제 변경: `beatgrid/analyzer.py`에서 비디오 스트림의 timecode 필드를 우선 판독하고, 없으면 컨테이너 timecode 태그를 확인한다. 원본 TC 문자열과 초 환산값을 분석 결과에 보존한다. NDF는 nominal frame count를 실제 FPS로 나누고, DF는 29.97/59.94의 2/4 drop-frame 규칙을 적용해 초로 환산한다. 잘못된 DF 프레임 번호, FPS 불일치, TC 누락은 원본 TC 기준 출력 불가로 처리한다.
+- 실제 변경: `export_analysis()`에 SRT 시간 기준(`media` / `source`) 인자를 추가했다. 기본값은 기존 미디어 시작 기준이다. 원본 TC 기준을 선택하면 프레임 경계로 정렬한 미디어 경과시간에 원본 TC 시작 시각을 더해 SRT HH:MM:SS,mmm를 생성한다. 원본 TC가 없는 영상은 새 SRT를 만들거나 기존 SRT를 덮어쓰지 않고 경고하며 TXT/CSV는 계속 출력한다. 음원 파일은 원본 영상 TC가 없으므로 기존 미디어 시작 기준 SRT를 출력하고 안내한다.
+- 실제 변경: `beatgrid/gui.py` 분석 설정에 SRT 시간 기준 선택 상자를 추가했다. 기본값은 '미디어 시작 기준 (기본)'이며, '원본 TC 기준 (Premiere용)'을 선택할 수 있다. 분석 시작 시 선택값이 적용되고, 첫 박 재지정 및 수동 판정 저장으로 다시 출력할 때도 현재 선택값을 사용한다. 분석 로그에 판독한 시작 TC 및 출력 불가/대체 안내를 표시한다.
+- 문서/버전: `docs/PROJECT_SPEC.md`, README에 기능, 제한, 사용 순서를 반영하고 버전을 `1.2.0-beta.3`으로 올렸다.
+- 계산 검증: 동일한 TC 환산식을 독립 Python 계산으로 확인했다. 29.97 DF `01:00:00;00`은 3599.9964초, 29.97 NDF `01:00:00:00`은 3603.6초, 59.94 DF `01:00:00;00`은 3599.9964초, 29.97 DF `00:01:00;00`은 잘못된 drop-frame 라벨로 거부, 10분 경계 `00:10:00;00`은 599.9994초로 계산되는 것을 확인했다. 예시 `01:00:00;00` 시작에 15.4초 경과를 프레임 정렬해 더하면 SRT는 약 `01:00:15,412`가 된다.
+- 검증 한계: 저장소 전체 `py_compile`/자동 테스트는 실행하지 못했다. Windows GUI 실기동, 실제 Premiere 출력 파일의 FFprobe 메타데이터, Premiere Source Timecode 방식으로 SRT를 가져온 뒤 싱크/프레임 정렬은 검증하지 못했다. 따라서 실제 Premiere 호환을 확정한 것은 아니며, 우선 메타데이터가 명확한 짧은 영상 한 개로 확인해야 한다.
+- 남은 위험: Premiere의 'Use Media Source' 환경설정은 타임코드 표시 설정일 수 있으며, 그 설정만으로 렌더링된 파일에 시작 TC 메타데이터가 기록된다고 보장할 수 없다. FFprobe 로그에서 '시작 TC'가 실제로 판독되는지 확인해야 한다. SRT는 밀리초 형식이므로 Premiere 버전/시퀀스 FPS에 따른 반올림 차이도 실영상 검증이 필요하다.
+- GitHub 반영 커밋: 작업 전 기록 `cb7d2d89ade2dadd8a41c7ec646093ecd5734e4c`; analyzer 최종 수정 `13f8a5a6cd0405d6f2fc46ea7808b36496591025`; GUI 최종 수정 `208e3402b1496513fa1deb6dbf76f878a5b5475b`; PROJECT_SPEC `a7f22b30391caf61449c3fd3cf33f77eb0418ab0`; README 최종 수정 `d0f8f8305f2e1d57407d9df002a03bef0e13a378`; 버전 `29755894c27f409baf9abda53f3daf69dce32525`.
+- 다음 단계: 최신 파일을 덮어쓴 뒤 TC 메타데이터가 명확한 짧은 영상 한 개를 분석한다. 로그에 FPS/DF-NDF/시작 TC가 표시되는지 확인하고, 기본 기준 SRT와 원본 TC 기준 SRT를 각각 생성해 Premiere에서 Source Timecode 가져오기 및 실제 첫 박 싱크를 비교한다.
