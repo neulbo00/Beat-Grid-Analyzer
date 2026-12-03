@@ -597,12 +597,15 @@ class MainWindow(QMainWindow):
             f"새 1박 {selected_beat_time:.3f}초 / "
             f"전체 {len(analysis.beat_times)}박 보존"
         )
+        if analysis.srt_export_warning:
+            self.log.append(analysis.srt_export_warning)
         QMessageBox.information(
             self,
             "첫 박 재설정 완료",
             "선택한 박을 1박으로 지정했습니다.\n"
             "이전 박의 타임코드와 분석 데이터도 모두 보존했습니다.\n"
-            "이전 박은 음수 및 0번으로 표시하고, TXT/SRT/CSV를 다시 출력했습니다.",
+            "이전 박은 음수 및 0번으로 표시하고, 결과 파일을 다시 출력했습니다.\n"
+            + ("원본 TC 미판독으로 SRT는 새로 만들지 않았습니다." if analysis.srt_export_warning else "SRT 시간 기준: " + str(self.srt_time_basis.currentText())),
         )
 
     def save_manual_edits(self):
