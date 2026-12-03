@@ -436,3 +436,13 @@
 - GitHub 반영: 작업 전 기록 `508c8684701fb2fa96796d93b4a711721ca5faac`; 분석기 최종 변경 `2e8206d5930c645c196305bf25b2d832e7af7015`; GUI `0ff7d9d482b09dfafb6d9313829b9dda46a0fbc0`; 요구사항 문서 `9a48720ebcaa4d2052f19360ab337df02d1c7991`; 버전 파일 `3394f9cad8a606533c92caaeaf103c333dda516a`; README 최종 변경 `c9cdf061cd2a405f392b888fef61ffeb535b8505`.
 - 재조회 확인: `beatgrid/analyzer.py` content SHA `23039713ed0e6af9f3209126695fbf00226794fd`, `beatgrid/gui.py` `61d21d9790ce75a976ba44c1a2fef1146dafe0e4`, `beatgrid/version.py` `40ece190a3ca178f9bb2a733d4e1b842e97907f6`, `docs/PROJECT_SPEC.md` `7c2e1df72acf9d3977f34ae5b2242164ce44ed23`, README `b1dd027254493ae81ff2119b894eca0238c9640f`.
 - 다음 단계: 최신 저장소를 내려받아 Windows에서 우선 짧은 영상 한 개로 음악 시작 감지 TC와 첫 박 TC를 확인한다. 자동 결과가 어긋나면 Offset 직접 입력 또는 검수표의 첫 박 재지정으로 보정하고, 로그와 결과를 기준으로 실제 라이브 영상에 맞춰 감지 기준을 추가 조정한다.
+
+
+## 2026-12-03 | 작업 시작 기록: 원본 TC 기준 SRT 선택 출력 추가
+- 사용자 요청: 영상의 원본 시작 TC를 분석 시 판독하고, SRT 저장 시 기존 미디어 시작 기준과 Premiere 편집용 원본 TC 기준 중 선택할 수 있도록 실현 가능성을 재검증한 뒤 구현한다.
+- 사전 확인: 현재 FFprobe 판독은 FPS와 DF/NDF 표기만 보존하며 원본 시작 TC 문자열/값은 분석 결과에 저장하지 않는다. SRT는 미디어 시작부터의 경과 초를 밀리초로 출력한다. GUI는 분석 실행 시 자동 출력하며, 첫 박 재지정/수동 판정 저장 시에도 동일한 export 함수를 호출한다.
+- 기술 검증 및 제한: FFprobe의 비디오 스트림/컨테이너 timecode 메타데이터에서 시작 TC를 읽을 수 있는 컨테이너가 있지만 모든 파일에 존재하는 것은 아니다. 원본 TC가 없거나 파싱 불가하면 원본 TC 기준 SRT를 만들 수 없으므로 명확히 실패시켜야 한다. DF/NDF는 프레임 번호를 경과 초로 환산할 때 구분해야 하며, 단순히 HH:MM:SS 문자열을 더하는 방식은 부정확하다. SRT는 밀리초 기반이므로 실제 Premiere Source Timecode 가져오기 호환은 사용자 파일/버전으로 검증이 필요하다.
+- 구현 방침: FFprobe에서 비디오 스트림 우선으로 원본 시작 TC를 판독하고, FPS 및 DF/NDF와 함께 분석 결과에 보존한다. TC를 프레임 수로 변환한 뒤 DF 드롭 프레임 규칙을 적용해 시간 기준으로 환산한다. SRT 출력 기준 선택을 GUI에 추가하며 기본값은 기존 미디어 시작 기준으로 한다. 원본 TC 기준을 선택했는데 TC/FPS/모드가 유효하지 않으면 해당 분석/출력을 경고와 함께 중단하고 미디어 시작 기준으로 조용히 대체하지 않는다.
+- 영향 범위: BPM, 음악 시작/첫 박 추정, 수동 Offset, 박 데이터, TXT/CSV는 변경하지 않는다. SRT 시간축과 GUI 출력 선택만 변경한다.
+- 변경 예정: beatgrid/analyzer.py, beatgrid/gui.py, docs/PROJECT_SPEC.md, README.md, beatgrid/version.py, docs/WORK_LOG.md.
+- 검증 계획: TC 문자열 파싱, NDF/DF 프레임-초 환산(29.97/59.94 포함), 원본 TC 기준/기본 기준 SRT 출력, TC 누락 시 실패를 단위 테스트한다. 저장소 파일 재조회로 반영을 확인한다. 실제 FFprobe 메타데이터, Windows GUI, Premiere 가져오기 및 싱크는 사용자 PC의 실영상으로 별도 확인해야 한다.
