@@ -3,6 +3,7 @@ from __future__ import annotations
 import csv
 import json
 import math
+import os
 import re
 from fractions import Fraction
 import shutil
@@ -52,6 +53,235 @@ class Analysis:
     music_start: float | None = None
     music_start_score: float | None = None
     detected_first_beat: float | None = None
+
+
+PROJECT_FORMAT = "beat-grid-analyzer-project"
+PROJECT_SCHEMA_VERSION = 1
+
+
+def analysis_project_path(result: Analysis, output_dir: str | Path) -> Path:
+    """Return the stable project-file path associated with an analysis."""
+    tag = f"{result.path.stem}_{result.path.suffix.lstrip('.').lower()}"
+    return Path(output_dir) / f"{tag}_분석프로젝트.bga.json"
+
+
+def save_analysis_project(
+    result: Analysis,
+    project_path: str | Path,
+    output_settings: dict | None = None,
+) -> Path:
+    """Atomically save the complete editable analysis state as a project JSON."""
+    destination = Path(project_path)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+
+    source_info = {"path": str(result.path.resolve()), "size": None, "mtime_ns": None}
+    try:
+        source_stat = result.path.stat()
+        source_info["size"] = source_stat.st_size
+        source_info["mtime_ns"] = source_stat.st_mtime_ns
+    except OSError:
+        pass
+
+    payload = {
+        "format": PROJECT_FORMAT,
+        "schema_version": PROJECT_SCHEMA_VERSION,
+        "source": source_info,
+        "analysis": {
+            "path": str(result.path.resolve()),
+            "bpm": result.bpm,
+            "raw_bpm": result.raw_bpm,
+            "offset": result.offset,
+            "duration": result.duration,
+            "beat_times": result.beat_times,
+            "vocal_flags": result.vocal_flags,
+            "energies": result.energies,
+            "auto_vocal_flags": result.auto_vocal_flags,
+            "first_beat_index": result.first_beat_index,
+            "video_fps": result.video_fps,
+            "timecode_mode": result.timecode_mode,
+            "timecode_source": result.timecode_source,
+            "source_start_timecode": result.source_start_timecode,
+            "source_start_seconds": result.source_start_seconds,
+            "music_start": result.music_start,
+            "music_start_score": result.music_start_score,
+            "detected_first_beat": result.detected_first_beat,
+        },
+        "output_settings": {
+            "beats_per_line": int((output_settings or {}).get("beats_per_line", 8)),
+            "srt_time_basis": (output_settings or {}).get("srt_time_basis", "media"),
+        },
+    }
+
+    temporary_path = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            encoding="utf-8",
+            newline="\\n",
+            dir=destination.parent,
+            prefix=destination.name + ".",
+            suffix=".tmp",
+            delete=False,
+        ) as handle:
+            temporary_path = Path(handle.name)
+            json.dump(payload, handle, ensure_ascii=False, indent=2, allow_nan=False)
+            handle.write("\\n")
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temporary_path, destination)
+    except Exception:
+        if temporary_path is not None:
+            temporary_path.unlink(missing_ok=True)
+        raise
+    return destination
+
+
+def load_analysis_project(
+    project_path: str | Path,
+) -> tuple[Analysis, dict, str | None]:
+    """Load and validate a saved analysis without opening or reanalyzing media."""
+    project_file = Path(project_path)
+    try:
+        payload = json.loads(project_file.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as error:
+        raise ValueError(f"프로젝트 파일을 읽을 수 없습니다: {error}") from error
+
+    if not isinstance(payload, dict) or payload.get("format") != PROJECT_FORMAT:
+        raise ValueError("Beat Grid Analyzer 프로젝트 파일이 아닙니다.")
+    if payload.get("schema_version") != PROJECT_SCHEMA_VERSION:
+        raise ValueError(
+            f"지원하지 않는 프로젝트 형식 버전입니다: {payload.get('schema_version')}"
+        )
+
+    data = payload.get("analysis")
+    if not isinstance(data, dict):
+        raise ValueError("프로젝트에 분석 데이터가 없습니다.")
+
+    def required_number(key: str) -> float:
+        value = data.get(key)
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise ValueError(f"프로젝트 숫자 데이터가 올바르지 않습니다: {key}")
+        value = float(value)
+        if not math.isfinite(value):
+            raise ValueError(f"프로젝트 숫자 데이터가 유효하지 않습니다: {key}")
+        return value
+
+    def optional_number(key: str) -> float | None:
+        value = data.get(key)
+        if value is None:
+            return None
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise ValueError(f"프로젝트 선택 숫자 데이터가 올바르지 않습니다: {key}")
+        value = float(value)
+        if not math.isfinite(value):
+            raise ValueError(f"프로젝트 선택 숫자 데이터가 유효하지 않습니다: {key}")
+        return value
+
+    source_path = data.get("path")
+    if not isinstance(source_path, str) or not source_path.strip():
+        raise ValueError("프로젝트의 원본 미디어 경로가 없습니다.")
+
+    beat_times = data.get("beat_times")
+    energies = data.get("energies")
+    vocal_flags = data.get("vocal_flags")
+    auto_vocal_flags = data.get("auto_vocal_flags")
+    if not all(isinstance(values, list) for values in (
+        beat_times, energies, vocal_flags, auto_vocal_flags
+    )):
+        raise ValueError("프로젝트의 박별 데이터 배열이 올바르지 않습니다.")
+    count = len(beat_times)
+    if count == 0 or any(len(values) != count for values in (
+        energies, vocal_flags, auto_vocal_flags
+    )):
+        raise ValueError("프로젝트의 박별 데이터 개수가 서로 다르거나 비어 있습니다.")
+
+    def numeric_array(values: list, key: str) -> list[float]:
+        converted = []
+        for value in values:
+            if isinstance(value, bool) or not isinstance(value, (int, float)):
+                raise ValueError(f"프로젝트 박별 숫자 배열이 올바르지 않습니다: {key}")
+            number = float(value)
+            if not math.isfinite(number):
+                raise ValueError(f"프로젝트 박별 숫자 값이 유효하지 않습니다: {key}")
+            converted.append(number)
+        return converted
+
+    if any(type(value) is not bool for value in vocal_flags + auto_vocal_flags):
+        raise ValueError("프로젝트의 보컬 판정 배열은 true/false만 허용합니다.")
+    first_beat_index = data.get("first_beat_index")
+    if isinstance(first_beat_index, bool) or not isinstance(first_beat_index, int):
+        raise ValueError("프로젝트 첫 박 인덱스가 올바르지 않습니다.")
+    if not 0 <= first_beat_index < count:
+        raise ValueError("프로젝트 첫 박 인덱스가 박 데이터 범위를 벗어났습니다.")
+
+    timecode_mode = data.get("timecode_mode", "unknown")
+    timecode_source = data.get("timecode_source", "없음")
+    source_start_timecode = data.get("source_start_timecode")
+    if not isinstance(timecode_mode, str) or not isinstance(timecode_source, str):
+        raise ValueError("프로젝트 영상 타임코드 메타데이터가 올바르지 않습니다.")
+    if source_start_timecode is not None and not isinstance(source_start_timecode, str):
+        raise ValueError("프로젝트 원본 시작 TC가 올바르지 않습니다.")
+
+    analysis = Analysis(
+        path=Path(source_path),
+        bpm=required_number("bpm"),
+        raw_bpm=required_number("raw_bpm"),
+        offset=required_number("offset"),
+        duration=required_number("duration"),
+        beat_times=numeric_array(beat_times, "beat_times"),
+        vocal_flags=list(vocal_flags),
+        energies=numeric_array(energies, "energies"),
+        auto_vocal_flags=list(auto_vocal_flags),
+        first_beat_index=first_beat_index,
+        video_fps=optional_number("video_fps"),
+        timecode_mode=timecode_mode,
+        timecode_source=timecode_source,
+        source_start_timecode=source_start_timecode,
+        source_start_seconds=optional_number("source_start_seconds"),
+        music_start=optional_number("music_start"),
+        music_start_score=optional_number("music_start_score"),
+        detected_first_beat=optional_number("detected_first_beat"),
+    )
+
+    settings = payload.get("output_settings", {})
+    if not isinstance(settings, dict):
+        raise ValueError("프로젝트 출력 설정이 올바르지 않습니다.")
+    beats_per_line = settings.get("beats_per_line", 8)
+    srt_time_basis = settings.get("srt_time_basis", "media")
+    if isinstance(beats_per_line, bool) or not isinstance(beats_per_line, int):
+        raise ValueError("프로젝트 한 줄 표시 그룹 수가 올바르지 않습니다.")
+    if not 1 <= beats_per_line <= 32 or srt_time_basis not in {"media", "source"}:
+        raise ValueError("프로젝트 출력 설정 값이 지원 범위를 벗어났습니다.")
+    output_settings = {
+        "beats_per_line": beats_per_line,
+        "srt_time_basis": srt_time_basis,
+    }
+
+    warnings = []
+    source_info = payload.get("source", {})
+    if isinstance(source_info, dict):
+        recorded_size = source_info.get("size")
+        recorded_mtime = source_info.get("mtime_ns")
+        try:
+            current_stat = analysis.path.stat()
+        except OSError:
+            warnings.append(
+                "원본 미디어를 찾을 수 없습니다. 저장된 분석 데이터로 출력만 재생성합니다."
+            )
+        else:
+            if (
+                recorded_size is not None and recorded_size != current_stat.st_size
+            ) or (
+                recorded_mtime is not None and recorded_mtime != current_stat.st_mtime_ns
+            ):
+                warnings.append(
+                    "원본 미디어의 크기 또는 수정 시각이 저장 당시와 다릅니다. "
+                    "현재 프로젝트의 박자 데이터는 저장된 분석 기준으로 유지됩니다."
+                )
+    else:
+        warnings.append("원본 미디어 식별 정보가 없어 파일 동일성을 확인하지 못했습니다.")
+
+    return analysis, output_settings, ("\\n".join(warnings) if warnings else None)
 
 
 def format_tc(seconds: float, srt: bool = False) -> str:
