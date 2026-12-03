@@ -46,7 +46,7 @@ class Analysis:
     timecode_mode: str = "unknown"
     timecode_source: str = "없음"
     music_start: float | None = None
-    music_start_confidence: float | None = None
+    music_start_score: float | None = None
     detected_first_beat: float | None = None
 
 
@@ -420,7 +420,7 @@ def analyze(
         # Detect the musical entrance independently from the beat anchor.
         # The onset detector is conservative; if it cannot find a stable
         # periodic region, retain the previous BPM-range-based fallback.
-        music_start, music_start_confidence = detect_music_start(y, sr)
+        music_start, music_start_score = detect_music_start(y, sr)
         music_segment_is_usable = False
         if music_start is not None:
             music_start_sample = min(
@@ -444,7 +444,7 @@ def analyze(
         else:
             if music_start is not None:
                 music_start = None
-                music_start_confidence = None
+                music_start_score = None
             detected_beat_times = librosa.frames_to_time(
                 beat_frames, sr=sr, hop_length=HOP
             )
@@ -512,7 +512,7 @@ def analyze(
             timecode_mode=video_timing["timecode_mode"],
             timecode_source=video_timing["timecode_source"],
             music_start=music_start,
-            music_start_confidence=music_start_confidence,
+            music_start_score=music_start_score,
             detected_first_beat=detected_offset,
         )
     finally:
