@@ -186,6 +186,11 @@ def probe_video_timing(path: Path, fallback_mode: str = "unknown") -> dict:
 
     timecode_values = []
     for stream in streams:
+        # MPEG GOP timecode may be exposed as a direct stream field;
+        # MOV and other containers may expose it through stream tags.
+        direct_timecode = stream.get("timecode")
+        if direct_timecode:
+            timecode_values.append(str(direct_timecode))
         tags = stream.get("tags", {}) or {}
         for key, value in tags.items():
             if key.lower() == "timecode" and value:
