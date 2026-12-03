@@ -21,11 +21,14 @@ _SRT_CUE = re.compile(
 )
 
 
-def matching_srt_path(video_path: str | Path) -> Path:
-    """Return the SRT exported by Beat Grid Analyzer for this source video."""
+def matching_project_path(video_path: str | Path) -> Path:
+    """Return the saved analyzer project associated with this source video."""
     source = Path(video_path)
     tag = f"{source.stem}_{source.suffix.lstrip('.').lower()}"
-    return source.parent / "output_timecodes" / f"{tag}{SRT_NAME_SUFFIX}"
+    return (
+        source.parent / "output_timecodes"
+        / f"{tag}_분석프로젝트.bga.json"
+    )
 
 
 def _probe_duration(ffprobe: str, source: Path) -> float | None:
@@ -104,24 +107,21 @@ def _run_ffmpeg(
 
 def burn_subtitles(
     video_path: str | Path,
-    srt_path: str | Path,
+    project_path: str | Path,
     progress: Callable[[int], None] | None = None,
 ) -> Path:
-    """Burn an analyzer SRT into a new H.264 MP4 without modifying source files."""
+    """Burn a media-relative SRT regenerated from the saved analysis project."""
     source = Path(video_path).expanduser().resolve()
-    subtitles = Path(srt_path).expanduser().resolve()
+    project_file = Path(project_path).expanduser().resolve()
 
     if source.suffix.lower() not in VIDEO_EXTS:
         raise ValueError("자막 번인은 동영상 파일만 지원합니다.")
     if not source.is_file():
         raise FileNotFoundError(f"원본 동영상을 찾을 수 없습니다: {source}")
-    if not subtitles.is_file():
-        raise FileNotFoundError(f"연결할 SRT 파일을 찾을 수 없습니다: {subtitles}")
-    if subtitles.stat().st_size == 0:
-        raise ValueError("SRT 파일이 비어 있습니다.")
-    srt_text = subtitles.read_text(encoding="utf-8-sig")
-    if not _SRT_CUE.search(srt_text):
-        raise ValueError("유효한 SRT 타임코드 큐를 찾을 수 없습니다.")
+    if not project_file.is_file():
+        raise FileNotFoundError(
+            f"저장된 분석 프로젝트를 찾을 수 없습니다: {project_file}"
+        )
 
     ffmpeg = shutil.which("ffmpeg")
     if not ffmpeg:
@@ -143,14 +143,35 @@ def burn_subtitles(
             prefix=".burn_work_", dir=output_dir
         ) as temporary_directory:
             work_dir = Path(temporary_directory)
+            # Re-export from the saved beat grid using media-relative time.
+            # This deliberately ignores Premiere/source timecode metadata.
+            from .analyzer import export_analysis, load_analysis_project
+
+            analysis, output_settings, _warning = load_analysis_project(project_file)
+            generated_files = export_analysis(
+                analysis,
+                work_dir,
+                int(output_settings.get("beats_per_line", 8)),
+                "media",
+            )
+            generated_srt = next(
+                (path for path in generated_files if path.suffix.lower() == ".srt"),
+                None,
+            )
+            if generated_srt is None or not generated_srt.is_file():
+                raise RuntimeError("미디어 시작 기준 SRT를 생성하지 못했습니다.")
+            srt_text = generated_srt.read_text(encoding="utf-8-sig")
+            if not _SRT_CUE.search(srt_text):
+                raise ValueError("생성된 SRT에서 유효한 타임코드 큐를 찾지 못했습니다.")
             local_srt = work_dir / "captions.srt"
-            shutil.copyfile(subtitles, local_srt)
+            if generated_srt != local_srt:
+                shutil.copyfile(generated_srt, local_srt)
 
             common = [
                 ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
                 "-i", str(source),
                 "-map", "0:v:0", "-map", "0:a?",
-                "-vf", "subtitles=captions.srt",
+                "-vf", "setpts=PTS-STARTPTS,subtitles=captions.srt",
                 "-c:v", "libx264", "-preset", "medium", "-crf", "18",
                 "-pix_fmt", "yuv420p", "-fps_mode", "passthrough",
                 "-map_metadata", "0", "-map_chapters", "0",
