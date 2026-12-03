@@ -79,6 +79,7 @@ class Worker(QThread):
                     sensitivity=self.settings["sensitivity"],
                     min_run=self.settings["min_run"],
                     cancel_check=self.cancel_event.is_set,
+                    tc_fallback_mode=self.settings.get("tc_fallback_mode", "unknown"),
                 )
                 if self.cancel_event.is_set():
                     raise AnalysisCancelled("분석 중단 요청을 처리했습니다.")
@@ -92,6 +93,16 @@ class Worker(QThread):
                     f"완료: {Path(path).name} / BPM {analysis.bpm:.2f}"
                     f" / {len(analysis.vocal_flags)}박"
                 )
+                if analysis.video_fps is not None:
+                    self.message.emit(
+                        f"영상 메타데이터: {analysis.video_fps:.6f}fps / "
+                        f"{analysis.timecode_mode} / {analysis.timecode_source}"
+                    )
+                elif Path(path).suffix.lower() in {".mp4", ".mov", ".mkv", ".avi", ".mxf", ".mts", ".m2ts", ".ts", ".m4v"}:
+                    self.message.emit(
+                        f"영상 메타데이터: 프레임레이트 판독 불가 / "
+                        f"{analysis.timecode_mode} / {analysis.timecode_source}"
+                    )
             except AnalysisCancelled:
                 cancelled = True
                 self.message.emit(
@@ -176,6 +187,11 @@ class MainWindow(QMainWindow):
         form.addRow("한 줄 똑딱 수", self.beats)
         form.addRow("보컬 민감도", self.sensitivity)
         form.addRow("최소 유지 박 수", self.min_run)
+        self.tc_fallback = QComboBox()
+        self.tc_fallback.addItem("자동 판별만 사용", "unknown")
+        self.tc_fallback.addItem("판별 불가 시 DF", "DF")
+        self.tc_fallback.addItem("판별 불가 시 NDF", "NDF")
+        form.addRow("DF/NDF 판별 불가 시", self.tc_fallback)
         right_layout.addWidget(settings)
 
         self.save_settings = QCheckBox(
@@ -356,6 +372,7 @@ class MainWindow(QMainWindow):
             "sensitivity": self.sensitivity.value(),
             "min_run": self.min_run.value(),
             "beats_per_line": self.beats.value(),
+            "tc_fallback_mode": self.tc_fallback.currentData(),
         }
 
         if self.save_settings.isChecked():
