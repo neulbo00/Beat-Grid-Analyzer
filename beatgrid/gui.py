@@ -28,6 +28,7 @@ from PySide6.QtWidgets import (
     QTableWidget,
     QTableWidgetItem,
     QTextEdit,
+    QToolButton,
     QVBoxLayout,
     QHBoxLayout,
     QWidget,
@@ -443,7 +444,19 @@ class MainWindow(QMainWindow):
         right = QWidget()
         right_layout = QVBoxLayout(right)
 
-        settings = QGroupBox("분석 설정")
+        self.settings_toggle = QToolButton()
+        self.settings_toggle.setText("분석 설정")
+        self.settings_toggle.setCheckable(True)
+        self.settings_toggle.setChecked(False)
+        self.settings_toggle.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
+        self.settings_toggle.setArrowType(Qt.RightArrow)
+
+        self.settings_container = QWidget()
+        self.settings_container.setVisible(False)
+        settings_layout = QVBoxLayout(self.settings_container)
+        settings_layout.setContentsMargins(0, 0, 0, 0)
+
+        settings = QGroupBox("기본 분석값")
         form = QGridLayout(settings)
         form.setHorizontalSpacing(12)
         form.setVerticalSpacing(6)
@@ -501,12 +514,23 @@ class MainWindow(QMainWindow):
         form.setColumnStretch(3, 1)
         form.addWidget(QLabel("SRT 시간 기준"), 4, 0)
         form.addWidget(self.srt_time_basis, 4, 1, 1, 3)
-        right_layout.addWidget(settings)
+        settings_layout.addWidget(settings)
 
         self.save_settings = QCheckBox(
             "현재 BPM/Offset/분석 구간을 파일 폴더의 bpm.json에 저장"
         )
-        right_layout.addWidget(self.save_settings)
+        settings_layout.addWidget(self.save_settings)
+
+        right_layout.addWidget(self.settings_toggle)
+        right_layout.addWidget(self.settings_container)
+
+        def set_settings_expanded(expanded: bool):
+            self.settings_container.setVisible(expanded)
+            self.settings_toggle.setArrowType(
+                Qt.DownArrow if expanded else Qt.RightArrow
+            )
+
+        self.settings_toggle.toggled.connect(set_settings_expanded)
 
         action_row = QHBoxLayout()
         self.analyze_btn = QPushButton("분석 시작 및 결과 출력")
