@@ -1,0 +1,59 @@
+import unittest
+
+import numpy as np
+
+from beatgrid.bpm_validation import score_multiband_candidates
+
+
+class MultiBandBpmEvidenceTests(unittest.TestCase):
+    def make_pulse_envelope(self, frame_rate=100.0, bpm=120.0, duration=24.0, phase=0.0):
+        length = int(frame_rate * duration)
+        values = np.zeros(length, dtype=np.float64)
+        period = frame_rate * 60.0 / bpm
+        for beat in range(int(duration * bpm / 60.0) + 1):
+            center = int(round(phase + beat * period))
+            if 0 <= center < length:
+                values[center] = 1.0 if beat % 4 == 0 else 0.65
+                if center + 1 < length:
+                    values[center + 1] = 0.2
+        return values
+
+    def test_half_and_double_candidates_are_both_preserved(self):
+        envelope = self.make_pulse_envelope()
+        candidates = [{"bpm": 60.0}, {"bpm": 120.0}, {"bpm": 240.0}]
+        result = score_multiband_candidates(
+            {"low": envelope, "high": envelope * 0.8}, 100.0, candidates
+        )
+        self.assertEqual(result["status"], "ok")
+        self.assertEqual([item["bpm"] for item in result["candidates"]], [60.0, 120.0, 240.0])
+        for item in result["candidates"]:
+            self.assertIn("low", item["bands"])
+            self.assertIn("high", item["bands"])
+            self.assertGreaterEqual(item["supported_band_count"], 0)
+            self.assertLessEqual(item["supported_band_count"], 2)
+            self.assertTrue(np.isfinite(item["mean_band_periodicity"]))
+            self.assertTrue(np.isfinite(item["mean_band_alignment"]))
+
+    def test_does_not_mutate_input_candidates(self):
+        candidates = [{"bpm": 100.0, "sources": ["baseline"]}]
+        before = [{"bpm": 100.0, "sources": ["baseline"]}]
+        envelope = self.make_pulse_envelope(bpm=100.0)
+        score_multiband_candidates({"mid": envelope}, 100.0, candidates)
+        self.assertEqual(candidates, before)
+
+    def test_silent_and_short_envelopes_return_empty_status(self):
+        silent = np.zeros(400, dtype=np.float64)
+        short = np.ones(12, dtype=np.float64)
+        result = score_multiband_candidates(
+            {"silent": silent, "short": short}, 100.0, [{"bpm": 120.0}]
+        )
+        self.assertEqual(result["status"], "no_feature_activity")
+        self.assertEqual(result["candidates"], [])
+
+    def test_invalid_frame_rate_is_rejected(self):
+        result = score_multiband_candidates({"low": np.ones(100)}, 0.0, [{"bpm": 120.0}])
+        self.assertEqual(result["status"], "invalid_frame_rate")
+
+
+if __name__ == "__main__":
+    unittest.main()
