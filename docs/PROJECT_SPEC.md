@@ -289,4 +289,4 @@
 - Essentia RhythmExtractor2013은 multi-feature beat tracking 비교 대상으로 문서화하되, Windows 공식 wheel 부재 및 AGPL-3.0 라이선스 검토 때문에 현재 Windows 배포 의존성으로 추가하지 않는다. Python 3.13+ 호환성은 패키지 버전별 실기동 확인 전까지 미확정이다.
 - 검증 평가는 tempo error와 beat-time error를 분리한다. 후보 BPM의 절반/두 배 관계, 실제 beat timestamp 오차, phase/downbeat 정확도, 곡별/장르별 실패 사례를 기록한다. 음악적 정답이 모호한 곡은 단일 정답을 강제하지 않고 허용된 metrical-level 라벨을 보존한다.
 - 신규 진단의 실패/미지원은 기존 분석 실패로 전파하지 않는다. 기존 BPM, 수동 BPM, 첫 박/Offset, beat_times, 프로젝트 기존 데이터, TC/DF/NDF, TXT/SRT/CSV, 가사/미리보기/번인 경로는 변경하지 않는다.
-- 향후 단계: (1) 기존 ACF + 다중 대역 증거 병렬 기록, (2) 정답 라벨 데이터셋 및 평가 도구, (3) 별도 beat tracker 비교 및 metrical hierarchy 실험, (4) 사용자 검수 UI, (5) 정답 검증이 완료된 경우에만 자동 추천 기능을 검토한다.
+- 현재 구현: (1) 기존 ACF + 다중 대역 증거 병렬 기록 및 분석 로그 표시 완료. (2) 정답 라벨 데이터셋 및 평가 도구, (3) 별도 beat tracker 비교 및 metrical hierarchy 실험, (4) 사용자 검수 UI, (5) 정답 검증이 완료된 경우의 자동 추천 기능은 후속 단계다.
