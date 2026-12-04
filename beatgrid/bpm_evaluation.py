@@ -95,6 +95,33 @@ def evaluate_track(reference: dict, prediction: dict, beat_tolerance_sec: float 
             "beat_f1": f1,
             "median_absolute_beat_error_sec": median(errors) if errors else None,
         })
+    reference_downbeats = reference.get("downbeat_times_sec")
+    predicted_downbeats = prediction.get("downbeat_times_sec")
+    if reference_downbeats is not None and predicted_downbeats is not None:
+        reference_downbeat_times = _sorted_times(
+            reference_downbeats, "reference.downbeat_times_sec"
+        )
+        predicted_downbeat_times = _sorted_times(
+            predicted_downbeats, "prediction.downbeat_times_sec"
+        )
+        matches, errors = _beat_matches(
+            reference_downbeat_times, predicted_downbeat_times, tolerance
+        )
+        precision = matches / len(predicted_downbeat_times) if predicted_downbeat_times else 0.0
+        recall = matches / len(reference_downbeat_times) if reference_downbeat_times else 0.0
+        f1 = (2.0 * precision * recall / (precision + recall)) if precision + recall else 0.0
+        result.update({
+            "downbeat_time_evaluated": True,
+            "reference_downbeat_count": len(reference_downbeat_times),
+            "predicted_downbeat_count": len(predicted_downbeat_times),
+            "matched_downbeat_count": matches,
+            "downbeat_precision": precision,
+            "downbeat_recall": recall,
+            "downbeat_f1": f1,
+            "median_absolute_downbeat_error_sec": median(errors) if errors else None,
+        })
+    else:
+        result["downbeat_time_evaluated"] = False
     return result
 
 
