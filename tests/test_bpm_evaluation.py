@@ -31,6 +31,24 @@ class BpmEvaluationTests(unittest.TestCase):
         self.assertAlmostEqual(result["beat_recall"], 2 / 3)
         self.assertAlmostEqual(result["beat_f1"], 2 / 3)
 
+    def test_downbeat_metrics_are_separate(self):
+        result = evaluate_track(
+            {
+                "id": "song-a",
+                "accepted_bpms": [120.0],
+                "beat_times_sec": [0.0, 0.5, 1.0, 1.5],
+                "downbeat_times_sec": [0.0, 2.0],
+            },
+            {
+                "id": "song-a",
+                "bpm": 120.0,
+                "beat_times_sec": [0.0, 0.5, 1.0, 1.5],
+                "downbeat_times_sec": [0.0, 2.0],
+            },
+        )
+        self.assertEqual(result["beat_f1"], 1.0)
+        self.assertEqual(result["downbeat_f1"], 1.0)
+
     def test_dataset_reports_missing_and_unlabelled_ids(self):
         report = evaluate_dataset(
             [{"id": "a", "accepted_bpms": [100.0]}, {"id": "b", "accepted_bpms": [120.0]}],
