@@ -1845,3 +1845,14 @@
 - 변경 범위: `docs/PROJECT_SPEC.md`의 Python 실행 정책, BPM 진단 설계 및 현재 구현 상태를 갱신하고, `README.md`에 beta.22 변경 요약과 진단/평가 도구의 용도를 추가한다. `run_windows.bat`, 분석 알고리즘, BPM 선택, 박자 격자, 프로젝트 데이터 스키마 및 출력 동작은 변경하지 않는다.
 - 보호 원칙: 모든 진단은 기존 BPM/첫 박/beat_times를 자동 교체하지 않는 보조 근거로 유지한다. 정답 평가 도구는 사람이 만든 annotation이 제공될 때만 오프라인 비교를 수행하며 실제 사용자 음원 정답률이 입증된 것으로 표현하지 않는다.
 - 검증 계획: 수정 후 README와 PROJECT_SPEC를 GitHub에서 다시 읽어 BAT 정책 및 beta.21~beta.23 설명이 실제 코드/기존 작업 일지와 일치하는지 확인한다. 이번 작업은 문서 수정이므로 Windows 실기동/음원 정확도 검증은 수행하지 않는다.
+
+
+## 2026-12-05 | 작업 완료 기록: Python 실행 정책 및 BPM 진단 문서 정합성 정리
+- `docs/PROJECT_SPEC.md`: Python 실행 정책을 실제 `run_windows.bat`과 일치시켰다. `py -3`으로 최신 Python 3 런타임을 선택하고 Python 3.13 이상/64-bit 검사, 기존 `.venv` 호환성 검사 및 필요 시 재생성 흐름을 명시했다.
+- `docs/PROJECT_SPEC.md`: BPM 진단 절을 ACF, 다중 대역 반복성, 2/3/4/8박 위계 휴리스틱, 첫 박 위상 진단, 정답 annotation 평가 CLI까지 반영하도록 갱신했다. 진단은 자동 BPM 교체를 하지 않고, 실제 사용자 음원 정답률은 아직 입증되지 않았다는 한계를 명시했다.
+- `README.md`: 누락된 beta.22 다중 대역 진단 요약과 정답 annotation 평가 도구/박 위계 진단의 용도 및 제한을 추가했다.
+- 코드/실행 설정/알고리즘 변경: 없음. `run_windows.bat`, BPM/첫 박/beat_times, 프로젝트 스키마 및 TXT/SRT/CSV/가사/번인 경로는 수정하지 않았다.
+- 검증: GitHub에서 수정된 README와 PROJECT_SPEC를 다시 읽었다. Python Launcher 정책, 구식 3.13 직접 지정 문구 제거, beta.22 요약, 다중 대역/박 위계/정답 평가 설명의 존재를 자동 확인했다. 모든 확인 항목이 통과했다.
+- 검증 한계: 문서 정합성 확인이며 Windows BAT/GUI 실기동, 전체 테스트 스위트, 실제 음원 BPM 정확도 검증은 수행하지 않았다.
+- 작업 전 기록 커밋: `7af30e0a465ab03c65fb50d828baf8e3321c5ab6`.
+- 문서 반영 커밋: PROJECT_SPEC `31e28ab28d513c0a081fa0e3273065d003d86e17`, README `886196ca7ad1fc6bce7b71d996b760ea0985a781`.
