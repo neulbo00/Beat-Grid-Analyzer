@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import math
+from statistics import median
 from collections.abc import Iterable
 
 
@@ -92,7 +93,7 @@ def evaluate_track(reference: dict, prediction: dict, beat_tolerance_sec: float 
             "beat_precision": precision,
             "beat_recall": recall,
             "beat_f1": f1,
-            "median_absolute_beat_error_sec": sorted(errors)[len(errors) // 2] if errors else None,
+            "median_absolute_beat_error_sec": median(errors) if errors else None,
         })
     return result
 
