@@ -84,7 +84,7 @@ def score_multiband_candidates(
         band_results = {}
         for name, signal in usable.items():
             _check_cancel(cancel_check)
-            scale = max(float(np.percentile(np.maximum(signal, 0.0), 95)), 1e-9)
+            scale = max(float(np.max(np.maximum(signal, 0.0))), 1e-9)
             periodicity = _normalized_acf(signal, lag)
             alignment = _phase_alignment(signal, lag_float, scale)
             segment_scores = []
@@ -151,7 +151,7 @@ def analyze_multiband_bpm_candidates(
         band_flux = positive_flux[mask].mean(axis=0)
         if len(band_flux):
             band_flux = np.concatenate(([0.0], band_flux)).astype(np.float64)
-            scale = max(float(np.percentile(band_flux, 95)), 1e-9)
+            scale = max(float(np.max(band_flux)), 1e-9)
             envelopes[name] = band_flux / scale
     return score_multiband_candidates(
         envelopes, half_sr / hop_length, candidates, cancel_check
