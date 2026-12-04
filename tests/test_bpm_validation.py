@@ -38,6 +38,23 @@ class MultiBandBpmEvidenceTests(unittest.TestCase):
             self.assertTrue(np.isfinite(item["mean_band_periodicity"]))
             self.assertTrue(np.isfinite(item["mean_band_alignment"]))
 
+    def test_metrical_hierarchy_reports_accent_groups_without_ranking(self):
+        envelope = self.make_pulse_envelope(bpm=120.0, duration=24.0)
+        candidates = [{"bpm": 60.0}, {"bpm": 120.0}, {"bpm": 240.0}]
+        original = [dict(item) for item in candidates]
+        result = score_multiband_candidates(
+            {"low": envelope}, 100.0, candidates
+        )
+        self.assertEqual([item["bpm"] for item in result["candidates"]], [60.0, 120.0, 240.0])
+        self.assertEqual(candidates, original)
+        for item in result["candidates"]:
+            hierarchy = item["bands"]["low"]["metrical_hierarchy"]
+            self.assertIn(hierarchy["status"], {"ok", "insufficient_data"})
+            if hierarchy["status"] == "ok":
+                self.assertTrue(set(hierarchy["groups"]).issubset({"2", "3", "4", "8"}))
+                for group in hierarchy["groups"].values():
+                    self.assertTrue(np.isfinite(group["accent_contrast"]))
+
     def test_does_not_mutate_input_candidates(self):
         candidates = [{"bpm": 100.0, "sources": ["baseline"]}]
         before = [{"bpm": 100.0, "sources": ["baseline"]}]
