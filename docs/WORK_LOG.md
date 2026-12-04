@@ -1758,3 +1758,13 @@
   - 취소/정규화/대역 상한/청크 처리 및 테스트: `d24c1854f96cef0c39eefba32a1c9eb4fda1092d`, `cd5cd55ea28264e0a34943463330e250887c13ad`, `c65cc84b9e50d8340d50c85dddf26ca60acbf8e9`, `ead7e23b7750e4df1e2b4301a093255a958f4b47`, `0b4af7ff93e97031bcc9d9641b77092e01013bf3`, `f20d6e9f18a4ce6222fb5ef9018282cec62be747`, `62f8ea014d8d82cd3bc7bc7cbd204384058c0903`
   - 문서/설명 최종 반영: `28c713503963f810fe1e8c5ceeed2f5bc64b9ef6`, `0d93dea85fa79455de008d69fea4e197809908fe`, `cfbbd1f963323a2f49fea2acfe9406ab82e417a3`, `ec1e30bc146abf643d27bc16054c59d27ab4bbb4`
 - 다음 작업: 사용자 검수 음원에 기준 BPM, 허용 half/double 해석, 박 타임코드 및 downbeat를 라벨링하고, 기존 엔진/다중 대역/독립 beat tracker를 동일 데이터에서 비교하는 평가 도구를 개발한다. 그 전까지 자동 BPM 교체는 구현하지 않는다.
+
+
+## 2026-12-04 | 작업 시작 기록: 음악적 BPM 평가 도구 및 박 위계 진단 2차
+- 사용자 요청: 앞서 제시한 개발 로드맵의 2번(정답 데이터 기반 평가 도구)과 4번(음악적 BPM/metrical-level 판단 개선)을 재검증하고, 추가 승인 없이 구현한다.
+- 범위 해석: 직전 답변의 개발 로드맵 2번과 4번을 의미하는 것으로 진행한다. 즉 정답 annotation 기반 평가 도구와 half/base/double BPM의 박 위계 증거 진단을 구현한다.
+- 사전 재검증: 작업 프로토콜, 최신 작업 일지/명세, 기존 bpm_validation.py, analyzer.py, GUI, 신규 단위 테스트를 재확인한다. 현재 다중 대역 진단은 주파수 대역별 반복성/위상 정렬만 보고하며 음악적 마디/박 위계나 실제 beat timestamp 오차를 평가하지 않는다. 이전 구현의 6개 테스트는 합성 데이터 중심이며 실제 정답 음원에 대한 정확도 증거가 아니다.
+- 설계: (1) annotation JSONL 포맷과 CLI 평가기를 추가해 exact tempo error, octave-equivalent tempo error, beat-time precision/recall/F1, median absolute beat error를 분리 계산한다. (2) 기존 후보마다 대역별 beat-grid accent hierarchy를 2/3/4/8박 주기로 분석해 downbeat-like accent contrast를 참고값으로 추가한다. 이는 학습된 음악적 BPM 분류기가 아니며 자동 BPM 선택/교체에 사용하지 않는다. (3) 후보/annotation 불일치와 모호한 metrical level을 보존한다.
+- 변경 예정: 신규 beatgrid/bpm_evaluation.py, tools/evaluate_bpm.py, annotation schema/example 문서, bpm_validation.py와 테스트 확장, 프로젝트 명세 및 작업 일지.
+- 영향 경계: 기존 BPM/Offset/첫 박/beat_times/TC/프로젝트 기존 스키마/출력 파일은 변경하지 않는다. 새 metrical evidence는 bpm_diagnostics.multi_band의 선택적 진단 필드로만 추가한다. 평가 CLI는 별도 수동 실행 도구로 분석 파이프라인과 분리한다.
+- 검증 계획: synthetic beat/downbeat annotations로 exact/octave tempo 및 beat-time metric, annotation validation, ambiguity handling, metrical accent periodicity, 기존 후보 순서/값 불변성을 테스트한다. 실제 라벨 데이터 및 Windows GUI/BAT 실기동은 별도 미검증으로 명시한다.
