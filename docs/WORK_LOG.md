@@ -1796,3 +1796,5 @@
 - 기존 기능 보호: 기존 BPM/raw BPM/사용자 override/Offset/첫 박/beat_times/beat_count/프로젝트 스키마/TC/DF-NDF/TXT/SRT/CSV/가사/미리보기/번인 계산 경로는 변경하지 않았다. 신규 metrical evidence는 선택적 bpm_diagnostics 하위 데이터이며 evaluation CLI는 별도 실행이다.
 - 주요 커밋: 작업 시작 기록 `2976c1f22d0553f876750a2721a97779b4be52ad`; 평가/박 위계 구현 `21185b51fe686a945fda1256ddd320178d51ef43`, `1ea3f74f3b354fbddafa4eae49b0fb1d4caafe5f`; CLI 및 GUI `4104d52f71815ff1a7da1ea09af2e54f6bd943f5`, `184eb926bd387b664df171cefa46f9a4f2873f62`; 설계/사용법 문서 `d9b42735dc65beecb333312a1eda75f6e2f50222`, `5d3edba053327fedca6055dc539f97efb5faacab`, `12a8b5cfab3e831764402907b72296bb6fef5aff`; Windows 실행 도구 `3d0c2a2977f110db42d80a5bc6a4ca0374632e5f`; 테스트 추가 `c89884dafab70914c001ee2d2d17c16dbdda86a3`, `1ad035d417ab6ecae015e66a4094b2e47ec9abf0`.
 - 다음 작업: 사용자가 검수한 음원 몇 곡으로 reference JSONL을 만들고 프로젝트 폴더를 평가 CLI에 넣어 기존 BPM, beat-time, downbeat 결과를 비교한다. 라벨 데이터가 쌓이면 지표를 근거로 metrical-level 판단 로직을 보정하되, 자동 BPM 교체는 별도 검증 전까지 보류한다.
+
+- 후속 안정성 수정: `tools/evaluate_bpm.py`에서 손상되었거나 필수 분석 필드가 빠진 `.bga.json`을 명시적으로 거부하도록 검증을 강화했다. CLI 파일 구문은 Python 3.13.5에서 별도 compile 확인했다. 관련 커밋 `c553d10aa30704e8887310dade8f4cf9664a0854`.
