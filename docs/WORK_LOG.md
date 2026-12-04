@@ -1727,3 +1727,34 @@
 - 변경 예정: 신규 `beatgrid/bpm_validation.py`, 신규 테스트, analyzer 진단 연결(기존 BPM/Offset/grid 불변), GUI 진단 요약, 신규 `docs/BPM_VALIDATION_REVIEW.md`, `docs/PROJECT_SPEC.md`, 본 작업 일지.
 - 영향 경계: 기존 raw/final BPM 추정, 수동 BPM override, 첫 박/Offset, beat_times, 프로젝트의 기존 데이터 필드, TC/DF/NDF, TXT/SRT/CSV, 가사/미리보기/번인 결과를 변경하지 않는다. 진단 실패는 기존 분석을 실패시키지 않는다.
 - 검증 계획: 신규 함수의 합성 리듬 테스트(고정 BPM, half/double ambiguity, 무음/짧은 신호/잘못된 입력), Python 구문 및 단위 테스트, GitHub 재조회로 연결 경로 확인. 이 환경에서 Windows GUI/실제 미디어/장시간 영상 성능은 직접 검증할 수 없으므로 미검증으로 기록한다.
+
+
+## 2026-12-04 | 작업 완료 기록: BPM 음악적 적합도 검증 확장 1차
+- 외부 조사 정정 및 기록:
+  - 상용 DJ 제품의 공식 문서에서 확인한 것은 BPM 범위, Fixed/Flexible 또는 Normal/Dynamic 분석, High Precision 옵션, half/double 및 수동 tap BPM 기능이다. 공개 문서만으로 각 제품의 내부 알고리즘을 특정하지 않았다.
+  - Essentia RhythmExtractor2013은 multifeature/degara, BPM/ticks/confidence/estimates를 제공하고 44.1kHz 입력을 요구한다. 현재 공식 PyPI wheel 목록에서 Windows wheel을 확인하지 못했고 upstream 라이선스는 AGPL-3.0이다. 현재 Windows 배포 환경에 바로 의존성으로 추가하지 않았다.
+  - MIREX 자료에 따라 tempo 숫자와 실제 beat-time 정확도, 사람별 metrical-level ambiguity를 분리해 평가하도록 설계를 정리했다.
+- 구현 변경:
+  - 신규 `beatgrid/bpm_validation.py`: 원본 오디오의 half-rate STFT spectral flux를 4개 대역(30–160Hz, 160–500Hz, 500–2000Hz, 2000–5000Hz)으로 분리하고, 기존 ACF가 제공한 각 BPM 후보에 대해 대역별 ACF 주기성, phase alignment, 4구간 periodicity/spread, 지지 대역 수를 산출한다.
+  - 1시간급 입력에서 전체 STFT를 메모리에 한꺼번에 보관하지 않도록 2048 프레임 청크로 처리한다. 오디오 전체의 padding 복사본도 만들지 않고 청크별 경계 프레임을 이어서 spectral flux를 계산한다.
+  - `beatgrid/analyzer.py`: 기존 BPM shadow 진단 성공 후에만 신규 진단을 별도로 실행하고 `bpm_diagnostics.multi_band`에 추가한다. 신규 진단 실패는 기존 분석 실패로 전파하지 않으며 취소 요청은 기존 AnalysisCancelled 흐름으로 변환한다.
+  - `beatgrid/gui.py`: 분석 로그의 후보별 요약에 대역 ACF 0.10 초과 개수와 평균 대역 정렬값을 추가한다. 0.10은 초기 관찰용 휴리스틱이지 학습/검증된 최적 임계값이 아니다.
+  - 신규 `tests/test_bpm_validation.py`: half/double 후보 보존, 입력 후보 불변성, 무음/짧은 입력, 실제 STFT 대역 추출, 청크 경계, 취소, 잘못된 frame rate를 검사하는 6개 테스트를 추가했다.
+- 데이터 및 회귀 경계: 신규 결과는 기존 `bpm_diagnostics` JSON 내부의 선택적 하위 키로 저장된다. 기존 프로젝트 스키마 버전 및 기존 필드는 변경하지 않았다. BPM/raw BPM/사용자 override/첫 박/Offset/beat_times/beat_count/TC/DF-NDF/TXT/SRT/CSV/가사/미리보기/번인 계산 경로는 변경하지 않았다. 신규 모듈은 후보를 정렬하거나 최종 BPM을 선택하지 않는다.
+- 검증 결과:
+  - Python 3.13.5 환경에서 신규 모듈/테스트를 격리 임시 패키지로 구성해 Python compile 및 `unittest discover`를 실행했다. 신규 테스트 6개 모두 통과했다.
+  - 청크 크기 64 프레임으로 강제한 오디오 테스트도 통과해 STFT chunk boundary/frame count가 유지되는 것을 확인했다. 기본 운영 청크 크기는 2048 프레임이다.
+  - 합성 120 BPM 펄스열에서는 60/120 BPM 후보가 모두 강한 반복성을 가질 수 있음을 확인했다. 이는 multi-band 증거만으로 음악적 기준 BPM을 확정할 수 없다는 설계 경계를 뒷받침한다.
+  - GitHub에서 신규 모듈, 테스트, analyzer/gui 연결, 설계 문서 및 프로젝트 명세를 다시 읽어 반영을 확인했다.
+- 미검증 사항 및 남은 위험:
+  - 신규 테스트는 합성 데이터 기반이며 실제 사용자 음원에서 음악적 BPM 정답률이 개선됐다는 증거는 아직 없다.
+  - 전체 기존 테스트 스위트, Windows BAT/GUI 실기동, 1시간 영상의 메모리/처리 시간은 이 환경에서 실행하지 못했다.
+  - 다중 대역 지표는 음향적 증거이며 metrical-level classifier가 아니다. 음악적 BPM 최종 판정에는 사람이 검수한 기준 BPM/beat times/downbeat/bar phase 라벨과 실제 비교 엔진이 추가로 필요하다.
+  - 대역 ACF 0.10 threshold는 초기 관찰값이므로 정답 데이터셋으로 calibration하기 전에는 점수 해석을 과장하지 않는다.
+- 주요 GitHub 커밋:
+  - 작업 시작 기록: `404b8cd39797db3c7f8ac210dc4cfcdce9bc7dce`
+  - 설계/명세 기록: `ce51d7d5d1f3334d4012c5ad5a3295c2ba96df5d`, `d47be4604d85c6e31b9a8d90791669bd14e460e4`
+  - 신규 진단/테스트/연결: `1560b6c8a7cd53d3625a91b5530a450b8b721912`, `eb75992850f91d0f497a721e18433a2b91027e25`, `f8e9f5805971fc10c64f35120ab1c6fe75dd0d94`, `f6eda1e1e26e0f356b37ba7b7da7b368dcdcb7b6`
+  - 취소/정규화/대역 상한/청크 처리 및 테스트: `d24c1854f96cef0c39eefba32a1c9eb4fda1092d`, `cd5cd55ea28264e0a34943463330e250887c13ad`, `c65cc84b9e50d8340d50c85dddf26ca60acbf8e9`, `ead7e23b7750e4df1e2b4301a093255a958f4b47`, `0b4af7ff93e97031bcc9d9641b77092e01013bf3`, `f20d6e9f18a4ce6222fb5ef9018282cec62be747`, `62f8ea014d8d82cd3bc7bc7cbd204384058c0903`
+  - 문서/설명 최종 반영: `28c713503963f810fe1e8c5ceeed2f5bc64b9ef6`, `0d93dea85fa79455de008d69fea4e197809908fe`, `cfbbd1f963323a2f49fea2acfe9406ab82e417a3`, `ec1e30bc146abf643d27bc16054c59d27ab4bbb4`
+- 다음 작업: 사용자 검수 음원에 기준 BPM, 허용 half/double 해석, 박 타임코드 및 downbeat를 라벨링하고, 기존 엔진/다중 대역/독립 beat tracker를 동일 데이터에서 비교하는 평가 도구를 개발한다. 그 전까지 자동 BPM 교체는 구현하지 않는다.
