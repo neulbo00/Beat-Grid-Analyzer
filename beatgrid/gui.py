@@ -132,11 +132,26 @@ class Worker(QThread):
                             if section else "-"
                             for section in candidate.get("segment_peak_bpm", [])
                         )
+                        multiband = diagnostics.get("multi_band", {})
+                        band_candidates = multiband.get("candidates", [])
+                        band_match = next(
+                            (
+                                item for item in band_candidates
+                                if abs(float(item.get("bpm", -999.0)) - float(candidate["bpm"])) < 0.011
+                            ),
+                            None,
+                        )
+                        band_text = ""
+                        if band_match is not None:
+                            band_text = (
+                                f", 대역지지 {band_match.get('supported_band_count', 0)}/4"
+                                f", 대역정렬 {band_match.get('mean_band_alignment', 0.0):.2f}"
+                            )
                         summaries.append(
                             f"{candidate['bpm']:.2f} "
                             f"(ACF {candidate['acf_periodicity']:.3f}, "
                             f"구간편차 {candidate['segment_spread']:.3f}, "
-                            f"위상안정 {phase_text}, 구간BPM {local_bpms})"
+                            f"위상안정 {phase_text}{band_text}, 구간BPM {local_bpms})"
                         )
                     self.message.emit(
                         f"Shadow BPM 진단(정답 판정 아님, 현재 {diagnostics.get('reference_bpm', analysis.bpm):.2f}): "
