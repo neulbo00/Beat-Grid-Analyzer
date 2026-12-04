@@ -24,6 +24,32 @@ def _read_jsonl(path: Path) -> list[dict]:
     return records
 
 
+def _read_predictions(path: Path) -> list[dict]:
+    """Read prediction JSONL or saved .bga.json analysis projects."""
+    if path.is_dir():
+        project_paths = sorted(path.glob("*.bga.json"))
+        if not project_paths:
+            raise ValueError(f"No *.bga.json project files found in {path}")
+        records = []
+        for project_path in project_paths:
+            payload = json.loads(project_path.read_text(encoding="utf-8"))
+            analysis = payload.get("analysis", {})
+            records.append({
+                "id": Path(analysis.get("path", project_path.stem)).name,
+                "bpm": analysis["bpm"],
+                "beat_times_sec": analysis["beat_times"],
+            })
+        return records
+    if path.name.lower().endswith(".bga.json"):
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        analysis = payload.get("analysis", {})
+        return [{
+            "id": Path(analysis.get("path", path.stem)).name,
+            "bpm": analysis["bpm"],
+            "beat_times_sec": analysis["beat_times"],
+        }]
+    return _read_jsonl(path)
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Evaluate BPM and beat-time predictions against reviewed annotations.")
     parser.add_argument("--reference", required=True, type=Path, help="Reference annotation JSONL")
