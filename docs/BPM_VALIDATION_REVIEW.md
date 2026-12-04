@@ -41,10 +41,10 @@
 
 ### 1차 구현
 - 기존 의존성 librosa/NumPy만 사용한다. 새 패키지나 대형 모델을 추가하지 않는다.
-- half-rate 오디오의 STFT magnitude에서 저역(30–160Hz), 저중역(160–500Hz), 중고역(500–2000Hz), 고역(2000–8000Hz) spectral-flux envelope를 계산한다.
+- half-rate 오디오의 STFT magnitude에서 저역(30–160Hz), 저중역(160–500Hz), 중고역(500–2000Hz), 고역(2000–5000Hz) spectral-flux envelope를 계산한다.
 - 후보별로 대역별 ACF 주기성, onset phase alignment, 4구간 안정성 및 유효 대역 수를 계산한다.
 - 기존 후보 집합과 BPM 후보 값은 유지하고, 신규 결과를 bpm_diagnostics의 보조 하위 항목으로 저장한다.
-- 신규 점수는 multi_feature_score로 표시할 수 있지만 확률/정답률/음악적 적합도라고 부르지 않는다. 각 대역의 지지 여부를 보여주는 관측 점수다.
+- 각 대역의 ACF가 0.10을 초과하는지로 지지 대역 수를 표시한다. 0.10은 초기 관찰용 휴리스틱이며 학습/검증으로 최적화한 임계값이 아니다. 평균 주기성과 위상 정렬도 함께 제공하지만 확률/정답률/음악적 적합도라고 부르지 않는다.
 - 새 지표는 기존 후보 순서나 최종 BPM에 반영하지 않는다. 자동 변경은 금지한다.
 
 ### 2차 이후
@@ -82,5 +82,8 @@
 - MIREX 2006 beat-level ambiguity: https://www.music-ir.org/mirex/wiki/2006:Audio_Beat_Tracking
 
 ## 구현 상태
-- 문서 재검토 및 설계 기록 완료.
-- 다중 대역 진단 모듈과 테스트 및 GUI 표시의 구현/검증 상태는 WORK_LOG 후속 완료 기록에서 갱신한다.
+- 2026-12-04: 기존 ACF 진단과 병렬로 작동하는 4개 주파수 대역 spectral-flux 진단 모듈을 추가했다. 기존 후보마다 대역별 ACF, phase alignment, 4구간 periodicity/spread, 지지 대역 수를 기록한다.
+- 신규 진단은 bpm_diagnostics의 multi_band 하위 항목으로 저장되며 기존 프로젝트 데이터 구조의 기존 필드 및 schema version은 변경하지 않았다.
+- GUI 분석 로그에는 기존 ACF 지표와 함께 대역 ACF 지지 개수(ACF>0.10) 및 평균 대역 정렬값을 보조 표시한다. 이 수치는 정답 확률이 아니며 후보를 자동 정렬/선택하지 않는다.
+- 6개 신규 단위 테스트를 Python 3.13.5 환경에서 실행해 통과시켰다. 테스트는 합성 펄스, half/double 후보 보존, 입력 불변성, 무음/짧은 입력, 오디오 spectral-flux 추출, 취소, 잘못된 frame rate를 확인한다.
+- 전체 저장소 회귀 테스트, 실제 사용자 음원, Windows GUI/BAT, 장시간 영상 성능은 미검증이다.
