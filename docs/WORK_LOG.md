@@ -1685,3 +1685,14 @@
 - 미검증 사항 및 남은 위험: 이 환경에서 Windows BAT를 직접 실행하지 못했다. Python Launcher의 실제 버전 선택, venv 생성/재생성, pip 설치, PySide6 GUI 및 실제 미디어 분석은 사용자 Windows에서 확인해야 한다. Python 3.14 이상에서의 의존성/분석 호환성이 검증 완료된 것은 아니다.
 - 주요 커밋: 작업 전 기록 `4dcfb645eca9dad3564a8c1489534e29fb9d69ed`; BAT `95dca2c82bb955efb3b4cc79b9c8c3c1f8924f81`; README `731a57793dd0f2605cc4448dfb210acebf379ec0`; Windows 문제 해결 문서 `97d2f4e6f84567dcfcd7eaccb6f92b043c81f384`.
 - 다음 작업: 사용자가 저장소를 동기화한 뒤 BAT를 실행해 선택된 Python 버전과 `.venv` 생성/재사용 결과를 확인한다. 오류가 있으면 전체 로그를 기준으로 수정한다.
+
+
+## 2026-12-04 | 작업 시작 기록: 보컬 판정 민감도 검증 및 개선 설계
+- 사용자 요청: 현재 보컬 민감도 0.85가 적정한지 외부 연구/공식 문서와 GitHub 실제 구현을 근거로 검증하고, 검증 내용을 저장소에 기록한 뒤 개선 방향을 정한다.
+- 사전 확인: `docs/AI_WORK_PROTOCOL.md`, `docs/WORK_LOG.md`, `docs/PROJECT_SPEC.md`, `beatgrid/analyzer.py`, `beatgrid/gui.py`를 확인했다. 현재 엔진은 HPSS의 harmonic 성분에서 300~3400Hz STFT magnitude 평균을 박별로 계산하고, 양수 박별 값만 모은 중앙값에 sensitivity를 곱해 이진 판정한다. 기본 sensitivity=0.85, min_run=2다.
+- 정확성 정정: 중앙값은 전체 박이 아니라 `value > 0`인 박별 값만 대상으로 계산한다. 따라서 “전체 박의 최소 절반이 보컬 판정된다”는 단정은 틀리다. 정확히는 양수 에너지 박의 최소 절반이 평활화 전 임계값 이상이지만, 0값 박의 비율과 `smooth_flags` 결과에 따라 전체 박에서의 판정 비율은 달라진다.
+- 외부 근거: 2022년 Singing Voice Detection Survey는 SVD를 구간별 보컬 존재 분류로 정의하고 MFCC/PLP 등 복수 특징과 분류기(HMM/SVM/RNN/CNN 계열), 시간적 특징 및 공개 데이터셋 평가를 정리한다. librosa 공식 HPSS 문서는 harmonic/percussive 분리가 보컬/악기 분리가 아니며, 기본 HPSS에서 비순수 harmonic/percussive 성분 및 보컬 등이 두 성분에 분산될 수 있음을 설명한다. 참고 링크: https://pmc.ncbi.nlm.nih.gov/articles/PMC8775013/ ; https://librosa.org/doc/latest/auto_tutorials/03-advanced/plot_hprss.html ; https://librosa.org/doc/main/api/generated/librosa.decompose.hpss.html
+- 확인된 한계: 현재 특징은 harmonic 성분의 300~3400Hz 평균 크기 하나이며 보컬 고유 분류기가 아니다. 악기/코러스/신스 등과의 혼동 가능성이 있고, 0.85는 보컬 확률 85%나 연구 표준 임계값이 아니다. 코드만으로 정확도 및 최적 수치를 판단할 수 없다.
+- 변경 예정: 우선 문서만 변경한다. 신규 `docs/VOCAL_DETECTION_REVIEW.md`에 현재 알고리즘의 정확한 수식/한계, 외부 근거, 개선안, 검증 설계 및 회귀 경계를 기록하고 `docs/PROJECT_SPEC.md`와 본 일지를 갱신한다. 이번 작업에서 분석 엔진/GUI/설정 기본값/프로젝트 데이터/출력물은 변경하지 않는다.
+- 개선 설계 방향: (1) 현재 방식은 baseline으로 보존, (2) 프레임/짧은 구간 단위 SVD 모델 또는 다중 음향 특징 분류기를 후보로 비교, (3) 프레임 확률과 시간 연속성을 사용해 박별 결과로 집계, (4) 보컬 확률 임계값과 박 내 보컬 점유율 기준을 구분, (5) 실제 음원 정답 라벨로 precision/recall/F1 및 악기 오검출을 비교한 뒤 기본값 결정. 모델 도입 전 Python 3.13+ Windows 호환성, CPU/RAM/속도, 모델/데이터 라이선스, 패키지 용량을 확인한다.
+- 예상 영향 및 검증: 문서만 변경하므로 기존 BPM/첫 박/beat_times/TC/TXT/SRT/CSV/가사/번인 동작은 바뀌지 않는다. GitHub에서 신규 설계 문서, 프로젝트 명세, 작업 일지를 다시 읽어 기록을 확인한다. 실제 오디오 정확도, 모델 호환성 및 성능은 이번 문서 작업에서 검증하지 않는다.
