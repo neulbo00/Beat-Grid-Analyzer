@@ -1,0 +1,86 @@
+# BPM 검증 방식 재검토 및 개발 설계
+
+작성일: 2026-12-04
+
+## 목적
+분석기의 음악적 BPM 적합도를 높이되, 음향적 반복 주기와 음악에서 사람이 기준으로 삼는 박 수준(metrical level)을 혼동하지 않는다. 기존 BPM/첫 박/박 타임코드를 보존하며 새로운 진단은 병렬 참고 자료로만 추가한다.
+
+## 재검증 결과와 정정
+
+### 현재 저장소 구현
+- 기본 BPM은 지정 분석 구간의 HPSS percussive 오디오에 librosa.beat.beat_track을 적용해 얻는다.
+- fold_bpm()이 raw BPM을 프로젝트 허용 범위로 접는다. 사용자 BPM override가 있으면 최종 BPM은 override를 사용한다.
+- shadow_validate_bpm()은 half-rate librosa.onset.onset_strength envelope 하나를 사용한다. FFT 기반 ACF에서 최대 12개 피크를 추출하고, raw/final BPM과 각 값의 절반/두 배를 후보에 더한다.
+- 후보별 ACF periodicity, 전체 onset alignment, 4개 구간의 periodicity와 phase/alignment 통계를 계산한다. 후보 정렬은 ACF periodicity, segment median, onset alignment의 사전식 정렬이다.
+- 이 검증은 별도의 BPM 엔진 여러 개가 합의하는 구조가 아니다. onset strength 기반 한 경로의 여러 관측량이다. 기존 진단은 BPM/Offset/beat grid 생성에 피드백하지 않는다.
+- validate_first_beat_phase()는 자동 첫 박 후보의 주변 onset 지지를 측정하는 별도 진단이며 BPM 후보의 음악적 기준 수준을 판정하지 않는다.
+
+### 외부 프로그램/엔진 자료에서 확인된 점
+- Serato: Fixed/Flexible beatgrid, 템포 변화 시 warp marker, BPM range, 수동 grid start 조정.
+- rekordbox: Normal/Dynamic 분석, high-precision BeatGrid analysis, BPM range.
+- Traktor: BPM range 및 Automatic 분석의 AI 기술 설명. 문서만으로 내부 알고리즘의 세부 구조는 알 수 없다.
+- djay: half/double, 수동 BPM 입력, tap tempo, beatgrid 조정. 일부 장르에서 half/double 모두 음악적으로 가능한 해석임을 문서에서 명시한다.
+- Essentia RhythmExtractor2013: multifeature/degara 방식, BPM, tick positions, confidence(multifeature), BPM estimates, beat intervals를 제공하며 44.1kHz 입력을 요구한다.
+- Essentia 공식 PyPI 파일 목록에서 Windows wheel을 확인하지 못했고, upstream 라이선스는 AGPL-3.0이다. 따라서 현재 Windows Python 3.13+ 환경의 기본 의존성으로 채택하지 않는다. 별도 비교 환경 후보로만 남긴다.
+- MIREX beat tracking은 tempo 숫자뿐 아니라 여러 청취자의 beat-time annotation과의 일치를 평가한다. 음악적 metrical level ambiguity도 고려해야 한다.
+
+## 기존 검증의 한계
+1. ACF는 반복 간격을 찾지만, 그 간격이 quarter-note인지 half-time인지 double-time인지 단독으로 결정하지 못한다.
+2. onset strength 하나의 결과이므로 저역 킥, 스네어/클랩, 하이햇, harmonic accent의 독립적 합의를 제공하지 않는다.
+3. ACF peak와 phase stability는 정답 확률이 아니다.
+4. 4구간 통계는 구간 간 안정성을 보여주지만 실제 beat time이 각 박에서 얼마나 정확한지에 대한 ground-truth error는 아니다.
+5. 고정 BPM 가정은 라이브 연주/템포 변화가 있는 곡에서 부정확할 수 있다.
+
+## 설계 결정
+
+### 축을 분리한다
+- A. Acoustic periodicity: 현재 shadow ACF 진단 유지.
+- B. Multi-band evidence: 주파수 대역별 onset feature가 후보 주기와 얼마나 맞는지 독립 계산.
+- C. Beat-grid timing: 정답 beat timestamps가 있을 때 각 박의 시간 오차, 누적 drift, phase error 평가.
+- D. Musical metrical interpretation: 사람의 청취/탭핑 및 downbeat/bar annotation을 기준으로 1박/반박/두 배 해석을 라벨링.
+
+### 1차 구현
+- 기존 의존성 librosa/NumPy만 사용한다. 새 패키지나 대형 모델을 추가하지 않는다.
+- half-rate 오디오의 STFT magnitude에서 저역(30–160Hz), 저중역(160–500Hz), 중고역(500–2000Hz), 고역(2000–8000Hz) spectral-flux envelope를 계산한다.
+- 후보별로 대역별 ACF 주기성, onset phase alignment, 4구간 안정성 및 유효 대역 수를 계산한다.
+- 기존 후보 집합과 BPM 후보 값은 유지하고, 신규 결과를 bpm_diagnostics의 보조 하위 항목으로 저장한다.
+- 신규 점수는 multi_feature_score로 표시할 수 있지만 확률/정답률/음악적 적합도라고 부르지 않는다. 각 대역의 지지 여부를 보여주는 관측 점수다.
+- 새 지표는 기존 후보 순서나 최종 BPM에 반영하지 않는다. 자동 변경은 금지한다.
+
+### 2차 이후
+- 정답 세트에 파일별 기준 BPM, 허용 metrical level(예: 70/140), beat timestamps, downbeat/bar phase, confidence/ambiguity, 수동 검수 출처를 저장한다.
+- Tempo error와 beat-time error를 별도 계산한다. half/double 관계를 단일 오류로만 집계하지 않는다.
+- 후보별 multi-band evidence와 사람 정답을 비교하고, 장르/악기/템포 구간별 실패를 기록한다.
+- Essentia 또는 다른 독립 beat tracker는 Windows 설치/라이선스/속도/메모리/샘플레이트를 별도 검증한 뒤 비교한다.
+- 충분한 라벨 데이터가 확보되기 전까지 metrical-level classifier나 자동 BPM 추천은 구현하지 않는다.
+
+## 기존 기능 보호
+- BPM 추정 및 사용자 BPM override: 변경 금지.
+- 첫 박 자동 감지 및 Offset: 변경 금지.
+- beat_times, beat_count, first_beat_index: 변경 금지.
+- TC/DF/NDF 및 원본 TC 변환: 변경 금지.
+- 프로젝트의 기존 필드, TXT/SRT/CSV, 가사 싱크, 미리보기, 번인: 변경 금지.
+- 진단 실패 시 기존 분석은 정상 진행해야 한다.
+
+## 평가 및 검증 계획
+- 합성 신호: 일정 BPM 펄스열, accent가 매 2/4박 반복되는 half/double 모호성, 대역별 악센트, 무음, 짧은 신호, 비정상 샘플레이트/NaN.
+- 회귀: 기존 분석 결과의 BPM, Offset, beat_times가 새 진단을 연결하기 전후 동일한지 확인.
+- 실제 음원: 사용자가 검수한 BPM/beat-time 라벨을 확보해 후보 recall, tempo error, beat-time tolerance, phase error를 측정.
+- Windows Python 3.13+ BAT 실행, GUI 출력, 장시간 영상 처리 성능은 사용자 환경에서 별도 확인해야 한다.
+
+## 참고 자료
+- Serato Fixed/Flexible beatgrids: https://support.serato.com/hc/en-us/articles/17557222838543-Fixed-and-Flexible-beatgrids
+- Serato BPM range: https://support.serato.com/hc/en-us/articles/17922743137295-Analysis-setting
+- rekordbox 7.2.14 manual: https://cdn.rekordbox.com/files/20260409151936/rekordbox7.214_manual_EN.pdf
+- Traktor Analyze Options: https://docs.native-instruments.com/ni-tech-manuals/traktor-pro-manual/en/preferences
+- djay BPM adjustment: https://help.algoriddim.com/user-manual/djay-ios/dj-tools/beatgrids-bpm-sync/adjusting-bpm
+- Essentia RhythmExtractor2013: https://essentia.upf.edu/reference/std_RhythmExtractor2013.html
+- Essentia rhythm tutorial: https://essentia.upf.edu/tutorial_rhythm_beatdetection.html
+- Essentia PyPI wheels: https://pypi.org/project/essentia/
+- Essentia license/repository: https://github.com/MTG/essentia
+- MIREX 2026 Beat Tracking: https://music-ir.org/mirex/wiki/2026:Audio_Beat_Tracking
+- MIREX 2006 beat-level ambiguity: https://www.music-ir.org/mirex/wiki/2006:Audio_Beat_Tracking
+
+## 구현 상태
+- 문서 재검토 및 설계 기록 완료.
+- 다중 대역 진단 모듈과 테스트 및 GUI 표시의 구현/검증 상태는 WORK_LOG 후속 완료 기록에서 갱신한다.
