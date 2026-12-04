@@ -147,6 +147,20 @@ class Worker(QThread):
                                 f", 대역ACF>0.10 {band_match.get('supported_band_count', 0)}/4"
                                 f", 대역정렬 {band_match.get('mean_band_alignment', 0.0):.2f}"
                             )
+                            group_values = {key: [] for key in ("2", "3", "4", "8")}
+                            for band_data in band_match.get("bands", {}).values():
+                                hierarchy = band_data.get("metrical_hierarchy", {})
+                                for group, metrics in hierarchy.get("groups", {}).items():
+                                    if group in group_values:
+                                        value = metrics.get("accent_contrast")
+                                        if isinstance(value, (int, float)):
+                                            group_values[group].append(value)
+                            group_text = " ".join(
+                                f"{group}:{sum(values) / len(values):.2f}"
+                                for group, values in group_values.items() if values
+                            )
+                            if group_text:
+                                band_text += f", 박묶음 악센트 대비[{group_text}]"
                         summaries.append(
                             f"{candidate['bpm']:.2f} "
                             f"(ACF {candidate['acf_periodicity']:.3f}, "
