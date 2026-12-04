@@ -3,7 +3,7 @@
 ## Python 버전 정책
 - 프로젝트의 최소 요구 버전은 **Python 3.13 64-bit 이상**이다.
 - Python 3.14 등 상위 버전도 최소 버전 정책에는 포함되지만, 해당 버전에서의 의존성 설치 및 GUI/영상 분석은 실제 환경에서 별도 검증해야 한다.
-- 현재 `run_windows.bat`은 아직 `py -3.13`을 직접 호출한다. 따라서 Python 3.14만 설치된 PC에서는 BAT 실행이 실패할 수 있으며, 이는 문서상 최소 버전 정책과 현재 실행 스크립트 구현의 차이다.
+- `run_windows.bat`은 `py -3`으로 설치된 최신 Python 3 런타임을 선택한 뒤 Python 3.13 이상 및 64-bit 여부를 검사한다. 기존 `.venv`가 조건을 만족하면 재사용하고, 만족하지 않거나 손상된 경우 재생성한다.
 
 ## 증상: 검정 창이 반복해서 열리고 닫힘
 정상 동작이 아니다. 실행 방식, 바로가기/재실행 설정, Python Launcher 및 Python 3.13 이상 설치 상태, 의존성 설치 오류 등을 확인해야 한다. 오류 문구를 확보하기 전에는 원인을 확정하지 않는다.
@@ -18,7 +18,7 @@
 py -0p
 ```
 
-Python 3.13 이상 64-bit 버전이 설치되어 있는지 확인한다. 다만 현재 BAT 실행 경로는 Python 3.13을 요구한다.
+Python 3.13 이상 64-bit 버전이 설치되어 있는지 확인한다. `py -3 --version`으로 Python Launcher가 선택하는 버전도 확인할 수 있다.
 
 ## 3. 배치 파일을 유지한 채 오류 확인
 같은 폴더에서 다음을 실행한다.
@@ -33,7 +33,7 @@ cmd /k run_windows.bat
 프로젝트 폴더에서 아래 명령을 한 줄씩 실행한다.
 
 ```powershell
-py -3.13 -m venv .venv
+py -3 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install --upgrade pip
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 .\.venv\Scripts\python.exe main.py
@@ -55,5 +55,5 @@ PowerShell 실행 정책으로 가상환경 활성화가 차단되면 활성화 
 
 ## 참고
 - 영상 파일 분석에는 FFmpeg가 별도로 필요하다.
-- 현재 배치 파일은 Python Launcher의 `py -3.13`을 사용한다. 따라서 Python 3.13이 없거나 Launcher가 해당 버전을 찾지 못하면 설치 단계에서 실패할 수 있다. Python 3.14 등 상위 버전만 설치된 경우에는 최소 버전 정책에는 부합하지만, BAT의 상위 버전 자동 선택 기능은 아직 구현되지 않았다.
+- 배치 파일은 Python Launcher의 `py -3`으로 최신 Python 3 런타임을 선택한다. 선택된 버전이 3.13 미만이거나 32-bit이면 실행을 중단한다. Python 3.14 등 상위 버전은 최소 버전 조건에 포함되지만, 각 의존성 및 실제 미디어 분석 호환성은 별도 검증이 필요하다.
 - 실행 창이 반복적으로 다시 나타나는 현상은 배치 파일 자체의 정상 동작으로 설계된 것이 아니다. 바로가기나 외부 자동 재실행 설정이 있는지도 확인해야 한다.
