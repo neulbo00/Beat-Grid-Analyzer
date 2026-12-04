@@ -144,7 +144,7 @@ class Worker(QThread):
                         band_text = ""
                         if band_match is not None:
                             band_text = (
-                                f", 대역지지 {band_match.get('supported_band_count', 0)}/4"
+                                f", 대역ACF>0.10 {band_match.get('supported_band_count', 0)}/4"
                                 f", 대역정렬 {band_match.get('mean_band_alignment', 0.0):.2f}"
                             )
                         summaries.append(
