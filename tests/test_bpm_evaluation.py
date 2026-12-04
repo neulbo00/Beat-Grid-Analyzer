@@ -1,0 +1,52 @@
+import unittest
+
+from beatgrid.bpm_evaluation import evaluate_dataset, evaluate_track
+
+
+class BpmEvaluationTests(unittest.TestCase):
+    def test_octave_equivalent_tempo_is_separate_from_exact_tempo(self):
+        result = evaluate_track(
+            {"id": "song-a", "accepted_bpms": [120.0]},
+            {"id": "song-a", "bpm": 60.0},
+        )
+        self.assertFalse(result["tempo_match_2pct"])
+        self.assertTrue(result["octave_equivalent_match_2pct"])
+
+    def test_ambiguous_reference_preserves_multiple_valid_tempos(self):
+        result = evaluate_track(
+            {"id": "song-a", "accepted_bpms": [60.0, 120.0]},
+            {"id": "song-a", "bpm": 120.0},
+        )
+        self.assertTrue(result["tempo_match_2pct"])
+        self.assertEqual(result["accepted_reference_bpms"], [60.0, 120.0])
+
+    def test_beat_time_precision_recall_and_f1(self):
+        result = evaluate_track(
+            {"id": "song-a", "accepted_bpms": [120.0], "beat_times_sec": [0.0, 0.5, 1.0]},
+            {"id": "song-a", "bpm": 120.0, "beat_times_sec": [0.01, 0.51, 1.5]},
+            beat_tolerance_sec=0.07,
+        )
+        self.assertEqual(result["matched_beat_count"], 2)
+        self.assertAlmostEqual(result["beat_precision"], 2 / 3)
+        self.assertAlmostEqual(result["beat_recall"], 2 / 3)
+        self.assertAlmostEqual(result["beat_f1"], 2 / 3)
+
+    def test_dataset_reports_missing_and_unlabelled_ids(self):
+        report = evaluate_dataset(
+            [{"id": "a", "accepted_bpms": [100.0]}, {"id": "b", "accepted_bpms": [120.0]}],
+            [{"id": "a", "bpm": 100.0}, {"id": "c", "bpm": 90.0}],
+        )
+        self.assertEqual(report["missing_prediction_ids"], ["b"])
+        self.assertEqual(report["unlabelled_prediction_ids"], ["c"])
+        self.assertEqual(report["matched_track_count"], 1)
+
+    def test_unsorted_reference_beats_are_rejected(self):
+        with self.assertRaises(ValueError):
+            evaluate_track(
+                {"id": "a", "accepted_bpms": [120.0], "beat_times_sec": [0.5, 0.0]},
+                {"id": "a", "bpm": 120.0, "beat_times_sec": [0.0, 0.5]},
+            )
+
+
+if __name__ == "__main__":
+    unittest.main()
