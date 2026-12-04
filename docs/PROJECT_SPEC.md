@@ -290,3 +290,12 @@
 - 검증 평가는 tempo error와 beat-time error를 분리한다. 후보 BPM의 절반/두 배 관계, 실제 beat timestamp 오차, phase/downbeat 정확도, 곡별/장르별 실패 사례를 기록한다. 음악적 정답이 모호한 곡은 단일 정답을 강제하지 않고 허용된 metrical-level 라벨을 보존한다.
 - 신규 진단의 실패/미지원은 기존 분석 실패로 전파하지 않는다. 기존 BPM, 수동 BPM, 첫 박/Offset, beat_times, 프로젝트 기존 데이터, TC/DF/NDF, TXT/SRT/CSV, 가사/미리보기/번인 경로는 변경하지 않는다.
 - 현재 구현: (1) 기존 ACF + 다중 대역 증거 병렬 기록 및 분석 로그 표시 완료. (2) 정답 라벨 데이터셋 및 평가 도구, (3) 별도 beat tracker 비교 및 metrical hierarchy 실험, (4) 사용자 검수 UI, (5) 정답 검증이 완료된 경우의 자동 추천 기능은 후속 단계다.
+
+
+## BPM 정답 평가 및 음악적 박 위계 진단
+- 평가기는 별도 모듈 `beatgrid/bpm_evaluation.py`와 CLI `tools/evaluate_bpm.py`로 제공한다. 정답 annotation JSONL의 `accepted_bpms`는 복수 허용 BPM을 보존하며, 저장된 `.bga.json` 프로젝트 또는 prediction JSONL과 비교한다.
+- tempo 숫자 일치(2% 기준)와 octave-equivalent(0.5/1/2배) 일치를 별도 지표로 계산한다. beat timestamp와 downbeat timestamp는 각각 허용 오차 기반 1:1 매칭 precision/recall/F1 및 중앙 절대 오차로 분리 평가한다. 기본 beat/downbeat 허용 오차는 70ms이며 변경 가능하다.
+- 신규 다중 대역 진단은 후보별 대역 onset envelope에서 2/3/4/8박 묶음의 악센트 대비 및 묶음 반복성을 계산한다. GUI에는 대역별 평균 악센트 대비를 참고 정보로 표시한다. 이 값은 박자표/다운비트/의도된 음악적 BPM의 확률이나 분류 결과가 아니다.
+- half/base/double 후보를 자동 정렬하거나 하나로 선택하지 않는다. 음악적 BPM의 평가에는 사람이 검수한 accepted BPM, 실제 beat timestamps, 별도 downbeat timestamps 및 모호성 메모를 사용한다.
+- 평가 도구와 metrical hierarchy는 분석기의 기존 BPM/Offset/첫 박/beat_times/TC/출력 경로에 영향을 주지 않는다. 평가 CLI는 분석기와 분리되어 수동 실행한다.
+- 실행 방법과 annotation 포맷은 `docs/BPM_GROUND_TRUTH_EVALUATION.md`를 따른다. 실제 라벨 데이터셋을 확보하기 전에는 새 지표가 기존 BPM 엔진보다 우수하다고 결론 내리지 않는다.
