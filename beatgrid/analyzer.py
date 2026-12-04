@@ -16,6 +16,7 @@ import librosa
 import numpy as np
 
 from .waveform import save_waveform_cache
+from .bpm_validation import analyze_multiband_bpm_candidates
 
 SR = 22050
 HOP = 512
@@ -1152,6 +1153,26 @@ def analyze(
                 "candidates": [],
             }
             first_beat_diagnostics = {"status": "diagnostic_failed"}
+
+        # Supplement the existing single-envelope ACF diagnostics with
+        # independent frequency-band evidence. This must never affect BPM/grid.
+        if bpm_diagnostics and bpm_diagnostics.get("status") == "ok":
+            try:
+                bpm_diagnostics["multi_band"] = analyze_multiband_bpm_candidates(
+                    y[range_start_sample:range_end_sample],
+                    sr,
+                    bpm_diagnostics.get("candidates", []),
+                    HOP,
+                    cancel_check,
+                )
+            except AnalysisCancelled:
+                raise
+            except Exception as multiband_error:
+                bpm_diagnostics["multi_band"] = {
+                    "status": "diagnostic_failed",
+                    "error": str(multiband_error)[:500],
+                    "candidates": [],
+                }
 
         if first_beat < 0 or first_beat >= duration:
             raise ValueError("첫 박 위치는 곡 길이 안의 0초 이상 값이어야 합니다.")
