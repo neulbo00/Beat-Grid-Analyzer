@@ -1716,3 +1716,14 @@
   2. 현재 baseline의 박별 결과를 저장하고 평가 스크립트로 Precision/Recall/F1 및 오검출을 계산한다.
   3. Windows Python 3.13에서 실행 가능한 SVD 후보를 라이선스/CPU 성능/용량 기준으로 조사한다.
   4. 새 후보를 기존 방식과 병렬 비교하고, 검증 전에는 기본 판정 및 출력 동작을 교체하지 않는다.
+
+
+## 2026-12-04 | 작업 시작 기록: BPM 음악적 적합도 검증 확장
+- 사용자 요청: 앞선 BPM 검증 조사/정리 내용을 재검증해 저장소에 기록하고, 설계 방향을 정한 뒤 사용자 추가 승인 없이 개발을 진행한다.
+- 사전 확인: `docs/AI_WORK_PROTOCOL.md`, `docs/WORK_LOG.md`, `docs/PROJECT_SPEC.md`, `beatgrid/analyzer.py`, `beatgrid/gui.py`, `requirements.txt`, `run_windows.bat`, 기존 테스트 폴더를 확인했다.
+- 코드 기준선: 기존 BPM은 분석 구간의 HPSS percussive 오디오에 대한 librosa beat_track 결과다. 기존 shadow 진단은 half-rate onset-strength 단일 envelope의 ACF 후보, 원 BPM/최종 BPM 및 절반·두 배 후보, 4구간 주기성/phase/alignment 지표를 계산하며 BPM/첫 박/beat grid에 피드백하지 않는다. 이를 다중 독립 엔진의 합의로 표현하면 부정확하다.
+- 외부 조사 재검증: Serato Fixed/Flexible, rekordbox Normal/Dynamic/High Precision, Traktor BPM Range/AI-assisted Automatic, djay half/double 및 tap/manual BPM 기능을 공식 문서에서 확인했다. Essentia RhythmExtractor2013은 multi-feature/degara, BPM/ticks/confidence/estimates를 제공하지만 44.1kHz 입력 요구사항이 있고, 현재 PyPI의 공식 wheel 목록에서 Windows wheel을 확인하지 못했다. Essentia는 AGPL-3.0이므로 현 Windows 사용자 배포 경로에 즉시 의존성으로 넣지 않는다.
+- 개발 목적: 기존 ACF 진단을 보존하면서 기존 의존성(librosa/NumPy)만으로 주파수 대역별 onset evidence를 병렬 계산하는 독립 보조 진단을 추가한다. 후보별 band periodicity/alignment/구간 안정성을 보고하되 이를 음악적 BPM 정답 확률 또는 자동 선택 점수로 취급하지 않는다.
+- 변경 예정: 신규 `beatgrid/bpm_validation.py`, 신규 테스트, analyzer 진단 연결(기존 BPM/Offset/grid 불변), GUI 진단 요약, 신규 `docs/BPM_VALIDATION_REVIEW.md`, `docs/PROJECT_SPEC.md`, 본 작업 일지.
+- 영향 경계: 기존 raw/final BPM 추정, 수동 BPM override, 첫 박/Offset, beat_times, 프로젝트의 기존 데이터 필드, TC/DF/NDF, TXT/SRT/CSV, 가사/미리보기/번인 결과를 변경하지 않는다. 진단 실패는 기존 분석을 실패시키지 않는다.
+- 검증 계획: 신규 함수의 합성 리듬 테스트(고정 BPM, half/double ambiguity, 무음/짧은 신호/잘못된 입력), Python 구문 및 단위 테스트, GitHub 재조회로 연결 경로 확인. 이 환경에서 Windows GUI/실제 미디어/장시간 영상 성능은 직접 검증할 수 없으므로 미검증으로 기록한다.
