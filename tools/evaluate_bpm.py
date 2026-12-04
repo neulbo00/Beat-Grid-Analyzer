@@ -36,8 +36,13 @@ def _read_predictions(path: Path) -> list[dict]:
             if not isinstance(payload, dict) or not isinstance(payload.get("analysis"), dict):
                 raise ValueError(f"Invalid analysis project: {project_path}")
             analysis = payload["analysis"]
-            if "path" not in analysis or "bpm" not in analysis or "beat_times" not in analysis:
-                raise ValueError(f"Analysis project is missing required fields: {project_path}")
+            if (
+                not isinstance(analysis.get("path"), str)
+                or not analysis["path"].strip()
+                or "bpm" not in analysis
+                or not isinstance(analysis.get("beat_times"), list)
+            ):
+                raise ValueError(f"Analysis project is missing valid path/BPM/beat_times: {project_path}")
             records.append({
                 "id": Path(analysis.get("path", project_path.stem)).name,
                 "bpm": analysis["bpm"],
@@ -49,8 +54,13 @@ def _read_predictions(path: Path) -> list[dict]:
         if not isinstance(payload, dict) or not isinstance(payload.get("analysis"), dict):
             raise ValueError(f"Invalid analysis project: {path}")
         analysis = payload["analysis"]
-        if "path" not in analysis or "bpm" not in analysis or "beat_times" not in analysis:
-            raise ValueError(f"Analysis project is missing required fields: {path}")
+        if (
+            not isinstance(analysis.get("path"), str)
+            or not analysis["path"].strip()
+            or "bpm" not in analysis
+            or not isinstance(analysis.get("beat_times"), list)
+        ):
+            raise ValueError(f"Analysis project is missing valid path/BPM/beat_times: {path}")
         return [{
             "id": Path(analysis.get("path", path.stem)).name,
             "bpm": analysis["bpm"],
