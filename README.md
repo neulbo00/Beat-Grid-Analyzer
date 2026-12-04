@@ -114,7 +114,7 @@ Windows용 음원·동영상 BPM 분석 및 가사지 박자표 제작 도구입
 
 - 최소 요구 버전: **Python 3.13 64-bit 이상**
 - Python 3.14 등 상위 버전도 프로젝트의 최소 버전 정책 범위에 포함한다. 다만 Python 버전별 의존성 설치 및 GUI/미디어 분석 호환성은 별도 실기동 검증이 필요하다.
-- **현재 `run_windows.bat`은 구현상 Python 3.13을 직접 지정**하고 있으므로, 3.14만 설치된 환경에서는 BAT가 실행되지 않는다. 상위 버전 자동 선택은 실행 스크립트의 후속 변경 사항이다.
+- `run_windows.bat`은 Python Launcher의 `py -3`으로 설치된 최신 Python 3 런타임을 선택한 뒤, Python 3.13 이상 및 64-bit 여부를 확인한다. 조건에 맞지 않으면 실행을 중단한다.
 
 ## 주요 기능
 
@@ -148,7 +148,7 @@ Windows용 음원·동영상 BPM 분석 및 가사지 박자표 제작 도구입
 ### 설치
 
 1. 저장소를 다운로드하거나 Git으로 복제합니다.
-2. Python 3.13 64-bit 이상을 설치합니다. 단, 현재 `run_windows.bat`은 Python 3.13을 직접 호출하므로 3.14만 설치된 환경에서는 실행 스크립트 변경이 별도로 필요합니다.
+2. Python 3.13 64-bit 이상을 설치합니다. BAT는 설치된 최신 Python 3 런타임을 선택하고 최소 버전을 검사합니다.
 3. 동영상 분석이 필요하면 FFmpeg를 설치하고 PATH에 등록합니다.
 4. 프로젝트 폴더에서 `run_windows.bat`을 실행합니다.
 
@@ -157,7 +157,7 @@ Windows용 음원·동영상 BPM 분석 및 가사지 박자표 제작 도구입
 ### 수동 실행
 
 ```powershell
-py -3.13 -m venv .venv
+py -3 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install --upgrade pip
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 .\.venv\Scripts\python.exe main.py
