@@ -2,7 +2,11 @@ import unittest
 
 import numpy as np
 
-from beatgrid.bpm_validation import score_multiband_candidates
+from beatgrid.bpm_validation import (
+    BpmValidationCancelled,
+    analyze_multiband_bpm_candidates,
+    score_multiband_candidates,
+)
 
 
 class MultiBandBpmEvidenceTests(unittest.TestCase):
@@ -49,6 +53,28 @@ class MultiBandBpmEvidenceTests(unittest.TestCase):
         )
         self.assertEqual(result["status"], "no_feature_activity")
         self.assertEqual(result["candidates"], [])
+
+    def test_audio_analysis_builds_band_envelopes(self):
+        sr = 22050
+        duration = 8.0
+        audio = np.zeros(int(sr * duration), dtype=np.float32)
+        beat_period = int(sr * 0.5)
+        pulse = np.hanning(81).astype(np.float32)
+        for start in range(0, len(audio) - len(pulse), beat_period):
+            audio[start:start + len(pulse)] += pulse
+        result = analyze_multiband_bpm_candidates(
+            audio, sr, [{"bpm": 120.0}], hop_length=512
+        )
+        self.assertEqual(result["status"], "ok")
+        self.assertEqual(result["candidate_count"], 1)
+        self.assertGreaterEqual(result["candidates"][0]["supported_band_count"], 1)
+
+    def test_cancel_request_raises_diagnostic_cancel_exception(self):
+        envelope = self.make_pulse_envelope()
+        with self.assertRaises(BpmValidationCancelled):
+            score_multiband_candidates(
+                {"low": envelope}, 100.0, [{"bpm": 120.0}], cancel_check=lambda: True
+            )
 
     def test_invalid_frame_rate_is_rejected(self):
         result = score_multiband_candidates({"low": np.ones(100)}, 0.0, [{"bpm": 120.0}])
