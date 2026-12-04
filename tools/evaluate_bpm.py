@@ -3,7 +3,10 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from beatgrid.bpm_evaluation import evaluate_dataset
 
@@ -24,7 +27,7 @@ def _read_jsonl(path: Path) -> list[dict]:
 def main() -> int:
     parser = argparse.ArgumentParser(description="Evaluate BPM and beat-time predictions against reviewed annotations.")
     parser.add_argument("--reference", required=True, type=Path, help="Reference annotation JSONL")
-    parser.add_argument("--prediction", required=True, type=Path, help="Prediction JSONL")
+    parser.add_argument("--prediction", required=True, type=Path, help="Prediction JSONL, one .bga.json project, or a directory of projects")
     parser.add_argument("--output", type=Path, help="Optional JSON report path")
     parser.add_argument("--tolerance-ms", type=float, default=70.0, help="Beat match tolerance in milliseconds (default: 70)")
     args = parser.parse_args()
@@ -33,7 +36,7 @@ def main() -> int:
     try:
         report = evaluate_dataset(
             _read_jsonl(args.reference),
-            _read_jsonl(args.prediction),
+            _read_predictions(args.prediction),
             beat_tolerance_sec=args.tolerance_ms / 1000.0,
         )
     except (OSError, ValueError, KeyError, TypeError) as error:
