@@ -47,6 +47,7 @@ class MultiBandBpmEvidenceTests(unittest.TestCase):
         )
         self.assertEqual([item["bpm"] for item in result["candidates"]], [60.0, 120.0, 240.0])
         self.assertEqual(candidates, original)
+        expected_groups = {60.0: "2", 120.0: "4", 240.0: "8"}
         for item in result["candidates"]:
             hierarchy = item["bands"]["low"]["metrical_hierarchy"]
             self.assertIn(hierarchy["status"], {"ok", "insufficient_data"})
@@ -54,6 +55,9 @@ class MultiBandBpmEvidenceTests(unittest.TestCase):
                 self.assertTrue(set(hierarchy["groups"]).issubset({"2", "3", "4", "8"}))
                 for group in hierarchy["groups"].values():
                     self.assertTrue(np.isfinite(group["accent_contrast"]))
+                expected = expected_groups[item["bpm"]]
+                if expected in hierarchy["groups"]:
+                    self.assertGreater(hierarchy["groups"][expected]["accent_contrast"], 0.05)
 
     def test_does_not_mutate_input_candidates(self):
         candidates = [{"bpm": 100.0, "sources": ["baseline"]}]
