@@ -1768,3 +1768,31 @@
 - 변경 예정: 신규 beatgrid/bpm_evaluation.py, tools/evaluate_bpm.py, annotation schema/example 문서, bpm_validation.py와 테스트 확장, 프로젝트 명세 및 작업 일지.
 - 영향 경계: 기존 BPM/Offset/첫 박/beat_times/TC/프로젝트 기존 스키마/출력 파일은 변경하지 않는다. 새 metrical evidence는 bpm_diagnostics.multi_band의 선택적 진단 필드로만 추가한다. 평가 CLI는 별도 수동 실행 도구로 분석 파이프라인과 분리한다.
 - 검증 계획: synthetic beat/downbeat annotations로 exact/octave tempo 및 beat-time metric, annotation validation, ambiguity handling, metrical accent periodicity, 기존 후보 순서/값 불변성을 테스트한다. 실제 라벨 데이터 및 Windows GUI/BAT 실기동은 별도 미검증으로 명시한다.
+
+
+## 2026-12-04 | 작업 완료 기록: 정답 평가 도구 및 음악적 박 위계 진단 2차
+- 재검증 결과: 기존 multi-band BPM 진단은 반복 주기/위상 정렬만을 제공하며 음악적 metrical level 또는 실제 beat/downbeat 정답을 평가하지 않았다. 이를 보완하되 단일 BPM을 자동 선택하지 않는 설계를 유지했다.
+- 구현 변경:
+  - `beatgrid/bpm_validation.py`: 각 기존 BPM 후보와 주파수 대역별 envelope에서 2/3/4/8박 묶음의 시작 악센트 대비와 묶음 주기성을 계산하는 `metrical_hierarchy`를 추가했다.
+  - `beatgrid/gui.py`: 후보 로그에 대역 평균 악센트 대비를 `박묶음 악센트 대비[2:... 3:... 4:... 8:...]` 형식으로 표시한다. 값은 관측 근거이며 마디/박자표/음악적 BPM 판정 확률이 아니다.
+  - 신규 `beatgrid/bpm_evaluation.py`: 복수 허용 정답 BPM을 지원하고 exact tempo match와 0.5/1/2배 octave-equivalent match를 분리 계산한다. beat timestamp와 downbeat timestamp는 별도 1:1 tolerance matching으로 precision/recall/F1 및 median absolute error를 산출한다. 데이터셋 집계와 누락/미라벨 ID도 보고한다.
+  - 신규 `tools/evaluate_bpm.py`: reference JSONL과 prediction JSONL, 단일 `.bga.json`, 또는 `.bga.json` 프로젝트 폴더를 평가한다. 원본 미디어 basename을 ID로 사용한다.
+  - 신규 `evaluate_bpm_windows.bat`: 기존 `run_windows.bat`이 만든 `.venv`를 재사용해 평가 CLI를 실행한다. 기존 실행 BAT는 수정하지 않았다.
+  - 신규 `docs/BPM_GROUND_TRUTH_EVALUATION.md`, `docs/examples/bpm_reference.example.jsonl`: 정답 annotation 포맷, 모호한 BPM 라벨, 실행법, 지표 해석 및 주의사항을 기록했다.
+  - 신규 `tests/test_bpm_evaluation.py`: octave ambiguity, 복수 정답, beat/downbeat metric, 누락 ID, 저장 프로젝트 단일 파일/폴더 로딩, 잘못 정렬된 timestamp 검증 테스트를 추가했다. `tests/test_bpm_validation.py`에는 2/3/4/8박 악센트 구조 테스트를 추가했다.
+  - `docs/PROJECT_SPEC.md`, `docs/BPM_VALIDATION_REVIEW.md`에 설계 및 구현 상태를 반영했다.
+- 격리 검증:
+  - 현재 분석 환경 Python 3.13.5에서 평가 지표 핵심 로직을 격리 실행해 octave-equivalent, 복수 허용 BPM, beat precision/recall/F1, downbeat 분리, 누락 ID, 정렬 오류 등 6개 시나리오를 확인했다.
+  - 저장 프로젝트 단일 파일 및 폴더에서 basename/BPM/beat_times를 추출하는 흐름을 합성 프로젝트 JSON으로 확인했다.
+  - Python 3.13.5 + 설치된 librosa/NumPy에서 합성 오디오의 4개 대역 spectral-flux 추출을 실행했다. 64프레임 청크와 기본 2048프레임 청크의 결과 배열 길이가 같고 값 차이가 네 대역 모두 0.0임을 확인했다.
+  - 120 BPM/4박 악센트 합성 envelope에서 60/120/240 후보가 각각 2/4/8박 묶음에서 양의 악센트 대비를 보이는지 확인했다. 이는 후보가 모두 음악적으로 해석될 수 있는 이유를 보여주는 예시이며 특정 후보의 우월성 증거는 아니다.
+  - 실제 GitHub 파일을 재조회해 신규 CLI loader, evaluator, GUI 표시, 문서 및 테스트 파일 반영을 확인했다.
+- 미검증 및 남은 위험:
+  - GitHub 원격 저장소의 전체 unittest discovery를 직접 실행한 것은 아니다. 테스트 케이스를 추가했고 핵심 로직은 격리 실행했지만, 실제 저장소 전체 테스트 스위트 통과로 표현하지 않는다.
+  - Windows에서 `evaluate_bpm_windows.bat` 및 GUI를 실제 실행하지 않았다. 사용자 PC의 `.venv`와 BAT 실기동은 동기화 후 확인이 필요하다.
+  - 실제 사람이 검수한 음원/beat/downbeat annotation 데이터셋이 없으므로 기존 BPM보다 정확하다는 결론은 아직 낼 수 없다.
+  - metrical hierarchy는 악센트 반복 휴리스틱이다. syncopation, 약박 악센트, 3박/복합박, 템포 변화, 비트가 아닌 반복 패턴에 영향을 받을 수 있으며 자동 BPM 선택에는 연결하지 않았다.
+  - 저장된 `.bga.json` 프로젝트에는 현재 downbeat 전용 배열이 없으므로 downbeat 평가는 prediction JSONL에 downbeat_times_sec를 넣었을 때만 수행된다.
+- 기존 기능 보호: 기존 BPM/raw BPM/사용자 override/Offset/첫 박/beat_times/beat_count/프로젝트 스키마/TC/DF-NDF/TXT/SRT/CSV/가사/미리보기/번인 계산 경로는 변경하지 않았다. 신규 metrical evidence는 선택적 bpm_diagnostics 하위 데이터이며 evaluation CLI는 별도 실행이다.
+- 주요 커밋: 작업 시작 기록 `2976c1f22d0553f876750a2721a97779b4be52ad`; 평가/박 위계 구현 `21185b51fe686a945fda1256ddd320178d51ef43`, `1ea3f74f3b354fbddafa4eae49b0fb1d4caafe5f`; CLI 및 GUI `4104d52f71815ff1a7da1ea09af2e54f6bd943f5`, `184eb926bd387b664df171cefa46f9a4f2873f62`; 설계/사용법 문서 `d9b42735dc65beecb333312a1eda75f6e2f50222`, `5d3edba053327fedca6055dc539f97efb5faacab`, `12a8b5cfab3e831764402907b72296bb6fef5aff`; Windows 실행 도구 `3d0c2a2977f110db42d80a5bc6a4ca0374632e5f`; 테스트 추가 `c89884dafab70914c001ee2d2d17c16dbdda86a3`, `1ad035d417ab6ecae015e66a4094b2e47ec9abf0`.
+- 다음 작업: 사용자가 검수한 음원 몇 곡으로 reference JSONL을 만들고 프로젝트 폴더를 평가 CLI에 넣어 기존 BPM, beat-time, downbeat 결과를 비교한다. 라벨 데이터가 쌓이면 지표를 근거로 metrical-level 판단 로직을 보정하되, 자동 BPM 교체는 별도 검증 전까지 보류한다.
