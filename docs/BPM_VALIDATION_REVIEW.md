@@ -88,3 +88,12 @@
 - GUI 분석 로그에는 기존 ACF 지표와 함께 대역 ACF 지지 개수(ACF>0.10) 및 평균 대역 정렬값을 보조 표시한다. 이 수치는 정답 확률이 아니며 후보를 자동 정렬/선택하지 않는다.
 - 6개 신규 단위 테스트를 Python 3.13.5 환경에서 실행해 통과시켰다. 테스트는 합성 펄스, half/double 후보 보존, 입력 불변성, 무음/짧은 입력, 오디오 spectral-flux 추출, 취소, 잘못된 frame rate를 확인한다.
 - 전체 저장소 회귀 테스트, 실제 사용자 음원, Windows GUI/BAT, 장시간 영상 성능은 미검증이다.
+
+
+## 2026-12-04 추가 개발: 정답 평가 및 박 위계 관측
+- 신규 `beatgrid/bpm_evaluation.py`는 복수 허용 BPM을 보존해 exact tempo match와 octave-equivalent match를 분리한다. 실제 beat timestamps와 downbeat timestamps는 각각 1:1 tolerance matching으로 precision/recall/F1 및 median absolute error를 계산한다.
+- 신규 `tools/evaluate_bpm.py`는 annotation JSONL을 받아 prediction JSONL, 단일 `.bga.json`, 또는 `.bga.json` 프로젝트 폴더를 평가한다. 기본 시간 허용 오차는 70ms다.
+- 신규 `docs/BPM_GROUND_TRUTH_EVALUATION.md` 및 `docs/examples/bpm_reference.example.jsonl`에 라벨 포맷과 실행법을 기록했다. 정답 `id`는 원본 미디어 basename과 일치시킨다.
+- `bpm_validation.py`는 후보별로 2/3/4/8박 묶음의 악센트 대비와 묶음 주기성을 계산한다. GUI 로그에 대역 평균 악센트 대비를 표시한다. 이 수치는 음악적 BPM 분류 확률이 아니며 자동 후보 선택에 사용하지 않는다.
+- 합성 데이터로 평가 지표와 octave ambiguity, beat/downbeat 분리, 누락 ID 및 라벨 정렬 검증 시나리오를 확인했다. 120 BPM의 4박 악센트 펄스에서 60/120/240 BPM 후보가 각각 2/4/8박 묶음에서 악센트 대비를 보일 수 있음을 확인했다. 이 현상 자체가 배수 BPM을 음향 지표만으로 단일 정답으로 결정하면 안 된다는 점을 보여준다.
+- 실제 검수 음원 annotation은 아직 제공되지 않았으므로 현실 음원의 정확도/일반화는 미검증이다. 전체 저장소 테스트와 Windows BAT/GUI 실기동도 이 환경에서는 미실행이다.
