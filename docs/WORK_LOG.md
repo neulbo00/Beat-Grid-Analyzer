@@ -1856,3 +1856,13 @@
 - 검증 한계: 문서 정합성 확인이며 Windows BAT/GUI 실기동, 전체 테스트 스위트, 실제 음원 BPM 정확도 검증은 수행하지 않았다.
 - 작업 전 기록 커밋: `7af30e0a465ab03c65fb50d828baf8e3321c5ab6`.
 - 문서 반영 커밋: PROJECT_SPEC `31e28ab28d513c0a081fa0e3273065d003d86e17`, README `886196ca7ad1fc6bce7b71d996b760ea0985a781`.
+
+
+## 2026-12-05 | 작업 시작 기록: 분석 설정 영역 기본 접힘 UI
+
+- 사용자 요청: 메인 분석기 화면에서 분석 설정 영역이 기본 디폴트값 중심이므로, 프로그램 실행 시 설정 영역을 접은 상태로 표시해 아래쪽 박 검수/파형 영역의 화면 공간을 확보한다.
+- 사전 확인: `docs/AI_WORK_PROTOCOL.md`, 최신 `docs/WORK_LOG.md`, `beatgrid/gui.py`, `beatgrid/version.py`, `README.md`, `docs/PROJECT_SPEC.md`를 확인한다. 현재 MainWindow 우측 상단에 '분석 설정' QGroupBox가 항상 펼쳐져 있고, '현재 BPM/Offset/분석 구간을 파일 폴더의 bpm.json에 저장' 체크박스도 설정 영역 바깥에 배치되어 있다.
+- 구현 방향: 설정 제목을 누르면 펼치고 접을 수 있는 토글 UI를 추가한다. 실행 직후에는 접힌 상태로 시작한다. 기존 분석 설정 위젯과 기본값, bpm.json 저장 체크박스는 설정 내용 컨테이너 안에 배치해 함께 접히도록 한다.
+- 보호 범위: BPM/Offset/분석 구간/보컬 민감도/최소 유지 박 수/TC fallback/SRT 시간 기준의 기본값과 분석 전달값은 변경하지 않는다. 분석 실행, 파일별 override, 프로젝트 데이터, 파형/박 검수, 로그, 가사, 미리보기, 번인 동작은 변경하지 않는다. 접기/펼치기는 UI 표시 상태만 제어한다.
+- 변경 예정: `beatgrid/gui.py`, `beatgrid/version.py`, `README.md`, `docs/PROJECT_SPEC.md`, 본 작업 일지.
+- 검증 계획: 기존 설정 위젯 생성 및 기본값/Worker 전달 경로가 유지되는지 소스 수준에서 비교하고, 토글 초기 상태/표시 연결/체크박스 포함 여부를 확인한다. Python 구문 검사를 수행하고 GitHub에서 변경 파일을 다시 읽어 검증한다. 이 환경에서는 Windows PySide6 GUI 실기동을 수행할 수 없으므로 실제 화면 높이 및 클릭 동작은 사용자 PC 확인 항목으로 남긴다.
