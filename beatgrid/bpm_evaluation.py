@@ -149,11 +149,17 @@ def evaluate_dataset(references: list[dict], predictions: list[dict], beat_toler
     tempo_values = [item["tempo_relative_error"] for item in per_track]
     octave_values = [item["octave_equivalent_relative_error"] for item in per_track]
     beat_rows = [item for item in per_track if item["beat_time_evaluated"]]
+    downbeat_rows = [item for item in per_track if item.get("downbeat_time_evaluated")]
     total_matches = sum(item["matched_beat_count"] for item in beat_rows)
     total_reference = sum(item["reference_beat_count"] for item in beat_rows)
     total_predicted = sum(item["predicted_beat_count"] for item in beat_rows)
     precision = total_matches / total_predicted if total_predicted else 0.0
     recall = total_matches / total_reference if total_reference else 0.0
+    total_downbeat_matches = sum(item["matched_downbeat_count"] for item in downbeat_rows)
+    total_reference_downbeats = sum(item["reference_downbeat_count"] for item in downbeat_rows)
+    total_predicted_downbeats = sum(item["predicted_downbeat_count"] for item in downbeat_rows)
+    downbeat_precision = total_downbeat_matches / total_predicted_downbeats if total_predicted_downbeats else 0.0
+    downbeat_recall = total_downbeat_matches / total_reference_downbeats if total_reference_downbeats else 0.0
     return {
         "schema": "beat-grid-bpm-evaluation-v1",
         "beat_tolerance_sec": float(beat_tolerance_sec),
@@ -169,6 +175,10 @@ def evaluate_dataset(references: list[dict], predictions: list[dict], beat_toler
             "micro_beat_precision": precision if beat_rows else None,
             "micro_beat_recall": recall if beat_rows else None,
             "micro_beat_f1": (2 * precision * recall / (precision + recall)) if precision + recall else 0.0 if beat_rows else None,
+            "downbeat_time_track_count": len(downbeat_rows),
+            "micro_downbeat_precision": downbeat_precision if downbeat_rows else None,
+            "micro_downbeat_recall": downbeat_recall if downbeat_rows else None,
+            "micro_downbeat_f1": (2 * downbeat_precision * downbeat_recall / (downbeat_precision + downbeat_recall)) if downbeat_precision + downbeat_recall else 0.0 if downbeat_rows else None,
         },
         "tracks": per_track,
     }
