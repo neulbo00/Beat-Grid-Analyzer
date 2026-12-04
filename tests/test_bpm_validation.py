@@ -63,7 +63,7 @@ class MultiBandBpmEvidenceTests(unittest.TestCase):
         for start in range(0, len(audio) - len(pulse), beat_period):
             audio[start:start + len(pulse)] += pulse
         result = analyze_multiband_bpm_candidates(
-            audio, sr, [{"bpm": 120.0}], hop_length=512
+            audio, sr, [{"bpm": 120.0}], hop_length=512, chunk_frames=64
         )
         self.assertEqual(result["status"], "ok")
         self.assertEqual(result["candidate_count"], 1)
