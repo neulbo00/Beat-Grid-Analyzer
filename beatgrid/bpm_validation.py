@@ -134,7 +134,6 @@ def _extract_multiband_envelopes(
     half_sr = sr / 2.0
     n_fft = 2048
     frame_count = 1 + len(half_rate_audio) // hop_length
-    padded = np.pad(half_rate_audio, (n_fft // 2, n_fft // 2))
     frequencies = librosa.fft_frequencies(sr=int(half_sr), n_fft=n_fft)
     masks = {
         name: (frequencies >= low) & (frequencies < high)
@@ -150,9 +149,15 @@ def _extract_multiband_envelopes(
     for frame_start in range(0, frame_count, chunk_frames):
         _check_cancel(cancel_check)
         frame_end = min(frame_start + chunk_frames, frame_count)
-        sample_start = frame_start * hop_length
-        sample_end = (frame_end - 1) * hop_length + n_fft
-        audio_chunk = padded[sample_start:sample_end]
+        sample_start = frame_start * hop_length - n_fft // 2
+        sample_end = (frame_end - 1) * hop_length + n_fft // 2
+        source_start = max(0, sample_start)
+        source_end = min(len(half_rate_audio), sample_end)
+        audio_chunk = half_rate_audio[source_start:source_end]
+        audio_chunk = np.pad(
+            audio_chunk,
+            (max(0, -sample_start), max(0, sample_end - len(half_rate_audio))),
+        )
         spectrum = np.abs(librosa.stft(
             audio_chunk,
             n_fft=n_fft,
