@@ -284,7 +284,7 @@
 ## BPM 음악적 적합도 검증 확장
 - 기존 BPM 추정은 분석 구간의 HPSS percussive 오디오를 librosa beat_track에 입력해 얻는다. 기존 shadow 진단은 half-rate onset-strength 단일 envelope의 ACF 및 원/최종 BPM과 절반·두 배 후보, 4구간 주기성·onset 정렬·위상 안정성을 관찰한다. 이는 독립 엔진 투표나 음악적 BPM 정답 판정이 아니다.
 - BPM 검증은 다음 축을 구분한다: (A) 기존 onset 주기성 진단, (B) 신규 주파수 대역별 다중 특징 진단, (C) 실제 beat-time/phase 정확도 평가, (D) 음악적 metrical-level 해석. A와 B의 신호 점수는 음악적 BPM 확률로 표현하지 않는다.
-- 신규 다중 특징 진단은 기존 librosa/NumPy 의존성만 사용하고 저역·저중역·중고역·고역 spectral-flux onset envelope를 독립 산출해 후보별 주기성/위상 정렬/구간 일관성을 기록한다. 기존 ACF 후보 집합과 함께 읽을 수 있도록 진단 데이터에 추가하되 후보 순위를 기존 결과와 혼합하거나 기존 BPM을 변경하지 않는다.
+- 신규 다중 특징 진단은 기존 librosa/NumPy 의존성만 사용하고 저역(30–160Hz)·저중역(160–500Hz)·중고역(500–2000Hz)·고역(2000–5000Hz) spectral-flux onset envelope를 독립 산출해 후보별 주기성/위상 정렬/구간 일관성을 기록한다. 각 대역 ACF 0.10 초과 개수는 초기 휴리스틱 기준이며 정답 확률이 아니다. STFT는 청크 단위로 처리해 전체 스펙트럼을 메모리에 한꺼번에 보관하지 않는다. 기존 ACF 후보 집합과 함께 읽을 수 있도록 진단 데이터에 추가하되 후보 순위를 기존 결과와 혼합하거나 기존 BPM을 변경하지 않는다.
 - 절반/두 배 BPM은 단순 오류가 아니라 음악적 metrical-level 선택일 수 있으므로 관련 후보를 함께 제시한다. 다중 대역 증거가 일치해도 음악적 박의 기준 수준을 확정하지 않는다. 향후 사용자 정답 라벨, downbeat/bar annotation, listener tapping 또는 검수한 beat times를 통해 평가한다.
 - Essentia RhythmExtractor2013은 multi-feature beat tracking 비교 대상으로 문서화하되, Windows 공식 wheel 부재 및 AGPL-3.0 라이선스 검토 때문에 현재 Windows 배포 의존성으로 추가하지 않는다. Python 3.13+ 호환성은 패키지 버전별 실기동 확인 전까지 미확정이다.
 - 검증 평가는 tempo error와 beat-time error를 분리한다. 후보 BPM의 절반/두 배 관계, 실제 beat timestamp 오차, phase/downbeat 정확도, 곡별/장르별 실패 사례를 기록한다. 음악적 정답이 모호한 곡은 단일 정답을 강제하지 않고 허용된 metrical-level 라벨을 보존한다.
