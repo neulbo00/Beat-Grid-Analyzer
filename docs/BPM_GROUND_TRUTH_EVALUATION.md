@@ -27,19 +27,19 @@ UTF-8 JSON Lines 형식이며 한 줄에 한 트랙의 JSON 객체를 둔다.
 분석기에서 저장한 `.bga.json` 프로젝트 파일이 들어 있는 폴더를 지정한다. 프로젝트의 `analysis.path` 파일명을 정답 `id`와 일치시킨다.
 
 ```bat
-evaluate_bpm_windows.bat --reference labels.jsonl --prediction "D:\project\\output_timecodes" --output report.json
+evaluate_bpm_windows.bat --reference labels.jsonl --prediction "D:\project\output_timecodes" --output report.json
 ```
 
 또는 명령 프롬프트/PowerShell에서 직접 실행할 수 있다.
 
 ```powershell
- .venv\Scripts\python.exe tools\evaluate_bpm.py --reference labels.jsonl --prediction "D:\project\\output_timecodes" --output report.json
+.venv\Scripts\python.exe tools\evaluate_bpm.py --reference labels.jsonl --prediction "D:\project\output_timecodes" --output report.json
 ```
 
 단일 프로젝트 파일도 지정할 수 있다.
 
 ```bat
-evaluate_bpm_windows.bat --reference labels.jsonl --prediction "D:\project\\song01_분석프로젝트.bga.json"
+evaluate_bpm_windows.bat --reference labels.jsonl --prediction "D:\project\song01_분석프로젝트.bga.json"
 ```
 
 ### 방법 B: 예측 JSONL 사용
