@@ -18,10 +18,13 @@ BANDS = (
 )
 
 
+class BpmValidationCancelled(Exception):
+    """Raised when supplementary BPM diagnostics are cancelled."""
+
+
 def _check_cancel(cancel_check):
     if cancel_check is not None and cancel_check():
-        from .analyzer import AnalysisCancelled
-        raise AnalysisCancelled("다중 대역 BPM 진단이 취소되었습니다.")
+        raise BpmValidationCancelled("다중 대역 BPM 진단이 취소되었습니다.")
 
 
 def _normalized_acf(values: np.ndarray, lag: int) -> float:
@@ -113,6 +116,7 @@ def score_multiband_candidates(
         "frame_rate": float(frame_rate),
         "band_definitions_hz": {name: [low, high] for name, low, high in BANDS},
         "candidate_count": len(results),
+        "support_periodicity_threshold": 0.10,
         "candidates": results,
         "interpretation": "대역별 반복성과 위상 정렬 참고값입니다. half/double 및 마디 수준은 별도 음악적 검증이 필요합니다.",
     }
