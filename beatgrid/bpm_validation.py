@@ -53,6 +53,53 @@ def _phase_alignment(values: np.ndarray, lag: float, scale: float) -> float:
     return float(best / scale)
 
 
+def _metrical_hierarchy(values: np.ndarray, lag: float, scale: float) -> dict:
+    """Measure accent periodicity/contrast at several beat-group sizes."""
+    if len(values) < 16 or lag <= 1.0:
+        return {"status": "insufficient_data", "groups": {}}
+    count = max(4, int((len(values) - lag) / lag))
+    best_strength = -1.0
+    best_samples = np.array([], dtype=np.float64)
+    best_phase = 0.0
+    for phase_index in range(32):
+        phase = phase_index * lag / 32.0
+        positions = np.rint(phase + np.arange(count) * lag).astype(int)
+        valid = (positions >= 0) & (positions < len(values))
+        samples = np.maximum(values[positions[valid]], 0.0)
+        if len(samples) and float(np.mean(samples)) > best_strength:
+            best_strength = float(np.mean(samples))
+            best_samples = samples
+            best_phase = phase
+    if len(best_samples) < 4:
+        return {"status": "insufficient_data", "groups": {}}
+    groups = {}
+    for beats_per_group in (2, 3, 4, 8):
+        starts = best_samples[::beats_per_group]
+        other_values = [
+            value
+            for index, value in enumerate(best_samples)
+            if index % beats_per_group != 0
+        ]
+        if len(starts) < 2 or not other_values:
+            continue
+        group_mean = float(np.mean(starts))
+        other_mean = float(np.mean(other_values))
+        contrast = (group_mean - other_mean) / max(float(np.max(best_samples)), 1e-9)
+        groups[str(beats_per_group)] = {
+            "accent_contrast": contrast,
+            "group_start_mean": group_mean,
+            "other_beat_mean": other_mean,
+            "group_start_periodicity": _normalized_acf(best_samples, beats_per_group),
+        }
+    return {
+        "status": "ok" if groups else "insufficient_data",
+        "phase_frames": best_phase,
+        "sampled_beat_count": int(len(best_samples)),
+        "groups": groups,
+        "interpretation": "악센트의 박 묶음 반복성 참고값이며 박자표/다운비트/음악적 BPM 판정 확률이 아닙니다.",
+    }
+
+
 def score_multiband_candidates(
     envelopes: dict[str, np.ndarray],
     frame_rate: float,
@@ -99,6 +146,7 @@ def score_multiband_candidates(
                 "phase_alignment": alignment,
                 "segment_periodicity": segment_scores,
                 "segment_spread": float(np.std(segment_scores)) if segment_scores else None,
+                "metrical_hierarchy": _metrical_hierarchy(signal, lag_float, scale),
             }
         periodicities = [item["periodicity"] for item in band_results.values()]
         alignments = [item["phase_alignment"] for item in band_results.values()]
