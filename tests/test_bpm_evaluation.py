@@ -1,5 +1,9 @@
+import json
+import tempfile
 import unittest
+from pathlib import Path
 
+from tools.evaluate_bpm import _read_predictions
 from beatgrid.bpm_evaluation import evaluate_dataset, evaluate_track
 
 
@@ -57,6 +61,22 @@ class BpmEvaluationTests(unittest.TestCase):
         self.assertEqual(report["missing_prediction_ids"], ["b"])
         self.assertEqual(report["unlabelled_prediction_ids"], ["c"])
         self.assertEqual(report["matched_track_count"], 1)
+
+    def test_saved_project_file_is_loaded_as_prediction(self):
+        payload = {
+            "analysis": {
+                "path": "/media/song-a.wav",
+                "bpm": 123.0,
+                "beat_times": [0.1, 0.59, 1.08],
+            }
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            project = Path(directory) / "song-a_분석프로젝트.bga.json"
+            project.write_text(json.dumps(payload), encoding="utf-8")
+            result = _read_predictions(project)
+        self.assertEqual(result[0]["id"], "song-a.wav")
+        self.assertEqual(result[0]["bpm"], 123.0)
+        self.assertEqual(result[0]["beat_times_sec"], [0.1, 0.59, 1.08])
 
     def test_unsorted_reference_beats_are_rejected(self):
         with self.assertRaises(ValueError):
