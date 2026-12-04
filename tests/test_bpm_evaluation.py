@@ -78,6 +78,21 @@ class BpmEvaluationTests(unittest.TestCase):
         self.assertEqual(result[0]["bpm"], 123.0)
         self.assertEqual(result[0]["beat_times_sec"], [0.1, 0.59, 1.08])
 
+    def test_saved_project_directory_is_loaded(self):
+        payload = {
+            "analysis": {
+                "path": "/media/song-b.wav",
+                "bpm": 100.0,
+                "beat_times": [0.2, 0.8, 1.4],
+            }
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            project = Path(directory) / "song-b_분석프로젝트.bga.json"
+            project.write_text(json.dumps(payload), encoding="utf-8")
+            result = _read_predictions(Path(directory))
+        self.assertEqual(len(result), 1)
+        self.assertEqual(result[0]["id"], "song-b.wav")
+
     def test_unsorted_reference_beats_are_rejected(self):
         with self.assertRaises(ValueError):
             evaluate_track(
