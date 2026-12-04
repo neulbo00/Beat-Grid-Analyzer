@@ -1282,8 +1282,13 @@ class MainWindow(QMainWindow):
         self.selected_first_beat_row = row
         self.set_first_beat_btn.setEnabled(True)
         self.waveform_panel.set_selected_beat(row)
+        analysis = self._current_selected_analysis()
+        beat_number = (
+            row - analysis.first_beat_index + 1
+            if analysis is not None else row + 1
+        )
         self.log.append(
-            f"첫 박 후보 선택: {row + 1}번째 행 "
+            f"첫 박 후보 선택: {beat_number}번 "
             f"({self.beat_table.item(row, 1).text()})"
         )
 
