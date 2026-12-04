@@ -16,7 +16,7 @@ import librosa
 import numpy as np
 
 from .waveform import save_waveform_cache
-from .bpm_validation import analyze_multiband_bpm_candidates
+from .bpm_validation import BpmValidationCancelled, analyze_multiband_bpm_candidates
 
 SR = 22050
 HOP = 512
@@ -1165,6 +1165,8 @@ def analyze(
                     HOP,
                     cancel_check,
                 )
+            except BpmValidationCancelled as multiband_cancelled:
+                raise AnalysisCancelled(str(multiband_cancelled)) from multiband_cancelled
             except AnalysisCancelled:
                 raise
             except Exception as multiband_error:
