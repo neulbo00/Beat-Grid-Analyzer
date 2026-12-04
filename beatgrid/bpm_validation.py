@@ -122,37 +122,86 @@ def score_multiband_candidates(
     }
 
 
+def _extract_multiband_envelopes(
+    y: np.ndarray,
+    sr: int,
+    hop_length: int,
+    cancel_check=None,
+    chunk_frames: int = 2048,
+) -> dict[str, np.ndarray]:
+    """Extract spectral-flux envelopes in bounded-memory STFT chunks."""
+    half_rate_audio = np.asarray(y[::2], dtype=np.float32)
+    half_sr = sr / 2.0
+    n_fft = 2048
+    frame_count = 1 + len(half_rate_audio) // hop_length
+    padded = np.pad(half_rate_audio, (n_fft // 2, n_fft // 2))
+    frequencies = librosa.fft_frequencies(sr=int(half_sr), n_fft=n_fft)
+    masks = {
+        name: (frequencies >= low) & (frequencies < high)
+        for name, low, high in BANDS
+    }
+    envelopes = {
+        name: np.zeros(frame_count, dtype=np.float64)
+        for name, mask in masks.items()
+        if int(np.count_nonzero(mask)) >= 2
+    }
+    previous_log_spectrum = None
+
+    for frame_start in range(0, frame_count, chunk_frames):
+        _check_cancel(cancel_check)
+        frame_end = min(frame_start + chunk_frames, frame_count)
+        sample_start = frame_start * hop_length
+        sample_end = (frame_end - 1) * hop_length + n_fft
+        audio_chunk = padded[sample_start:sample_end]
+        spectrum = np.abs(librosa.stft(
+            audio_chunk,
+            n_fft=n_fft,
+            hop_length=hop_length,
+            center=False,
+        )).astype(np.float32)
+        log_spectrum = np.log1p(spectrum)
+        flux = np.empty_like(log_spectrum)
+        if previous_log_spectrum is None:
+            flux[:, 0] = 0.0
+            if log_spectrum.shape[1] > 1:
+                flux[:, 1:] = np.maximum(
+                    log_spectrum[:, 1:] - log_spectrum[:, :-1], 0.0
+                )
+        else:
+            flux[:, 0] = np.maximum(
+                log_spectrum[:, 0] - previous_log_spectrum, 0.0
+            )
+            if log_spectrum.shape[1] > 1:
+                flux[:, 1:] = np.maximum(
+                    log_spectrum[:, 1:] - log_spectrum[:, :-1], 0.0
+                )
+        previous_log_spectrum = log_spectrum[:, -1].copy()
+
+        for name, mask in masks.items():
+            if name in envelopes:
+                envelopes[name][frame_start:frame_end] = flux[mask].mean(axis=0)
+
+    for name, envelope in envelopes.items():
+        scale = max(float(np.max(envelope)), 1e-9)
+        envelopes[name] = envelope / scale
+    return envelopes
+
+
 def analyze_multiband_bpm_candidates(
     y: np.ndarray,
     sr: int,
     candidates: list[dict],
     hop_length: int,
     cancel_check=None,
+    chunk_frames: int = 2048,
 ) -> dict:
-    """Build low-cost half-rate spectral-flux envelopes and score BPM candidates."""
-    if sr <= 0 or len(y) < sr * 4 or hop_length <= 0:
+    """Build half-rate spectral-flux envelopes and score BPM candidates."""
+    if sr <= 0 or len(y) < sr * 4 or hop_length <= 0 or chunk_frames <= 0:
         return {"status": "insufficient_audio", "candidates": []}
     _check_cancel(cancel_check)
-    half_rate_audio = np.asarray(y[::2], dtype=np.float32)
-    half_sr = sr / 2.0
-    spectrum = np.abs(librosa.stft(
-        half_rate_audio, n_fft=2048, hop_length=hop_length
-    )).astype(np.float32)
-    _check_cancel(cancel_check)
-    frequencies = librosa.fft_frequencies(sr=int(half_sr), n_fft=2048)
-    log_spectrum = np.log1p(spectrum)
-    positive_flux = np.maximum(np.diff(log_spectrum, axis=1), 0.0)
-    envelopes = {}
-    for name, low, high in BANDS:
-        _check_cancel(cancel_check)
-        mask = (frequencies >= low) & (frequencies < high)
-        if int(np.count_nonzero(mask)) < 2:
-            continue
-        band_flux = positive_flux[mask].mean(axis=0)
-        if len(band_flux):
-            band_flux = np.concatenate(([0.0], band_flux)).astype(np.float64)
-            scale = max(float(np.max(band_flux)), 1e-9)
-            envelopes[name] = band_flux / scale
+    envelopes = _extract_multiband_envelopes(
+        y, sr, hop_length, cancel_check, chunk_frames
+    )
     return score_multiband_candidates(
-        envelopes, half_sr / hop_length, candidates, cancel_check
+        envelopes, (sr / 2.0) / hop_length, candidates, cancel_check
     )
