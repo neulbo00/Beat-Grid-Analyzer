@@ -33,7 +33,11 @@ def _read_predictions(path: Path) -> list[dict]:
         records = []
         for project_path in project_paths:
             payload = json.loads(project_path.read_text(encoding="utf-8"))
-            analysis = payload.get("analysis", {})
+            if not isinstance(payload, dict) or not isinstance(payload.get("analysis"), dict):
+                raise ValueError(f"Invalid analysis project: {project_path}")
+            analysis = payload["analysis"]
+            if "path" not in analysis or "bpm" not in analysis or "beat_times" not in analysis:
+                raise ValueError(f"Analysis project is missing required fields: {project_path}")
             records.append({
                 "id": Path(analysis.get("path", project_path.stem)).name,
                 "bpm": analysis["bpm"],
@@ -42,13 +46,18 @@ def _read_predictions(path: Path) -> list[dict]:
         return records
     if path.name.lower().endswith(".bga.json"):
         payload = json.loads(path.read_text(encoding="utf-8"))
-        analysis = payload.get("analysis", {})
+        if not isinstance(payload, dict) or not isinstance(payload.get("analysis"), dict):
+            raise ValueError(f"Invalid analysis project: {path}")
+        analysis = payload["analysis"]
+        if "path" not in analysis or "bpm" not in analysis or "beat_times" not in analysis:
+            raise ValueError(f"Analysis project is missing required fields: {path}")
         return [{
             "id": Path(analysis.get("path", path.stem)).name,
             "bpm": analysis["bpm"],
             "beat_times_sec": analysis["beat_times"],
         }]
     return _read_jsonl(path)
+
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Evaluate BPM and beat-time predictions against reviewed annotations.")
