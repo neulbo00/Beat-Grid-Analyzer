@@ -321,6 +321,43 @@ def fold_bpm(bpm: float) -> float:
     return bpm
 
 
+def _build_prebeat_times(
+    first_beat: float,
+    bpm: float,
+    reference_start: float,
+) -> list[float]:
+    """Build review-only beat candidates before the detected anchor.
+
+    Candidates preserve the anchor's BPM phase and never extend before media
+    time zero. The review window reaches one beat period before the detected
+    music/range start so a late onset estimate does not hide the pickup beat.
+    """
+    if (
+        not math.isfinite(first_beat)
+        or not math.isfinite(bpm)
+        or not math.isfinite(reference_start)
+        or first_beat <= 0
+        or bpm <= 0
+    ):
+        return []
+
+    period = 60.0 / bpm
+    earliest = max(0.0, reference_start - period)
+    available = first_beat - earliest
+    if available <= 0:
+        return []
+
+    count = int(math.floor((available + 1e-9) / period))
+    if count <= 0:
+        return []
+
+    return [
+        max(0.0, first_beat - period * index)
+        for index in range(count, 0, -1)
+        if first_beat - period * index >= -1e-9
+    ]
+
+
 def _load_audio(path: Path, cancel_check=None) -> tuple[np.ndarray, int, Path | None]:
     _check_cancel(cancel_check)
     suffix = path.suffix.lower()
@@ -1184,6 +1221,7 @@ def analyze(
         if beat_count < 1:
             raise ValueError("분석할 박이 없습니다. BPM 또는 첫 박 위치를 확인하세요.")
 
+        # Keep the original detected anchor and its forward grid unchanged.
         grid = first_beat + beat_length * np.arange(beat_count + 1)
         spectrum = np.abs(librosa.stft(harmonic, hop_length=HOP))
         _check_cancel(cancel_check)
@@ -1219,16 +1257,50 @@ def analyze(
             [value >= threshold for value in energies], min_run
         )
 
+        # Add phase-aligned review candidates before the automatic anchor.
+        # Existing forward energies/flags keep their exact prior calculation.
+        reference_start = music_start if music_start is not None else range_start
+        prebeat_times = _build_prebeat_times(
+            first_beat, final_bpm, reference_start
+        )
+        prebeat_energies = []
+        for index, beat_time in enumerate(prebeat_times):
+            if index % 64 == 0:
+                _check_cancel(cancel_check)
+            next_beat_time = beat_time + beat_length
+            frame_start = int(
+                librosa.time_to_frames(beat_time, sr=sr, hop_length=HOP)
+            )
+            frame_end = int(
+                librosa.time_to_frames(next_beat_time, sr=sr, hop_length=HOP)
+            )
+            frame_start = min(max(frame_start, 0), len(frame_energy))
+            frame_end = min(max(frame_end, frame_start + 1), len(frame_energy))
+            value = (
+                float(frame_energy[frame_start:frame_end].mean())
+                if frame_end > frame_start else 0.0
+            )
+            prebeat_energies.append(value)
+
+        prebeat_flags = smooth_flags(
+            [value >= threshold for value in prebeat_energies], min_run
+        )
+        first_beat_index = len(prebeat_times)
+        all_beat_times = prebeat_times + grid[:-1].tolist()
+        all_energies = prebeat_energies + energies
+        all_automatic_flags = prebeat_flags + automatic_flags
+
         analysis = Analysis(
             path=path,
             bpm=final_bpm,
             raw_bpm=raw_bpm,
             offset=first_beat,
             duration=duration,
-            beat_times=grid[:-1].tolist(),
-            vocal_flags=list(automatic_flags),
-            energies=energies,
-            auto_vocal_flags=list(automatic_flags),
+            beat_times=all_beat_times,
+            vocal_flags=list(all_automatic_flags),
+            energies=all_energies,
+            auto_vocal_flags=list(all_automatic_flags),
+            first_beat_index=first_beat_index,
             video_fps=video_timing["fps"],
             timecode_mode=video_timing["timecode_mode"],
             timecode_source=video_timing["timecode_source"],
