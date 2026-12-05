@@ -2071,3 +2071,48 @@
 - 검증 한계:
   - GitHub 소스 변경 및 테스트 코드 정적 검토를 수행했다. 이 환경에서 전체 unittest 실행은 하지 못했으므로 테스트 통과로 보고하지 않는다.
   - Windows BAT/GUI 실기동 및 실제 reference annotation 데이터셋 평가도 미실행이다.
+
+## 2026-12-05 | 대화창 간 작업 기록 통합: beta.25 후속 감사 및 raw/final BPM 평가 구현
+
+- 기록 목적: 이전 대화창에서 진행한 beta.25 후속 검증·GitHub 코드 감사·raw/final BPM 평가 기능 구현과 이번 대화창의 기록 확인 작업을 하나의 연속된 이력으로 연결한다.
+- 기존 기록 확인:
+  - 이 항목을 추가하기 전에도 이전 대화창의 주요 작업은 본 작업 일지에 개별 항목으로 존재했다. 특히 `M01/M05 실제 오디오 정렬 및 beta.25 검증 보충`, `beta.25 후속 검증의 재현성 및 테스트 범위 감사`, `BPM 진단·정답 평가 구현 범위 및 raw/final BPM 공백 감사`, `정답 평가 CLI의 raw/final BPM 분리` 항목이 확인됐다.
+  - 따라서 이전 창의 작업이 전혀 기록되지 않았던 것은 아니다. 다만 대화창을 넘나드는 작업의 선후 관계와 변경 커밋을 연결해 확인하는 통합 요약이 부족했다. 이번 항목으로 그 연결을 보완한다.
+- 이전 대화창에서 확인·수정한 핵심:
+  1. beta.25의 고정 BPM 기반 첫 박 후보 추적 함수와 합성 클릭열 테스트를 검토했다. 합성 테스트는 여러 trim 경계에서 공통 원본 시간축 위상이 일관적인지 검사하지만, 실제 곡의 downbeat 정답이나 전체 `analyze()` 파이프라인을 증명하지는 않는다는 범위를 명확히 했다.
+  2. BPM 분석은 지정 구간 전체에 단일 HPSS + `librosa.beat.beat_track(start_bpm=120)`을 적용하는 구조이고, `music_start` 검출은 전체 오디오에서 별도로 수행한다는 점을 확인했다. 따라서 현재 일정 BPM/단일 Offset 모델은 실제 템포 변화가 있는 곡을 구간별로 추적하지 못한다.
+  3. ACF, 다중 대역 spectral flux, metrical hierarchy 및 첫 박 관련 값은 shadow 진단이며 현재 최종 BPM·Offset·beat grid를 자동 교체하지 않는다는 점을 확인했다.
+  4. 기존 70~180 BPM fold 정책은 유지했다. 정답 데이터가 충분하지 않은 상태에서 BPM 본체나 fold 범위를 임의로 바꾸지 않았다.
+  5. 평가 CLI가 기존에는 저장 프로젝트의 최종 `bpm`만 평가하고 `raw_bpm`은 별도 평가하지 않는 공백을 발견했다. 이를 해결하기 위해 평가 모듈과 프로젝트 로더를 확장했다.
+- 이전 대화창에서 실제 반영한 코드/테스트:
+  - `beatgrid/bpm_evaluation.py`: 선택적 `raw_bpm`의 exact tempo 및 octave-equivalent 오차/2% 일치율을 final BPM 지표와 별도로 계산하고 데이터셋 요약에 포함.
+  - `tools/evaluate_bpm.py`: 단일 `.bga.json` 및 프로젝트 폴더에서 저장된 `raw_bpm`을 평가 입력으로 전달. raw 값이 없는 과거 프로젝트는 기존 final BPM 평가와 호환.
+  - `tests/test_bpm_evaluation.py`: raw=60, final=120, reference=60 사례와 프로젝트 로더의 raw 값 전달 확인용 테스트를 추가/보강.
+  - README, `docs/PROJECT_SPEC.md`, `docs/BPM_GROUND_TRUTH_EVALUATION.md`에 구현 범위와 지표를 반영.
+- 관련 GitHub 커밋:
+  - 코드 감사에 따른 README 구조/평가 공백 기록: `dff6ad0b3c5683c9e4476e6b1df044deca52040f`
+  - PROJECT_SPEC 평가 요구사항: `80802508f69039dc2c79780271e840e072529b14`
+  - 감사 작업 일지: `c4f64774cd4afee7ffa478cad386bb72584242c2`
+  - raw/final 평가 모듈: `72afc3e2d9c5f6f5e875bc3fffde861e5a2549fd`
+  - 프로젝트 로더: `cf78dff7e2e6958eb822e594959c02c80b21d5f1`
+  - 평가 테스트: `dc3bff7a92894fcd8e5708c7561e32c4209bb1c7`
+  - README: `360ec15d984e5e0f27de4ce6c13905c19f465087`
+  - 평가 가이드: `828d308f2ebaf0650f562c80e4ff656e9065dd1d`
+  - PROJECT_SPEC: `8c058757c2fad1d2fa24ae8025ba817afa8a7d65`
+  - 이전 창에서 추가한 작업 일지: `8944c1aa831cf6efd6dc2225a31c00444d6fb869`
+- 이번 대화창에서 수행한 일:
+  - GitHub의 최신 `docs/WORK_LOG.md`를 다시 조회했다. 조회 시점의 파일 blob SHA는 `2410c128abb931cf5f0c42af984efc7df3670068`이며, 위에 열거한 이전 창의 개별 작업 기록이 이미 포함되어 있음을 확인했다.
+  - 누락 여부를 단순히 추측하지 않고 실제 작업 일지의 끝부분과 최신 기록을 확인한 뒤, 대화창 간 작업의 연속성을 설명하는 본 통합 항목을 추가했다.
+  - 이번 대화창에서는 분석기 코드나 BPM 정책을 추가 변경하지 않았다. 변경 대상은 작업 일지뿐이다.
+- 검증 상태 및 미완료 항목:
+  - GitHub에 존재하는 코드와 문서 변경 커밋을 기록과 대조했다. 이 항목 저장 후 최신 작업 일지를 다시 읽어 반영 여부를 확인한다.
+  - raw/final 평가 테스트는 테스트 코드가 추가된 상태이지, 이 대화에서 실제 테스트 실행에 성공한 상태가 아니다. 전체 unittest, Windows `run_windows.bat`/ `evaluate_bpm_windows.bat` 실기동, 실제 reference annotation 데이터셋 평가는 아직 수행되지 않았다.
+  - 이번 대화창에는 M01/M05 원본 미디어가 제공되지 않아 이전 미디어 분석 수치를 재측정하지 않았다. 이전 기록의 측정 결과와 이번 대화창에서 재현한 결과를 혼동하지 않는다.
+  - downbeat 정답 평가에는 실제 reference/prediction의 `downbeat_times`가 필요하며, 저장 프로젝트만으로 downbeat 정답이 자동 생성·검증되는 것은 아니다.
+- 다음 검증 순서:
+  1. Python 3.13 환경에서 전체 unittest를 실행하고 실패가 있으면 원인과 수정 범위를 기록한다.
+  2. Windows에서 두 BAT 파일을 각각 실행해 GUI 및 평가 CLI 진입을 확인한다.
+  3. 사람이 검수한 reference 데이터로 raw BPM과 final BPM의 exact/octave-equivalent 지표를 실제 산출한다.
+  4. 같은 원본 곡의 trim 시작/끝을 바꾼 비교와 beat timestamp 오차 평가를 진행한다.
+  5. 실제 downbeat annotation이 확보된 곡에 한해 downbeat 평가를 추가한다.
+  6. 위 결과가 누적되기 전까지 BPM 본체와 fold 정책은 유지한다.
