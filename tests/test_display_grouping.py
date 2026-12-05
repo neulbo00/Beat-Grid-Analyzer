@@ -44,7 +44,7 @@ class DisplayGroupingTests(unittest.TestCase):
             _loaded, settings, _warning = load_analysis_project(project_path)
         self.assertEqual(settings["group_beats"], 4)
 
-    def test_legacy_project_without_group_size_keeps_two_beat_groups(self):
+    def test_legacy_project_without_group_size_uses_four_beat_groups(self):
         import json
 
         analysis = Analysis(
@@ -68,7 +68,7 @@ class DisplayGroupingTests(unittest.TestCase):
             payload["output_settings"].pop("group_beats")
             project_path.write_text(json.dumps(payload), encoding="utf-8")
             _loaded, settings, _warning = load_analysis_project(project_path)
-        self.assertEqual(settings["group_beats"], 2)
+        self.assertEqual(settings["group_beats"], 4)
 
     def test_export_uses_four_beats_per_display_group_but_csv_keeps_each_beat(self):
         beat_times = [index * 0.5 for index in range(10)]
