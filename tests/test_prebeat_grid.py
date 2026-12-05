@@ -4,7 +4,7 @@ import numpy as np
 
 from beatgrid.analyzer import (
     Analysis, _build_prebeat_times, _detect_first_beat_at_bpm,
-    reanchor_analysis,
+    _preserve_manual_vocal_flags, reanchor_analysis,
 )
 
 
@@ -89,6 +89,25 @@ class PrebeatGridTests(unittest.TestCase):
                 np.zeros(sr * 8, dtype=np.float32), sr, 120.0
             )
         )
+
+    def test_manual_vocal_flags_follow_beat_number_after_reanchor(self):
+        from pathlib import Path
+        original = Analysis(
+            path=Path("source.wav"), bpm=120.0, raw_bpm=120.0,
+            offset=2.0, duration=10.0, beat_times=[1.5, 2.0, 2.5, 3.0],
+            vocal_flags=[False, True, False, True],
+            energies=[1.0] * 4, auto_vocal_flags=[False] * 4,
+            first_beat_index=1,
+        )
+        rebuilt = Analysis(
+            path=Path("source.wav"), bpm=120.0, raw_bpm=120.0,
+            offset=2.1, duration=10.0, beat_times=[1.6, 2.1, 2.6, 3.1],
+            vocal_flags=[False] * 4, energies=[1.0] * 4,
+            auto_vocal_flags=[False] * 4, first_beat_index=1,
+        )
+        preserved = _preserve_manual_vocal_flags(original, rebuilt)
+        self.assertEqual(preserved, 2)
+        self.assertEqual(rebuilt.vocal_flags, [False, True, False, True])
 
     def test_reanchor_rejects_invalid_times_before_decoding(self):
         from pathlib import Path
