@@ -190,6 +190,8 @@ Windows용 음원·동영상 BPM 분석 및 가사지 박자표 제작 도구입
 
 VBS 실행이 차단되거나 실행 준비 문제를 확인해야 할 때는 `run_windows.bat`을 직접 실행할 수 있습니다. 이 경우 콘솔 창이 표시됩니다. BAT는 기존 Python 3.13 64-bit 검사, 가상환경 `.venv` 생성/검사, 의존성 설치 절차를 유지합니다.
 
+Windows Script Host에서 `800A0409 / Unterminated string constant` 오류가 발생하면 Git 동기화를 먼저 완료해 최신 `run_windows.vbs`로 교체되었는지 확인합니다. 실행기 소스는 ASCII 문자만 사용하고 긴 문자열 연결을 피하도록 관리합니다.
+
 실행 준비 로그와 오류는 `%LOCALAPPDATA%\\BeatGridAnalyzer\\logs\\launcher.log`에 기록됩니다. 해당 위치를 만들 수 없으면 `%TEMP%\\BeatGridAnalyzer\\logs`를 사용합니다. GUI 내부 분석/번인 로그와 Python/스레드/Qt 오류는 같은 폴더의 `application.log`에 기록되며, 파일 로그는 자동 순환(각 파일 최대 2MB, 백업 3개)합니다. LocalAppData 로그 폴더를 만들 수 없는 경우 application.log는 `%USERPROFILE%\\BeatGridAnalyzer\\logs`에 기록됩니다. 로그에는 파일명과 오류 메시지가 포함될 수 있습니다. 실행 준비에 실패하면 로그 위치를 안내하는 Windows 오류 창이 표시됩니다.
 
 ### 수동 실행
