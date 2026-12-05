@@ -1996,3 +1996,38 @@
 - 검증 상태: GitHub의 beta.25 코드/명세/작업 일지를 다시 읽었다. 저장소 전체 테스트 실행 환경은 이 세션에 없고, 최신 커밋의 GitHub combined status에도 등록된 CI 상태가 반환되지 않았다. 따라서 테스트 통과나 CI 통과를 주장하지 않는다.
 - 변경 예정: README의 M01/M05 수치가 이전 실행 기록에 근거한 결과이며 현재 세션에서 재현되지 않았다는 점을 명확히 한다. PROJECT_SPEC에 실제 미디어 검증 재현성 기록 항목(파일 식별/해시, 공통 구간 경계, 정렬 오프셋, 처리 설정)을 추가한다. 작업 완료 후 이 감사 결과와 미검증 항목을 본 일지에 기록한다.
 - 코드 변경 방침: 이번 세션에서 원본 미디어와 전체 테스트 실행이 불가능하므로 BPM 엔진이나 첫 박 알고리즘을 추측으로 수정하지 않는다. 확인된 설계 한계와 후속 통합 테스트 요건을 문서화한다.
+
+
+## 2026-12-05 | 추가 검증: BPM 진단·정답 평가 구현 범위 및 raw/final BPM 공백 감사
+
+- 사용자 요청: M01/M05 실제 미디어 검증 이후 남은 검증 항목을 동의 요청 없이 계속 확인하고, 현재 GitHub 구현과 다음 검증 계획의 누락을 보완한다.
+- 저장소 실제 파일 목록 확인:
+  - `beatgrid/bpm_validation.py`: 4개 주파수 대역 spectral-flux 기반 후보 반복성/위상/2·3·4·8박 악센트 대비 진단 구현.
+  - `beatgrid/bpm_evaluation.py`, `tools/evaluate_bpm.py`, `evaluate_bpm_windows.bat`: reference JSONL과 prediction JSONL/단일 분석 프로젝트/프로젝트 폴더를 비교하는 정답 평가 구현.
+  - `tests/test_bpm_validation.py`, `tests/test_bpm_evaluation.py`, `tests/test_prebeat_grid.py`, `tests/test_waveform.py`: 진단·평가·첫 박 위상·파형 캐시 테스트가 저장소에 존재.
+  - 따라서 후보 진단과 기본 정답 평가 CLI는 미구현이 아니다. 이전 다음 단계에서 이들을 새로 만드는 것처럼 취급하면 중복 개발이 된다.
+- 코드 경로 확인:
+  - `analyze()`의 기존 최종 BPM은 지정 구간 HPSS + `librosa.beat.beat_track` 결과에 `fold_bpm()`을 적용해 결정한다. 현재 `BPM_MIN=70`, `BPM_MAX=180`이며 70 미만은 2배, 180 초과는 1/2배로 접는다.
+  - `raw_bpm`과 최종 `bpm`은 분석 프로젝트에 각각 저장된다. 최종 BPM은 beat grid 생성 및 첫 박 고정 추적에 사용된다.
+  - ACF, 다중 대역, metrical hierarchy, 첫 박 onset support 진단은 shadow 경로이며 최종 BPM/Offset/beat grid에 피드백하지 않는다. 진단 결과만으로 정답 BPM이 선택되는 구조는 아니다.
+- 추가로 확인된 평가 공백:
+  - `tools/evaluate_bpm.py`의 저장 프로젝트 로더는 `analysis["bpm"]`만 prediction으로 내보내며 `analysis["raw_bpm"]`은 평가하지 않는다.
+  - 따라서 현재 평가 CLI로는 librosa 원시 추정 정확도와 70~180 범위 보정 후 최종 BPM 정확도를 분리해 측정할 수 없다. 특히 60→120, 200→100과 같은 fold 결과가 음악적 정답을 개선했는지 악화했는지 데이터로 판단할 수 없다.
+  - 저장 프로젝트 prediction은 beat_times를 제공하지만 downbeat_times는 생성하지 않는다. downbeat 평가는 사람이 downbeat_times를 포함해 작성한 prediction JSONL을 사용할 때만 가능하다. 프로젝트 파일만 넣으면 downbeat 평가가 수행된다고 오해하지 않도록 구분해야 한다.
+  - prediction/reference ID는 미디어 basename으로 맞춘다. 서로 다른 폴더에 같은 파일명이 있으면 식별 충돌이 생길 수 있으므로 정답 데이터셋에서는 고유 ID를 사용하거나 JSONL prediction을 직접 제공해야 한다.
+- 구현/문서 변경:
+  - README 프로젝트 구조를 현재 저장소의 실제 `beatgrid/`, `docs/`, `tests/`, `tools/` 파일 목록과 일치하도록 갱신했다.
+  - README에 저장 프로젝트 평가가 현재 최종 `bpm` 기준이며 `raw_bpm` 별도 평가는 미지원임을 명시했다.
+  - PROJECT_SPEC의 정답 평가 원칙에 raw/final BPM을 별도 평가해야 하는 후속 요건을 추가했다.
+  - BPM 선택 로직, fold 범위, 프로젝트 schema, 기존 출력 형식은 이번 감사만으로 변경하지 않았다. 정답 데이터 없이 fold 제거/변경은 하지 않는다.
+- 검증 상태:
+  - GitHub 기본 브랜치의 파일 목록과 실제 소스 코드를 재조회해 구현 여부를 확인했다.
+  - 이 실행 환경에는 앞서 분석한 네 미디어 파일이 마운트되어 있지 않아 AAC/MP4 파형 정렬 및 BPM 수치를 이번 턴에 독립 재실행하지 않았다. 이전 WORK_LOG의 측정 결과를 현재 턴에서 새로 측정한 것처럼 표현하지 않는다.
+  - 저장소 전체 unittest, Windows GUI/BAT 실기동은 실행하지 않았다. 테스트 파일 존재는 테스트 통과를 의미하지 않는다.
+- 다음 검증 순서 보강:
+  1. 평가 CLI에 raw_bpm/final bpm 병렬 평가를 추가하고, fold 전후 exact 및 octave-equivalent 결과를 나란히 출력한다.
+  2. 동일한 공통 구간의 여러 길이/시작점 조합을 테스트해 raw/final BPM의 trim sensitivity를 측정한다.
+  3. 합성 테스트 외에 사용자 검수 reference set을 구축하고, 각 곡에 accepted BPM, beat timestamps, 선택적 downbeat timestamps 및 ambiguity/source notes를 보존한다.
+  4. 전체 unittest를 Python 3.13 환경에서 실행하고, Windows `run_windows.bat`과 `evaluate_bpm_windows.bat`을 실제로 실행한다.
+  5. 이후에만 fold 정책이나 BPM 본체 변경을 판단한다.
+- 미디어 검증 제한: 이번 턴의 컨테이너에는 사용자 미디어 파일이 존재하지 않았다. 기존 기록에 남은 M01/M05 수치는 기존 검증 기록으로만 인용하며, 새로 재실행했다고 주장하지 않는다.
