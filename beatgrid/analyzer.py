@@ -1190,13 +1190,22 @@ def analyze(
             music_start_score = None
 
         if music_start is None:
-            detected_beat_times = librosa.frames_to_time(
-                beat_frames, sr=sr, hop_length=HOP
+            # The fallback range can also begin between beats. Use the same
+            # fixed-BPM, padded phase tracker before falling back to the
+            # original range-relative tracker output.
+            fallback_first_beat = _detect_first_beat_at_bpm(
+                bpm_segment, sr, final_bpm, cancel_check
             )
-            detected_offset = (
-                range_start + float(detected_beat_times[0])
-                if len(detected_beat_times) else range_start
-            )
+            if fallback_first_beat is not None:
+                detected_offset = range_start + fallback_first_beat
+            else:
+                detected_beat_times = librosa.frames_to_time(
+                    beat_frames, sr=sr, hop_length=HOP
+                )
+                detected_offset = (
+                    range_start + float(detected_beat_times[0])
+                    if len(detected_beat_times) else range_start
+                )
 
         first_beat = float(offset) if offset is not None else detected_offset
 
