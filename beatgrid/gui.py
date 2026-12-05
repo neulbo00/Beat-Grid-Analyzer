@@ -892,6 +892,13 @@ class MainWindow(QMainWindow):
             self._environment_values_from_widgets(), self._settings_store
         )
         self.beats_per_line = self.beats.value()
+        selected_analysis = self._current_selected_analysis()
+        if selected_analysis is not None:
+            self.analysis_output_settings[id(selected_analysis)] = {
+                "beats_per_line": self.beats.value(),
+                "group_beats": int(self.group_beats.currentData()),
+                "srt_time_basis": self.srt_time_basis.currentData(),
+            }
         self.environment_status.setText("환경 설정 저장됨")
 
     def _apply_project_output_settings(self, values: dict):
