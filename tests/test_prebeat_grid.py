@@ -3,8 +3,8 @@ import unittest
 import numpy as np
 
 from beatgrid.analyzer import (
-    _build_prebeat_times,
-    _detect_first_beat_at_bpm,
+    Analysis, _build_prebeat_times, _detect_first_beat_at_bpm,
+    reanchor_analysis,
 )
 
 
@@ -89,6 +89,19 @@ class PrebeatGridTests(unittest.TestCase):
                 np.zeros(sr * 8, dtype=np.float32), sr, 120.0
             )
         )
+
+    def test_reanchor_rejects_invalid_times_before_decoding(self):
+        from pathlib import Path
+        analysis = Analysis(
+            path=Path("missing.wav"), bpm=120.0, raw_bpm=120.0,
+            offset=1.0, duration=10.0, beat_times=[1.0, 1.5, 2.0],
+            vocal_flags=[False] * 3, energies=[1.0] * 3,
+            auto_vocal_flags=[False] * 3, first_beat_index=0,
+            detected_first_beat=1.0,
+        )
+        for value in (-0.1, 10.0, float("nan")):
+            with self.assertRaises(ValueError):
+                reanchor_analysis(analysis, value)
 
     def test_rejects_invalid_inputs(self):
         self.assertEqual(_build_prebeat_times(1.0, 0.0, 0.0), [])
