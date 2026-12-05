@@ -1406,6 +1406,23 @@ def analyze(
 
 
 
+def _preserve_manual_vocal_flags(original: Analysis, rebuilt: Analysis) -> int:
+    """Carry explicit vocal edits across a grid rebuild by beat number."""
+    old_by_number = {
+        index - original.first_beat_index: index
+        for index in range(len(original.beat_times))
+    }
+    preserved = 0
+    for new_index in range(len(rebuilt.beat_times)):
+        beat_number = new_index - rebuilt.first_beat_index
+        old_index = old_by_number.get(beat_number)
+        if old_index is not None:
+            if original.vocal_flags[old_index] != original.auto_vocal_flags[old_index]:
+                rebuilt.vocal_flags[new_index] = original.vocal_flags[old_index]
+                preserved += 1
+    return preserved
+
+
 def reanchor_analysis(result: Analysis, first_beat_time: float) -> Analysis:
     """Rebuild the beat grid at a corrected anchor using the original media."""
     if isinstance(first_beat_time, bool) or not isinstance(first_beat_time, (int, float)):
@@ -1433,16 +1450,7 @@ def reanchor_analysis(result: Analysis, first_beat_time: float) -> Analysis:
 
     # Preserve explicit decisions by beat number relative to the current
     # first-beat anchor, not by absolute timestamp (which is being corrected).
-    old_by_number = {
-        index - result.first_beat_index: index
-        for index in range(len(result.beat_times))
-    }
-    for new_index in range(len(rebuilt.beat_times)):
-        beat_number = new_index - rebuilt.first_beat_index
-        old_index = old_by_number.get(beat_number)
-        if old_index is not None:
-            if result.vocal_flags[old_index] != result.auto_vocal_flags[old_index]:
-                rebuilt.vocal_flags[new_index] = result.vocal_flags[old_index]
+    _preserve_manual_vocal_flags(result, rebuilt)
     rebuilt.srt_export_warning = result.srt_export_warning
     return rebuilt
 
