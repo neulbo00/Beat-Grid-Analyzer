@@ -1,3 +1,43 @@
+## 2026-12-06 | 작업 완료 기록: 전역 환경 설정 관리 및 파형 조작 UI
+
+- 완료 상태: beta.36 구현/문서/테스트 코드 GitHub 반영. 테스트 실행 및 Windows 실기동은 미검증.
+- 사전 검토 결과:
+  - 기존 GUI는 분석 설정을 위젯의 코드 기본값으로 초기화하고 QSettings 사용자 환경 저장을 하지 않았다.
+  - 폴더별 `bpm.json`은 opt-in으로 BPM/Offset/분석 구간 override만 보관했다.
+  - `.bga.json`은 프로젝트별 출력 설정(`beats_per_line`, `group_beats`, `srt_time_basis`)을 보관하고 프로젝트 선택 시 GUI 설정 위젯을 덮어썼다. 사용자 환경 저장이 없어 재실행 시 한 줄 표시 값 등이 유지되지 않았다.
+  - 프로젝트 로드/선택 시 위젯 변경 신호가 사용자 기본값 저장에 연결되면 환경값이 프로젝트 값으로 오염될 위험이 있어, 프로젝트 설정 적용 시 signal blocker를 적용했다.
+  - 파형은 이미 가로 Fit/Zoom/Scroll 및 beat row 선택을 지원했으나 세로 진폭 배율 조정은 없었다.
+- 변경 파일:
+  - `beatgrid/user_settings.py` 신규: QSettings 기반 사용자 환경 저장/복원, 기본값, 항목별 범위/enum 검증 및 필드 단위 fallback.
+  - `beatgrid/gui.py`: BPM/Offset/분석 구간/민감도/한 줄 표시/묶음/DF-NDF/SRT 설정 자동 저장, 다음 실행 복원, 기본값 복원 버튼, 창 크기/위치 및 좌우·검수 분할/설정 펼침/bpm.json 체크 상태 저장. 프로젝트 출력 설정 적용 시 위젯 signal을 차단해 사용자 기본값을 덮어쓰지 않는다.
+  - `beatgrid/waveform_widget.py`: 파형 세로 진폭 0.25~4.0배 조절과 1배 초기화 추가. 0선 기준 양/음 envelope를 유지하며 시각화 계산에만 적용.
+  - `tests/test_user_settings.py`: 기본값, QSettings round-trip, 잘못된 값 fallback, bool을 박수 정수로 오인하지 않는 테스트 추가.
+  - `tests/test_waveform_controls.py`: 세로 배율, clamp 및 표시 매핑 테스트 추가.
+  - `docs/PROJECT_SPEC.md`, `docs/PROJECT_STATUS.md`, `docs/WAVEFORM_DESIGN_REVIEW.md`, `README.md`, `beatgrid/version.py` 갱신. 버전 1.2.0-beta.36.
+- 설정 관리 정책:
+  - 사용자 기본값은 이 PC의 사용자별 QSettings에 저장한다.
+  - 프로젝트별 출력 설정은 해당 프로젝트를 선택했을 때만 출력 UI에 반영하고 사용자 기본값에 자동 저장하지 않는다.
+  - 폴더별 bpm.json의 기존 파일별 BPM/Offset/분석 구간 override 구조는 변경하지 않는다.
+  - 기본값 복원은 사용자 환경 설정만 바꾸고 기존 분석 프로젝트/bpm.json/미디어/출력은 건드리지 않는다.
+  - 내부 고정 `min_run=2`는 저장/노출하지 않는다.
+- 외부 UX 참고: Audacity 공식 매뉴얼의 peak envelope 표시, 시간축 확대와 독립된 수직 진폭 zoom/reset 원칙을 참고했다. dB/RMS/클리핑/오디오 편집은 범위 밖으로 유지했다.
+- 비변경 범위: 분석 알고리즘, BPM/Offset 계산, beat_times/첫 박/수동 판정, .bga.json schema, TXT/SRT/CSV 시간축/포맷, 가사 편집/번인 코드는 변경하지 않았다.
+- 검증:
+  - GitHub에서 모든 변경 파일을 재조회해 핵심 구현/문서/테스트 포함 여부를 정적 확인했다.
+  - 자동 테스트 실행은 하지 않았다. QSettings round-trip 및 파형 계산 테스트는 코드만 추가된 상태이며 통과로 간주하지 않는다.
+  - Windows Qt GUI, QSettings 실제 사용자 저장소, 재실행 복원, 복수 프로젝트 선택 시 기본값 비오염, 창/분할 상태 복원, 실제 파형 시각 확인 및 장시간 파일 성능은 미검증이다.
+- 남은 위험:
+  - Qt QSettings의 Windows 사용자별 실제 저장 경로/권한 및 이전 설치 환경과의 사용자 계정 경계 확인 필요.
+  - 프로젝트를 선택한 상태에서 사용자가 설정 위젯을 직접 변경하면 그 값은 의도적으로 새 사용자 기본값이 된다. 프로젝트별 출력값 저장은 기존 저장/재출력 흐름을 통해 별도로 수행해야 한다.
+  - QSettings 저장소가 OS 수준에서 읽기/쓰기 불가할 때 GUI 상태 표시와 fallback은 실기동 확인 필요.
+- GitHub 커밋:
+  - user_settings.py `7be2abfa58e29a329eb2e6a408bcfb1288a774af`, 최종 보완 `cc8c031a7c6141e26bedcd2d08b61dd1de9b882d`
+  - gui.py `3d6f36e6878f8613d446bbc8d94913fd4a2f6ad8`, splitter 저장 보완 `156e63eeb64f14070afe4f766cdbb92231ed45fc`
+  - waveform_widget.py `bbcae07106105a82165f1b3b3e7ddedf1bdb7192`, 0선 렌더링 보완 `9527f99bea337a5db5b721d0794d576372174351`
+  - tests `095ce6f015f4eee82699f55c1c332afda7c9c08b`, `81d68896c6d2eb6fc1974f827ae6585ba16717a2`
+  - PROJECT_SPEC `3bd375d83e9a02cc6ec0a172da537566c2ece510`; README `bc76075a33b29ffbdb1f629783d55eeb92c92bb5`; PROJECT_STATUS `6dc21bc83a169becc2a53e71e658239034344a40`; version `4f52b01c40334af1805d197d9b68ecc7ec2f43f0`.
+- 다음 단계: Windows Python 3.13 환경에서 테스트 실행 후, GUI에서 한 줄 표시 칸 수를 4로 변경→종료→재실행→4 복원 확인. 프로젝트별 8/4 값이 사용자 기본값을 오염시키지 않는지 확인. 파형 진폭 0.5/1/2/4배와 Fit/Zoom/Scroll, 첫 박 강조 및 beat row 선택의 실제 화면을 확인한다.
+
 ## 2026-12-06 | 작업 시작 기록: 전역 환경 설정 관리 및 파형 조작 UI 통합 검토
 
 - 요청: 분석기 전체 환경 설정의 저장/복원/우선순위와 UI 구성을 검증하고, 효율적인 관리 체계를 설계·개발한다. 이전에 보류한 파형 제어도 함께 확인해 필요한 기능을 포함한다. 외부 프로그램의 검증된 UX 아이디어는 제품 구조에 맞게 적용한다.
