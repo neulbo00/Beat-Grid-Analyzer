@@ -60,7 +60,7 @@ class Analysis:
     bpm_diagnostics: dict | None = None
     first_beat_diagnostics: dict | None = None
     sensitivity: float = 0.85
-    min_run: int = 2
+    min_run: int = 4
     bpm_range_start: float = 0.0
     bpm_range_duration: float = 0.0
 
@@ -1139,7 +1139,7 @@ def analyze(
     bpm: float | None = None,
     offset: float | None = None,
     sensitivity: float = 0.85,
-    min_run: int = 2,
+    min_run: int = 4,
     bpm_range_start: float = 0.0,
     bpm_range_duration: float = 0.0,
     cancel_check=None,
