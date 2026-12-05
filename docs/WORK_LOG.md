@@ -433,3 +433,14 @@
   - PROJECT_STATUS: 33b8ffcf30bf7a2f347679c59c774e8a56644542
 - 최종 GitHub 재확인: transport helper, lyrics.py, preview.py, 단위 테스트, PROJECT_SPEC, PROJECT_STATUS, README를 기본 브랜치에서 다시 읽고 적용 내용을 확인했다.
 - 다음 검증: Git 동기화 후 두 창에서 Space/좌우/Shift+좌우를 확인한다. 가사 창에서는 원문 입력 중 스페이스/화살표가 텍스트 편집으로 남는지, 숫자 시간 셀 편집 중에도 숫자 입력/커서 이동이 되는지, I/O가 기존대로 동작하는지 확인한다. 미리보기 창에서는 영상 표면/재생 버튼/탐색 슬라이더에 포커스를 두고 공통 단축키를 확인한다.
+
+
+## 2026-12-05 | 작업 시작 기록: 자동 첫 박 타임코드 사후 수정 및 박자 격자 재계산
+
+- 요청: 클립의 미디어 시간축과 영상 원본 TC 메타데이터를 보존하고, 음악 시작점과 첫 박을 독립 관리하며, 자동 검출된 첫 박을 분석 이후에도 사용자가 수정할 수 있도록 한다. 영향 범위를 재검증한 뒤 문제를 방지하는 구현을 진행한다.
+- 사전 확인: main의 PROJECT_CHARTER, PROJECT_STATUS, PROJECT_SPEC, AI_WORK_PROTOCOL, WORK_LOG, README 및 beatgrid/analyzer.py, beatgrid/gui.py, 관련 파형/출력 코드와 tests/test_prebeat_grid.py를 확인했다. 2026-12-05 이전 박자 후보 구현 기록과 현재 저장 프로젝트 구조를 대조했다.
+- 현재 구현/명세 차이: 기존 검수표/파형에서 박 행을 선택해 1박 기준을 재지정하는 기능은 구현되어 있으나, 해당 박의 시간값을 편집하는 기능은 없다. GUI의 분석 전 Offset 입력은 사후 편집 기능이 아니다. PROJECT_SPEC은 저장 프로젝트에서 BPM/Offset을 바꿔 격자를 재계산하는 편집이 미구현이라고 명시한다.
+- 설계 원칙: 자동 검출 원본(detected_first_beat)과 현재 적용 기준(offset 및 first_beat_index)을 분리 보존한다. 사후 시간 수정은 선택된 첫 박 기준을 미디어 상대 초 단위로 변경하고, BPM 위상에 맞춰 박자 시각과 박별 에너지/자동 판정을 함께 재계산한다. 기존 수동 보컬 판정은 가장 가까운 기존 박 시각에 매핑하되, 대응이 모호한 새 박은 새 자동 판정을 사용한다. 영상 원본 TC/FPS/DF-NDF, 음악 시작 감지 원본, BPM 및 진단 원본은 수정하지 않는다.
+- 호환성/회귀 위험: 박자 수와 이전 후보 수가 바뀔 수 있으므로 배열 길이/인덱스/판정 매핑을 함께 갱신해야 한다. 저장 프로젝트에는 기존 필드가 유지되고 새 설정 필드는 선택적으로 읽혀야 한다. 이전 .bga.json은 기본값으로 로드한다. TXT/CSV/SRT, 미리보기, 번인은 갱신된 beat_times/first_beat_index를 통해 재생성되어야 한다. 재계산 중 원본 미디어/프로젝트 파일을 덮어쓰지 않고, 실패 시 기존 Analysis 객체와 출력 파일을 유지해야 한다.
+- 변경 예정: beatgrid/analyzer.py, beatgrid/gui.py, 관련 tests, docs/PROJECT_SPEC.md, docs/PROJECT_STATUS.md, README.md, docs/WORK_LOG.md. 프로젝트 스키마 버전은 불필요한 breaking change 없이 선택 필드로 확장한다.
+- 검증 계획: 기존 프로젝트 구버전 로드, 새 필드 저장/복원, 첫 박 앞/뒤/0초/미디어 길이 경계, BPM 격자 간격, 이전 박자 0/음수 번호, 배열 길이 일치, 수동 판정 보존/새 박 기본 판정, 원본 detected_first_beat 및 영상 TC 불변, TXT/CSV/SRT 기준점 및 프로젝트 재저장 경로를 자동 테스트/정적 검사로 확인한다. Windows GUI 실기동과 실제 영상·음원 분석은 해당 환경이 없어 미검증일 수 있으며 실행 여부를 별도 기록한다.
