@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import sys
+import tempfile
 from pathlib import Path
 from threading import Event
 
@@ -1464,17 +1466,45 @@ class MainWindow(QMainWindow):
 
         try:
             output_dir = self._output_dir_for(analysis)
+            output_dir.mkdir(parents=True, exist_ok=True)
             settings = self._current_output_settings()
-            outputs = export_analysis(
-                rebuilt, output_dir, settings["beats_per_line"],
-                settings["srt_time_basis"],
-            )
+            project_file = analysis_project_path(rebuilt, output_dir)
+            with tempfile.TemporaryDirectory(
+                prefix=".bga-firstbeat-", dir=str(output_dir)
+            ) as staging_name:
+                staging_dir = Path(staging_name)
+                staged_outputs = export_analysis(
+                    rebuilt, staging_dir, settings["beats_per_line"],
+                    settings["srt_time_basis"],
+                )
+                staged_project = save_analysis_project(
+                    rebuilt, analysis_project_path(rebuilt, staging_dir), settings
+                )
+                staged_files = list(staged_outputs) + [staged_project]
+                backup_dir = staging_dir / "backup"
+                backup_dir.mkdir()
+                backups = {}
+                committed = []
+                try:
+                    for staged_file in staged_files:
+                        destination = output_dir / staged_file.name
+                        if destination.exists():
+                            backup = backup_dir / staged_file.name
+                            os.replace(destination, backup)
+                            backups[destination] = backup
+                        os.replace(staged_file, destination)
+                        committed.append(destination)
+                except Exception:
+                    for destination in reversed(committed):
+                        destination.unlink(missing_ok=True)
+                    for destination, backup in backups.items():
+                        if backup.exists():
+                            os.replace(backup, destination)
+                    raise
+            outputs = [output_dir / item.name for item in staged_outputs]
+            outputs.append(project_file)
+            self.analysis_project_files[id(rebuilt)] = project_file
             project_warning = None
-            try:
-                outputs.append(self._persist_project(rebuilt, output_dir))
-            except Exception as error:
-                project_warning = f"결과 출력은 완료했지만 프로젝트 저장 실패: {error}"
-                self.log.append(f"경고: {project_warning}")
             self.last_results = [
                 (rebuilt, outputs, item[2]) if item[0] is analysis else item
                 for item in self.last_results
