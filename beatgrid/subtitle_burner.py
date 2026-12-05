@@ -162,7 +162,7 @@ def burn_subtitles(
                 work_dir,
                 int(output_settings.get("beats_per_line", 8)),
                 "media",
-                int(output_settings.get("group_beats", 2)),
+                int(output_settings.get("group_beats", 4)),
             )
             generated_srt = next(
                 (path for path in generated_files if path.suffix.lower() == ".srt"),
