@@ -41,6 +41,8 @@ Windows 데스크톱 분석기에서 음원/영상의 BPM과 실제 박 시점�
 
 ## 3. 현재 미검증 및 주의 사항
 
+- 2026-12-05 첫 박 사후 시간 수정 기능: GitHub 코드/문서 반영은 확인했으나 Python 자동 테스트 실행, 프로젝트 JSON 왕복, 실제 음원 재분석, Windows GUI 백그라운드 작업 및 TXT/SRT/CSV/미리보기/번인 회귀는 아직 미검증이다.
+
 - 2026-12-05 사용자 보고: `run_windows.vbs` 실행 시 Windows Script Host 800A0409(Unterminated string constant) 컴파일 오류가 발생했다. VBS를 ASCII 전용 짧은 문장으로 재작성하고 정적 회귀 테스트를 추가했다. GitHub 소스 정적 확인은 가능하지만 Windows Script Host 실제 컴파일/실행은 아직 미검증이다.
 
 - Python 3.13 환경의 저장소 전체 테스트를 이번 작업에서 실행하지 않았다. 이번 시작 로깅의 제한된 단위 테스트/정적 검사는 별도 실행 기록을 참조한다.
