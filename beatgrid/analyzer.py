@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import csv
+import bisect
 import json
 import math
 import os
@@ -59,6 +60,10 @@ class Analysis:
     detected_first_beat: float | None = None
     bpm_diagnostics: dict | None = None
     first_beat_diagnostics: dict | None = None
+    sensitivity: float = 0.85
+    min_run: int = 2
+    bpm_range_start: float = 0.0
+    bpm_range_duration: float = 0.0
 
 
 PROJECT_FORMAT = "beat-grid-analyzer-project"
@@ -113,6 +118,10 @@ def save_analysis_project(
             "detected_first_beat": result.detected_first_beat,
             "bpm_diagnostics": result.bpm_diagnostics,
             "first_beat_diagnostics": result.first_beat_diagnostics,
+            "sensitivity": result.sensitivity,
+            "min_run": result.min_run,
+            "bpm_range_start": result.bpm_range_start,
+            "bpm_range_duration": result.bpm_range_duration,
         },
         "output_settings": {
             "beats_per_line": int((output_settings or {}).get("beats_per_line", 8)),
@@ -256,6 +265,10 @@ def load_analysis_project(
         detected_first_beat=optional_number("detected_first_beat"),
         bpm_diagnostics=(data.get("bpm_diagnostics") if isinstance(data.get("bpm_diagnostics"), dict) else None),
         first_beat_diagnostics=(data.get("first_beat_diagnostics") if isinstance(data.get("first_beat_diagnostics"), dict) else None),
+        sensitivity=optional_number("sensitivity") if data.get("sensitivity") is not None else 0.85,
+        min_run=int(data.get("min_run", 2)),
+        bpm_range_start=optional_number("bpm_range_start") if data.get("bpm_range_start") is not None else 0.0,
+        bpm_range_duration=optional_number("bpm_range_duration") if data.get("bpm_range_duration") is not None else 0.0,
     )
 
     settings = payload.get("output_settings", {})
@@ -1373,6 +1386,10 @@ def analyze(
             detected_first_beat=detected_offset,
             bpm_diagnostics=bpm_diagnostics,
             first_beat_diagnostics=first_beat_diagnostics,
+            sensitivity=float(sensitivity),
+            min_run=int(min_run),
+            bpm_range_start=range_start,
+            bpm_range_duration=range_duration,
         )
         # The compact waveform is derived from the PCM already loaded for
         # analysis. Cache failures must never invalidate the beat analysis.
@@ -1387,6 +1404,48 @@ def analyze(
     finally:
         if temporary_path:
             temporary_path.unlink(missing_ok=True)
+
+
+
+def reanchor_analysis(result: Analysis, first_beat_time: float) -> Analysis:
+    """Rebuild the beat grid at a corrected anchor using the original media."""
+    if isinstance(first_beat_time, bool) or not isinstance(first_beat_time, (int, float)):
+        raise ValueError("첫 박 시간은 숫자여야 합니다.")
+    first_beat_time = float(first_beat_time)
+    if not math.isfinite(first_beat_time) or not 0.0 <= first_beat_time < result.duration:
+        raise ValueError("첫 박 시간은 미디어 길이 안의 0초 이상 값이어야 합니다.")
+
+    rebuilt = analyze(
+        result.path, bpm=result.bpm, offset=first_beat_time,
+        sensitivity=result.sensitivity, min_run=result.min_run,
+        bpm_range_start=result.bpm_range_start,
+        bpm_range_duration=result.bpm_range_duration,
+        tc_fallback_mode="unknown",
+    )
+
+    # Preserve the original automatic detection evidence and clip timecode facts.
+    for name in (
+        "raw_bpm", "detected_first_beat", "music_start", "music_start_score",
+        "bpm_diagnostics", "first_beat_diagnostics", "video_fps",
+        "timecode_mode", "timecode_source", "source_start_timecode",
+        "source_start_seconds",
+    ):
+        setattr(rebuilt, name, getattr(result, name))
+
+    # Keep manual vocal edits on beats that still correspond in time.
+    old_times = result.beat_times
+    period = 60.0 / result.bpm
+    for new_index, beat_time in enumerate(rebuilt.beat_times):
+        insertion = bisect.bisect_left(old_times, beat_time)
+        candidates = [i for i in (insertion - 1, insertion) if 0 <= i < len(old_times)]
+        if not candidates:
+            continue
+        nearest = min(candidates, key=lambda i: abs(old_times[i] - beat_time))
+        if abs(old_times[nearest] - beat_time) <= period * 0.25:
+            if result.vocal_flags[nearest] != result.auto_vocal_flags[nearest]:
+                rebuilt.vocal_flags[new_index] = result.vocal_flags[nearest]
+    rebuilt.srt_export_warning = result.srt_export_warning
+    return rebuilt
 
 
 def export_analysis(
