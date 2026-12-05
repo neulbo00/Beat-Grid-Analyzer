@@ -351,3 +351,13 @@
 - 외부 근거: https://kotobank.jp/word/%E3%81%95%E3%81%B3-69542 ; https://www.shimamura.co.jp/update/dtm-recording/2025/10/dl-161911/ ; https://www.jstage.jst.go.jp/article/jcss/32/1/32_2024.059/_pdf ; https://www.ymm.co.jp/word/data.php?key=%E3%82%B5%E3%83%93+%5Bbridge%5D ; https://keionkyo.org/image/keiongakubu_Magazine_61_b.pdf ; https://www.singyourheart.com/article/chorus
 - 검증: 일본어 사전, 악기/작곡 교육 자료, 학술 논문, 음악 용어사전의 설명을 상호 대조했다. GitHub 문서 변경은 반영 후 다시 읽어 확인한다. 제품 테스트/오디오 분석은 실행하지 않았다. 원본 가사지의 S.B 표기 전체 위치와 각 위치의 실제 음악 구간을 이번 작업에서 재생 대조하지 않았으므로, 문서별 적용 위치의 구체적인 구간 경계는 미검증이다.
 - 회귀 영향: 문서의 용어 해석만 수정했다. BPM, 첫 박, Offset, beat_times, 기존 프로젝트 JSON, 가사 싱크, GUI 및 출력에는 영향이 없다.
+
+
+## 2026-12-05 | 작업 시작 기록: 제작사별 가사지 용어 사전 관리 설계
+
+- 요청: 제작사마다 가사지 양식과 약어가 다르므로 용어를 별도로 업데이트/관리해야 할 수 있다는 사용자 의견을 반영해 확장 가능한 용어 관리 방식을 설계한다.
+- 사전 확인: PROJECT_CHARTER, PROJECT_SPEC, AI_WORK_PROTOCOL, PROJECT_STATUS, WORK_LOG, LYRIC_DOCUMENT_AUTOMATION_REVIEW 및 기존 가사지 자동화 설계/용어 구분을 확인했다.
+- 핵심 판단: 하나의 전역 용어표에 모든 제작사 표기를 강제 매핑하면 동음 약어 충돌과 문서별 의미 차이를 오분류할 위험이 있다. 원본 표기 보존, 적용 범위(scope), 별칭(alias), 표준 개념(canonical concept), 사용자 확인 상태를 분리해야 한다.
+- 변경 예정: 전문 검토 문서에 제작사/양식별 용어 사전 프로파일 설계, 매핑 우선순위, 충돌 처리, 사용자 수정/가져오기·내보내기, 원본 보존 및 미확정 상태 정책을 추가한다. PROJECT_STATUS에 설계만 완료/제품 기능 미구현임을 표시하고 WORK_LOG를 완료 기록으로 갱신한다.
+- 영향 범위: 설계 문서만 변경한다. 제품 코드, 기존 .bga.json, BPM/첫 박/beat_times/Offset, 가사 싱크 및 출력 포맷은 변경하지 않는다.
+- 검증 계획: 서로 다른 제작사에서 동일 약어가 다른 뜻을 가질 때와 한 의미가 여러 표기로 쓰일 때를 포함해 매핑 우선순위를 검토한다. 기본값에서 기존 파일의 의미가 임의로 바뀌지 않는지, 모호한 매핑이 자동 확정되지 않는지 확인한다. GitHub 반영 후 수정 파일을 재조회한다. 제품 테스트는 실행하지 않는다.
