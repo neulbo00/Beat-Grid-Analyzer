@@ -2048,3 +2048,26 @@
 - 검증/CI 상태: GitHub에서 최신 코드와 문서를 다시 조회했다. 최신 커밋 `0d7844f...`에 대해 combined status 조회 결과 등록된 status 항목이 없었다. 이는 테스트 성공이 아니라 CI 상태 정보가 없다는 뜻이다. 이 세션에서는 저장소 전체 unittest, Windows GUI, end-to-end 분석을 실행하지 않았다.
 - 새 커밋: 작업 시작 기록 `8d4401d645294a5eef1b35d62d0148477c5890c8`; README `b158d554a4a2e3e2cb09d721b15022dfcac3cb98`; PROJECT_SPEC `b511352a5eda5affeeb77aa1ad0bb44949a08696`; 작업 완료 기록은 본 항목 추가 후 커밋한다.
 - 다음 검증: 원본 M01/M05 파일을 다시 확보해 SHA-256과 디코딩 설정을 기록하고, 전체/동일 공통 구간/30~60초 슬라이딩 창을 같은 분석 코드로 재실행한다. 이후 Windows beta.25에서 실제 `analyze()` 결과의 `music_start`, `detected_first_beat`, `offset`, CSV `beat_times`를 대조한다. 여러 곡의 수동 reference annotation이 축적되기 전에는 BPM 자동 선택 본체를 변경하지 않는다.
+
+
+## 2026-12-05 | 후속 구현: 정답 평가 CLI의 raw/final BPM 분리
+
+- 앞선 코드 감사에서 확인한 평가 공백을 바로 보완했다. 현재 BPM 본체의 70~180 범위 `fold_bpm()` 정책을 변경하지 않고, 보정 전 원시 추정과 보정 후 최종 BPM의 정답 적합도를 같은 reference annotation에 대해 나란히 평가하도록 했다.
+- `beatgrid/bpm_evaluation.py`:
+  - prediction에 선택 필드 `raw_bpm`이 있으면 raw BPM의 exact tempo relative error, octave-equivalent relative error, 2% match 여부를 별도 산출한다.
+  - dataset summary에 raw BPM 평가 트랙 수, exact/octave match rate, 평균 오차를 추가한다.
+  - 기존 `bpm` 관련 필드/지표는 기존 의미와 키를 유지해 이전 JSONL prediction 및 리포트 호환성을 보존한다.
+- `tools/evaluate_bpm.py`:
+  - 단일 `.bga.json` 및 프로젝트 폴더를 읽을 때 저장된 `raw_bpm`을 prediction에 전달한다.
+  - raw_bpm이 없는 과거 프로젝트는 기존 final BPM만 평가한다.
+- `tests/test_bpm_evaluation.py`:
+  - raw=60, final=120, accepted reference=60 사례를 추가해 raw exact match는 성공하고 final exact match는 실패하는지 확인한다.
+  - 저장 프로젝트 로더가 raw_bpm을 전달하는지 확인하도록 fixture/assertion을 보강했다.
+- 문서:
+  - README, PROJECT_SPEC, BPM_GROUND_TRUTH_EVALUATION.md에 raw/final 분리 평가 및 출력 지표를 반영했다.
+- 영향/보호:
+  - analyzer의 BPM 추정/보정, 최종 BPM, 첫 박/beat grid, 프로젝트 저장 스키마, TXT/SRT/CSV 및 GUI 분석 동작은 변경하지 않았다.
+  - 이 변경은 오프라인 평가 결과만 확장하며 기존 프로젝트를 다시 분석하거나 자동 수정하지 않는다.
+- 검증 한계:
+  - GitHub 소스 변경 및 테스트 코드 정적 검토를 수행했다. 이 환경에서 전체 unittest 실행은 하지 못했으므로 테스트 통과로 보고하지 않는다.
+  - Windows BAT/GUI 실기동 및 실제 reference annotation 데이터셋 평가도 미실행이다.
