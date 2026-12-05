@@ -159,4 +159,33 @@
 - 최종 GitHub 재확인: transport helper, lyrics.py, preview.py, 단위 테스트, PROJECT_SPEC, PROJECT_STATUS, README를 기본 브랜치에서 다시 읽고 적용 내용을 확인했다.
 - 다음 검증: Git 동기화 후 두 창에서 Space/좌우/Shift+좌우를 확인한다. 가사 창에서는 원문 입력 중 스페이스/화살표가 텍스트 편집으로 남는지, 숫자 시간 셀 편집 중에도 숫자 입력/커서 이동이 되는지, I/O가 기존대로 동작하는지 확인한다. 미리보기 창에서는 영상 표면/재생 버튼/탐색 슬라이더에 포커스를 두고 공통 단축키를 확인한다.
 
+## 2026-12-05 | 작업 시작 기록: DF/NDF 판별 불가 시 기본값 DF 적용
 
+- 요청: 분석 설정의 DF/NDF 판별 기본값을 DF로 변경한다. 메타데이터에 명확한 표기가 없을 때 사용자 작업 환경의 기본값인 DF를 적용하되, 명시된 메타데이터와 수동 NDF 선택은 보존한다.
+- 사전 확인: 프로젝트 절대 기준/작업 프로토콜/최근 작업 기록과 PROJECT_SPEC, PROJECT_STATUS, README, analyzer.py/gui.py의 메타데이터 판독 및 설정 전달 경로를 확인한다.
+- 검증할 위험: 기본 DF가 명시적 NDF 메타데이터를 덮어쓰지 않는지, QuickTime TIM처럼 구분자가 없는 값에서만 fallback이 적용되는지, SRT 미디어 시간 기준과 BPM/박자 시간축에 영향이 없는지 확인한다.
+- 변경 범위: GUI 기본 선택, analyzer 기본 인자, 회귀 테스트, PROJECT_SPEC/README/PROJECT_STATUS/WORK_LOG 및 버전 표기. DF/NDF 해석 알고리즘 자체와 기존 프로젝트 데이터는 변경하지 않는다.
+- 검증 계획: FFprobe 없음/메타데이터에 구분자 없음/명시적 NDF 선택의 회귀 테스트를 추가한다. 테스트 실행과 Windows/실영상 검증 여부를 별도로 기록하고, 변경 파일을 GitHub에서 다시 읽는다.
+## 2026-12-05 | 작업 완료 기록: DF/NDF 판별 불가 시 기본값 DF 적용
+
+- 요청: 분석 설정의 DF/NDF 판별 기본값을 DF로 지정한다. 사용자 영상의 기본 제작 환경이 DF이며, 일부 파일은 메타데이터에서 DF/NDF 구분을 명확히 읽지 못할 수 있다.
+- 사전 확인: PROJECT_CHARTER, AI_WORK_PROTOCOL, WORK_LOG, PROJECT_SPEC, PROJECT_STATUS, README 및 analyzer.py/gui.py의 타임코드 판독/분석 설정 전달 경로를 확인했다.
+- 원인 및 동작 확인:
+  - GUI의 기존 첫 선택 항목은 '자동 판별만 사용(unknown)'이었고, 이 값이 분석 worker의 tc_fallback_mode로 전달됐다.
+  - analyzer는 표준 timecode 문자열의 구분자('; '=DF, ':'=NDF)를 우선 사용한다. 구분 표기가 없는 QuickTime TIM 등 판별 불가 메타데이터에서만 fallback_mode가 필요하다.
+  - 따라서 기본값 변경은 명시적인 메타데이터 판독 결과를 덮어쓰지 않으며, 불명확한 경우의 대체 선택에만 영향을 준다.
+- 구현:
+  - GUI DF/NDF 설정의 기본 선택을 '판별 불가 시 DF'로 변경하고, NDF 및 자동 판별만 사용 선택지는 유지했다.
+  - analyzer의 probe_video_timing 및 analyze 기본 fallback 인자도 DF로 통일했다.
+  - 회귀 테스트 3개를 추가했다: FFprobe 없음, 구분 표기 없는 29.97fps 메타데이터, 명시적 NDF fallback 유지.
+  - PROJECT_SPEC, README, PROJECT_STATUS 및 버전을 1.2.0-beta.28로 갱신했다.
+- 영향/회귀 검토:
+  - 명시적 `;`/`:`가 있는 임베디드 타임코드 해석은 기존 우선순위를 유지한다.
+  - BPM, beat_times, Offset, first_beat_index, 보컬 판정, 미디어 시간축 및 기본 SRT 미디어 시간 기준은 변경하지 않는다.
+  - QuickTime TIM처럼 시간코드 숫자만 있고 DF/NDF 표기가 없는 경우에만 기본 DF 가정을 적용한다. 실제 원본이 NDF라면 사용자가 분석 설정에서 NDF를 선택해야 한다.
+  - DF는 29.97/59.94 계열에서만 유효하다. 그 외 FPS에서 DF 변환이 자동으로 성립한다고 가정하지 않는다.
+- 검증:
+  - GitHub 소스 정적 확인 및 변경 파일 재조회 완료.
+  - 회귀 테스트 코드는 추가했으나 이 작업 세션에서 Python 3.13 테스트를 실행하지 않았다. 자동 테스트는 미검증이다.
+  - Windows GUI, 실제 사용자 영상의 FFprobe 태그 구조, QuickTime TIM/TSC/TSZ별 원본 TC 변환 및 외부 편집기 SRT 싱크는 미검증이다.
+- 관련 파일: beatgrid/analyzer.py, beatgrid/gui.py, tests/test_timecode_defaults.py, docs/PROJECT_SPEC.md, docs/PROJECT_STATUS.md, README.md, beatgrid/version.py, docs/WORK_LOG.md.
