@@ -33,6 +33,7 @@ Windows 데스크톱 분석기에서 음원/영상의 BPM과 실제 박 시점�
 - 독립 실행형 EXE 패키징
 - tempo map/가변 템포를 위한 별도 모델과 검증 체계
 - reference annotation을 충분히 축적한 뒤 수행할 음악적 metrical-level 자동 추천/선택은 아직 확정 기능이 아니다.
+- DOCX 가사집→XLSX 가사 카드 변환 및 오디오 기반 음악 구조 구간 후보 분석은 2026-12-05 타당성 검토 문서에 설계 방향만 기록했으며, 제품 기능은 미구현이다. 음악 섹션 라벨은 파형만으로 확정하지 않고 사용자 검수를 전제로 한다.
 
 ## 3. 현재 미검증 및 주의 사항
 
@@ -50,6 +51,7 @@ Windows 데스크톱 분석기에서 음원/영상의 BPM과 실제 박 시점�
 3. 사용자 미디어로 파형 GUI, 장시간 파일 처리, 미리보기 및 최종 번인 결과를 확인한다.
 4. 사람이 검수한 reference annotation을 축적하고 raw/final BPM, beat timestamp, 필요 시 downbeat를 평가한다.
 5. 실제 정답 평가 결과가 누적되기 전에는 fold 정책 또는 운영 BPM 엔진을 임의 변경하지 않는다.
+6. 가사지 자동화는 표준 데이터 모델과 DOCX 구조 추출기부터 검증하고, 이후 XLSX 템플릿 출력 및 음악 구간 경계 후보 분석을 별도 단계로 진행한다. 기존 .bga.json/시간축/수동 편집 결과는 유지한다.
 
 ## 5. 핵심 문서 빠른 이동
 
@@ -62,3 +64,4 @@ Windows 데스크톱 분석기에서 음원/영상의 BPM과 실제 박 시점�
 - [BPM 검증 설계/구현 이력](BPM_VALIDATION_REVIEW.md)
 - [파형 검수 설계](WAVEFORM_DESIGN_REVIEW.md)
 - [보컬 판정 개선 설계](VOCAL_DETECTION_REVIEW.md)
+- [가사지 문서 자동화 및 음악 구조 분석 검토](LYRIC_DOCUMENT_AUTOMATION_REVIEW.md)
