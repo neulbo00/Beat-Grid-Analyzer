@@ -1536,6 +1536,13 @@ class MainWindow(QMainWindow):
             )
             self.save_edits_btn.setEnabled(self._current_selected_analysis() is not None)
 
+    def closeEvent(self, event):
+        if self.reanchor_worker is not None and self.reanchor_worker.isRunning():
+            event.ignore()
+            self.log.append("첫 박 격자 재계산이 끝난 뒤 프로그램을 종료할 수 있습니다.")
+            return
+        super().closeEvent(event)
+
     def save_manual_edits(self):
         successful = self._successful()
         index = self.result_select.currentIndex()
