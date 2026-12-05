@@ -99,7 +99,7 @@ class Worker(QThread):
                     sensitivity=self.settings["sensitivity"],
                     min_run=self.settings["min_run"],
                     cancel_check=self.cancel_event.is_set,
-                    tc_fallback_mode=self.settings.get("tc_fallback_mode", "unknown"),
+                    tc_fallback_mode=self.settings.get("tc_fallback_mode", "DF"),
                 )
                 if self.cancel_event.is_set():
                     raise AnalysisCancelled("분석 중단 요청을 처리했습니다.")
@@ -502,9 +502,10 @@ class MainWindow(QMainWindow):
         self.min_run.setValue(2)
 
         self.tc_fallback = QComboBox()
-        self.tc_fallback.addItem("자동 판별만 사용", "unknown")
-        self.tc_fallback.addItem("판별 불가 시 DF", "DF")
+        self.tc_fallback.addItem("판별 불가 시 DF (기본)", "DF")
         self.tc_fallback.addItem("판별 불가 시 NDF", "NDF")
+        self.tc_fallback.addItem("자동 판별만 사용", "unknown")
+        self.tc_fallback.setCurrentIndex(0)
 
         self.srt_time_basis = QComboBox()
         self.srt_time_basis.addItem("미디어 시작 기준 (기본)", "media")
