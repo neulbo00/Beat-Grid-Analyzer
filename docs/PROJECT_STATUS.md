@@ -26,6 +26,7 @@ Windows 데스크톱 분석기에서 음원/영상의 BPM과 실제 박 시점�
 - 가사 TXT 편집, 줄별 싱크 JSON/SRT, 영상 미리보기, 가사/박자 동시 번인
 - FFmpeg 기반 최종 MP4 출력 및 별도 BURN 출력 경로
 - Windows 무콘솔 실행 진입점(VBS), pythonw GUI 실행, LocalAppData 실행/응용 로그 및 GUI 분석/번인 로그와 Python/스레드/Qt 예외 기록 코드 추가. GitHub 소스 확인 상태이며 Windows 실기동은 미검증
+- 분석/번인 중 실행되는 FFmpeg/FFprobe 자식 프로세스에도 Windows `CREATE_NO_WINDOW` 적용 코드 추가. 정적 코드 확인 상태이며 Windows에서 실제 콘솔 깜박임이 해소되는지는 사용자 재실행 확인 전까지 미검증
 
 ### 아직 구현 전 또는 후속으로 기록된 항목
 
