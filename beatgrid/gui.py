@@ -80,6 +80,12 @@ class Worker(QThread):
                 cancelled = True
                 break
             self.message.emit(f"[{index}/{total}] 분석 중: {Path(path).name}")
+            self.message.emit(
+                "분석 설정 적용: "
+                f"최소 유지 {self.settings['min_run']}박 / "
+                f"표시 그룹 {self.settings['group_beats']}박 / "
+                f"한 줄 {self.settings['beats_per_line']}개"
+            )
             try:
                 path_obj = Path(path)
                 override = read_overrides(path_obj.parent).get(path_obj.name, {})
