@@ -110,6 +110,7 @@ class Worker(QThread):
                     output_dir,
                     self.settings["beats_per_line"],
                     self.settings.get("srt_time_basis", "media"),
+                    self.settings["group_beats"],
                 )
                 project_file = analysis_project_path(analysis, output_dir)
                 try:
@@ -118,6 +119,7 @@ class Worker(QThread):
                         project_file,
                         {
                             "beats_per_line": self.settings["beats_per_line"],
+                            "group_beats": self.settings["group_beats"],
                             "srt_time_basis": self.settings.get("srt_time_basis", "media"),
                         },
                     )
@@ -499,9 +501,20 @@ class MainWindow(QMainWindow):
         self.sensitivity.setRange(0.3, 1.5)
         self.sensitivity.setSingleStep(0.05)
         self.sensitivity.setValue(0.85)
+        self.group_beats = QComboBox()
+        self.group_beats.addItem("2박", 2)
+        self.group_beats.addItem("4박", 4)
+        self.group_beats.setCurrentIndex(self.group_beats.findData(4))
+        self.group_beats.setToolTip(
+            "원본 박 몇 개를 하나의 똑딱 표시 그룹으로 묶을지 결정합니다."
+        )
         self.min_run = QSpinBox()
         self.min_run.setRange(1, 16)
-        self.min_run.setValue(4)
+        self.min_run.setValue(2)
+        self.min_run.setToolTip(
+            "보컬/반주 자동 판정에서 이 값보다 짧게 이어진 구간을 정리합니다. "
+            "표시 그룹의 박 수와는 별개입니다."
+        )
 
         self.tc_fallback = QComboBox()
         self.tc_fallback.addItem("판별 불가 시 DF (기본)", "DF")
@@ -517,8 +530,9 @@ class MainWindow(QMainWindow):
         settings_rows = [
             ("BPM (0=자동)", self.bpm, "첫 박 Offset 초 (자동)", self.offset),
             ("곡 시작 TC (초)", self.bpm_range_start, "곡 길이 (초, 0=파일 끝)", self.bpm_range_duration),
-            ("한 줄 표시 칸 수", self.beats, "보컬 민감도", self.sensitivity),
-            ("최소 유지 박 수", self.min_run, "DF/NDF 판별 불가 시", self.tc_fallback),
+            ("한 줄 표시 칸 수", self.beats, "한 그룹당 원본 박 수", self.group_beats),
+            ("보컬 민감도", self.sensitivity, "최소 유지 박 수", self.min_run),
+            ("DF/NDF 판별 불가 시", self.tc_fallback, "", QWidget()),
         ]
         for row, (left_label, left_widget, right_label, right_widget) in enumerate(settings_rows):
             form.addWidget(QLabel(left_label), row, 0)
@@ -527,8 +541,8 @@ class MainWindow(QMainWindow):
             form.addWidget(right_widget, row, 3)
         form.setColumnStretch(1, 1)
         form.setColumnStretch(3, 1)
-        form.addWidget(QLabel("SRT 시간 기준"), 4, 0)
-        form.addWidget(self.srt_time_basis, 4, 1, 1, 3)
+        form.addWidget(QLabel("SRT 시간 기준"), 5, 0)
+        form.addWidget(self.srt_time_basis, 5, 1, 1, 3)
         settings_layout.addWidget(settings)
 
         self.save_settings = QCheckBox(
@@ -735,7 +749,9 @@ class MainWindow(QMainWindow):
                 analysis, self._output_dir_for(analysis)
             )
         dialog = LyricsEditorDialog(
-            analysis, project_path, self, beats_per_line=self.beats.value()
+            analysis, project_path, self,
+            beats_per_line=self.beats.value(),
+            group_beats=int(self.group_beats.currentData()),
         )
         if dialog.exec():
             self.log.append(
@@ -1004,6 +1020,7 @@ class MainWindow(QMainWindow):
             "sensitivity": self.sensitivity.value(),
             "min_run": self.min_run.value(),
             "beats_per_line": self.beats.value(),
+            "group_beats": int(self.group_beats.currentData()),
             "tc_fallback_mode": self.tc_fallback.currentData(),
             "srt_time_basis": self.srt_time_basis.currentData(),
         }
@@ -1073,6 +1090,7 @@ class MainWindow(QMainWindow):
                 ]
                 self.analysis_output_settings[id(analysis)] = {
                     "beats_per_line": self.worker.settings["beats_per_line"],
+                    "group_beats": self.worker.settings["group_beats"],
                     "srt_time_basis": self.worker.settings.get("srt_time_basis", "media"),
                 }
                 if project_files:
@@ -1122,6 +1140,7 @@ class MainWindow(QMainWindow):
         self.beats_per_line = self.beats.value()
         return {
             "beats_per_line": self.beats_per_line,
+            "group_beats": int(self.group_beats.currentData()),
             "srt_time_basis": self.srt_time_basis.currentData(),
         }
 
@@ -1179,6 +1198,9 @@ class MainWindow(QMainWindow):
                 self.add_paths([str(analysis.path)])
 
             self.beats.setValue(output_settings["beats_per_line"])
+            self.group_beats.setCurrentIndex(
+                self.group_beats.findData(output_settings["group_beats"])
+            )
             self.srt_time_basis.setCurrentIndex(
                 self.srt_time_basis.findData(output_settings["srt_time_basis"])
             )
@@ -1216,6 +1238,9 @@ class MainWindow(QMainWindow):
         saved_settings = self.analysis_output_settings.get(id(analysis))
         if saved_settings is not None:
             self.beats.setValue(saved_settings["beats_per_line"])
+            self.group_beats.setCurrentIndex(
+                self.group_beats.findData(saved_settings.get("group_beats", 2))
+            )
             self.srt_time_basis.setCurrentIndex(
                 self.srt_time_basis.findData(saved_settings["srt_time_basis"])
             )
@@ -1362,6 +1387,7 @@ class MainWindow(QMainWindow):
             output_dir,
             output_settings["beats_per_line"],
             output_settings["srt_time_basis"],
+            output_settings["group_beats"],
         )
         project_warning = None
         try:
@@ -1413,6 +1439,7 @@ class MainWindow(QMainWindow):
             output_dir,
             output_settings["beats_per_line"],
             output_settings["srt_time_basis"],
+            output_settings["group_beats"],
         )
         project_warning = None
         try:
