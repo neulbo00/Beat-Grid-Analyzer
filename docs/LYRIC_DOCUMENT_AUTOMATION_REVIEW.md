@@ -166,3 +166,73 @@ GUI에서는 파형 위에 구간 경계 후보를 별도 마커/영역으로 �
 5. hangul2kata 저장소의 별도 AGENTS.md는 Notion을 공식 결정/작업 기록 원천으로 지정하고 있으므로, 해당 저장소 자체를 수정하는 작업은 그 저장소의 Notion 지침을 먼저 확인해야 한다. 이번 검토에서는 hangul2kata 저장소를 읽기만 했고 수정하지 않았다.
 
 검증 한계: GitHub Pages URL은 현재 웹 열람 도구에서 직접 렌더링되지 않아 UI 동작을 실시간 확인하지 못했다. GitHub 소스 README, AGENTS, package.json, src/ 및 tests/ 파일 목록을 확인했다. 이 프로젝트에서 hangul2kata 변환 코어를 실행하거나 통합 테스트한 것은 아니므로 실제 연계 가능성은 아키텍처 수준의 검토이며 미검증이다.
+
+
+## 12. 외부 음악 구성 분석 도구 추가 검토 (2026-12-05)
+
+### 12.1 확인한 외부 도구와 실제로 확인된 범위
+
+| 도구 | 공식 자료에서 확인한 기능 | Beat Grid Analyzer에 참고할 점 | 확인하지 못한 점 |
+|---|---|---|---|
+| Algoriddim djay Pro 6 / TrackSense | 곡의 beat, bar, phrase, section을 구분하고 waveform에 intro/verse/chorus/buildup/drop 등을 색상 구간으로 표시한다. 섹션 기반 cue point와 phrase sync도 제공한다고 설명한다. Mac/Windows 지원을 안내한다. | 박자→마디→phrase→section의 계층 표현, 파형 위 섹션 표시, 섹션 시작점 cue 생성 UX의 참고 사례 | 분석 알고리즘의 상세 구현, 한국 아이돌/공연 음원별 정확도, 외부 데이터 내보내기/연동 계약은 공식 소개만으로 확인 불가 |
+| Soundverse Section Analysis | 공식 기능 페이지는 곡의 intro/verse/chorus 등 섹션을 시작·종료 시각과 함께 매핑하고 tempo/beats도 제공한다고 설명한다. 별도 Audio Transcription/Audio to Prompt 기능도 안내한다. | 섹션 타임코드와 BPM/박자 결과를 한 분석 결과에서 함께 취급하는 출력 구조, 가사/전사 기능과의 후속 연결 가능성 | 실제 라벨 정확도, API의 안정성/요금/제한, 한국어 가창 및 공연 음원 적합성은 미검증 |
+| Audial Song Segmentation | 공식 페이지/API 문서는 섹션별 start/end 초와 intro/verse/chorus 등의 type, 구간별 energy/loudness/danceability/tatum, tempo map을 안내한다. bass/beat/melody/vocal stem을 별도 분석 입력으로 제공할 수 있다고 설명한다. Python SDK와 API도 안내한다. | 섹션별 특징값과 tempo map을 함께 저장하는 데이터 모델, mix와 stem 분석 결과 비교, Python 연동 후보 | 구간 라벨의 실제 정밀도, stem이 성능을 얼마나 개선하는지, 사용자 음원에서의 처리시간/비용/보안 조건은 미검증 |
+| Sonic Visualiser + Vamp Segmentino | Sonic Visualiser는 오디오 시각화/주석 및 Vamp feature extraction 플러그인을 지원한다. Segmentino는 beat-quantised chroma 및 여러 beat를 묶은 beat-shingle의 pairwise similarity를 활용하는 자동 음악 구조 segmentation 플러그인이라고 저장소에 설명되어 있다. | 자체 엔진의 반복 구조/유사 구간 분석 알고리즘을 연구하고, 후보 경계를 사람이 파형/스펙트로그램과 함께 검수하는 도구 | Segmentino가 VERSE/CHORUS 같은 의미 라벨을 항상 확정하는 것으로 볼 수 없음. 현재 Python GUI에 직접 포함할 수 있는지와 Windows 배포/라이선스 영향은 별도 조사 필요 |
+
+공식 자료:
+- TrackSense: https://www.algoriddim.com/tracksense 및 https://help.algoriddim.com/topic/using-djay/whats-new-djay-pro-6
+- Soundverse: https://www.soundverse.ai/features
+- Audial: https://www.audialmusic.ai/tools/segmentation 및 https://www.audialmusic.ai/resources/api-reference
+- Sonic Visualiser: https://github.com/sonic-visualiser/sonic-visualiser
+- Segmentino: https://github.com/c4dm/segmentino
+
+### 12.2 용어와 분석 계층
+
+외부 TrackSense 설명은 beat, bar, phrase, section을 서로 다른 단위로 구분한다. 따라서 제품 내부에서도 다음을 혼용하지 않는다.
+
+- Beat: 기존 분석기가 계산하는 개별 박 시점
+- Bar: 박자표와 마디 시작 기준을 바탕으로 묶은 마디 단위. 현재 beat grid만으로 downbeat/박자표가 확정되지 않은 경우 마디 번호를 확정값처럼 표시하지 않는다.
+- Phrase: 반복/완결감을 갖는 음악적 구절 후보. 일반적인 4/8/16마디 규칙을 모든 곡에 강제하지 않는다.
+- Section: INTRO, VERSE, PRE-CHORUS, CHORUS, BRIDGE, RAP, OUTRO 등 곡의 큰 구성 구간. 실제 곡에서는 명칭과 순서가 달라질 수 있다.
+
+구간 분석의 출력은 적어도 start_seconds, end_seconds, candidate_label, confidence/evidence, related/repeated_section_id, review_state를 분리해 표현하는 것이 바람직하다. confidence는 검증된 통계적 확률이 아니라면 '확률'이라고 부르지 않고 점수/근거 수준으로 표시한다.
+
+### 12.3 분석 접근별 역할과 한계
+
+1. 경계/변화 탐지: RMS·대역 에너지·스펙트럼/MFCC·chroma·온셋/리듬 밀도 등의 변화로 전환 후보를 찾는다. 음량 peak 하나만으로 섹션을 결정하지 않는다.
+2. 반복 구조 탐지: beat-synchronous chroma 또는 다른 음악 특징의 자기유사도/반복 패턴으로 다시 등장하는 구간 후보를 찾는다. 반복 구간을 찾았다는 사실만으로 해당 구간을 후렴이라고 확정하지 않는다.
+3. 구간 특징 요약: energy/loudness/danceability/tatum 등 구간별 값을 함께 보관해 사용자가 판단할 근거를 제공한다. 이 값들도 라벨의 정답을 보장하지 않는다.
+4. stem 보조 분석: 보컬/드럼/베이스 등 분리 신호를 추가 분석할 수 있지만, 분리 오류/누음/위상 및 계산 비용이 추가된다. 원본 mix 분석을 대체하지 않고 비교용 보조 입력으로 취급한다.
+5. 의미 라벨 추천: 위 근거와 반복 관계를 종합해 제한적인 후보를 제안한다. 근거가 약하면 미분류를 허용하고, 최종 라벨은 사용자 검수로 확정한다.
+
+### 12.4 기존 비트 분석 결과와 연결하는 원칙
+
+- 구성 분석은 기존 비트 분석이 끝난 뒤 실행하는 독립 보조 단계로 설계한다. 비트 분석 전/중에 구성 분석이 실패해도 BPM 분석과 기존 결과 저장/출력을 막지 않는다.
+- beat_times, raw/final BPM, Offset, 첫 박, 이전 박의 음수/0 번호 및 사용자 수정값은 읽기 전용 참조다. 구성 분석이 이를 수정하거나 재계산 결과로 덮어쓰지 않는다.
+- Section의 시작/끝은 미디어 시작 기준 초 단위의 독립 시간값이다. 박/마디에 자동 스냅하지 않으며, 필요할 때 가장 가까운 beat/bar 참조를 별도 필드로 표시할 수 있다.
+- Section 경계를 수정해도 가사 시작/종료 싱크는 이동하지 않는다. 가사-섹션 연결은 별도 관계로 저장한다.
+- 첫 구현은 기존 .bga.json을 변경하지 않는 sidecar를 우선한다. 원본 mix/stem, 분석 모델/버전, 분석 설정, 후보/확정 상태를 추적할 수 있어야 한다.
+- Music Section과 Performance Cue(멤버 IN/OUT, 대사, 에어샷, 필름 소리, 관객 함성/박수, 곡 연결)는 분리한다. 공연 큐를 곡의 음악 구조 라벨로 오인하지 않는다.
+
+### 12.5 실제 음원 검증 계획
+
+외부 제품의 홍보 문구만으로 정확도를 판단하지 않는다. 도입/자체 구현 전에 같은 음원 집합으로 다음 비교를 수행한다.
+
+1. 사용자 가사지와 실제 공연/원곡 음원을 포함하되, 곡 버전·편곡·라이브 여부를 구분한 테스트 세트를 만든다.
+2. 사람이 구간 시작/끝과 섹션 라벨을 검수한 reference annotation을 만든다. 애매한 경계는 단일 정답으로 강제하지 않고 허용 구간 또는 복수 검수 기록을 둔다.
+3. 동일 음원을 기존 비트 분석기, TrackSense/djay, Soundverse, Audial 등 접근 가능한 도구에 입력해 결과를 보존한다. 도구별 지원 포맷/계정/비용/업로드 정책을 확인하고, 접근하지 못한 기능은 비교 미실시로 기록한다.
+4. 경계 오차(초/ms), 경계 precision/recall 또는 허용 오차 내 검출률, 섹션 라벨별 precision/recall/F1, 반복 구간 매칭, 미분류 비율을 각각 비교한다. BPM 정확도와 섹션 정확도를 하나의 점수로 합치지 않는다.
+5. 일반 음원 외에 관객 소음, 멘트, 필름 사운드, 댄스 브레이크, 무음 없는 곡 연결, 라이브 편곡, 짧은 랩/애드리브가 포함된 사례를 별도 확인한다.
+6. 동일 곡의 스튜디오/라이브/리믹스 버전은 섹션 경계가 달라질 수 있으므로 버전별 결과를 덮어쓰지 않는다.
+
+현재 이 검토에서는 외부 도구의 공식 기능 설명과 공개 기술 설명을 확인했을 뿐, 계정을 이용한 음원 업로드/실행, 결과 파일 추출, 한국어 아이돌 곡 비교, 실제 정확도 측정은 수행하지 않았다. 따라서 외부 도구는 참고 후보이며 우열이나 정확도 순위를 확정하지 않는다.
+
+### 12.6 권장 후속 순서
+
+1. 먼저 동일 음원 3~5곡을 선정하고 사람이 섹션 경계/라벨 reference를 작성한다.
+2. 접근 가능한 외부 도구 중 TrackSense 또는 Soundverse와 Audial을 실제 실행해 타임코드/라벨/출력 구조를 비교한다. 사용 가능 여부와 비용/개인 음원 업로드 조건도 함께 확인한다.
+3. 자체 구현 검토 시 Segmentino의 beat-synchronous chroma 반복 구조 접근과 novelty 기반 경계 탐지를 별도 실험한다.
+4. 외부 결과와 자체 후보를 같은 파형 화면에서 비교하는 오프라인 검증 도구를 먼저 만들고, 기준 성능을 확인하기 전에는 production 분석기 GUI/엔진에 통합하지 않는다.
+5. 기준을 통과한 뒤에만 독립 Section sidecar 및 수동 검수 UI를 설계한다.
+
+이 항목은 타당성/외부 도구 조사 기록이다. 제품 기능은 여전히 미구현이며, 실제 음원 정확도 및 외부 서비스 연동은 미검증이다.
