@@ -67,6 +67,7 @@ class TimecodeDefaultTests(unittest.TestCase):
             result = probe_video_timing(Path("sample.mp4"), "NDF")
         self.assertEqual(result["timecode_mode"], "DF")
         self.assertEqual(result["timecode_source"], "임베디드 타임코드: 01:00:00;00")
+
     def test_explicit_user_ndf_fallback_is_preserved(self):
         with patch("beatgrid.analyzer.shutil.which", return_value=None):
             result = probe_video_timing(Path("sample.mp4"), "NDF")
