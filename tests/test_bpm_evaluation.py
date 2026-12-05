@@ -16,6 +16,15 @@ class BpmEvaluationTests(unittest.TestCase):
         self.assertFalse(result["tempo_match_2pct"])
         self.assertTrue(result["octave_equivalent_match_2pct"])
 
+    def test_raw_and_folded_bpm_are_evaluated_separately(self):
+        result = evaluate_track(
+            {"id": "song-a", "accepted_bpms": [60.0]},
+            {"id": "song-a", "raw_bpm": 60.0, "bpm": 120.0},
+        )
+        self.assertTrue(result["raw_tempo_match_2pct"])
+        self.assertFalse(result["tempo_match_2pct"])
+        self.assertTrue(result["raw_bpm_evaluated"])
+
     def test_ambiguous_reference_preserves_multiple_valid_tempos(self):
         result = evaluate_track(
             {"id": "song-a", "accepted_bpms": [60.0, 120.0]},
@@ -67,6 +76,7 @@ class BpmEvaluationTests(unittest.TestCase):
             "analysis": {
                 "path": "/media/song-a.wav",
                 "bpm": 123.0,
+                "raw_bpm": 61.5,
                 "beat_times": [0.1, 0.59, 1.08],
             }
         }
@@ -76,6 +86,7 @@ class BpmEvaluationTests(unittest.TestCase):
             result = _read_predictions(project)
         self.assertEqual(result[0]["id"], "song-a.wav")
         self.assertEqual(result[0]["bpm"], 123.0)
+        self.assertEqual(result[0]["raw_bpm"], 61.5)
         self.assertEqual(result[0]["beat_times_sec"], [0.1, 0.59, 1.08])
 
     def test_saved_project_directory_is_loaded(self):
