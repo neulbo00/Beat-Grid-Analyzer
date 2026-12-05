@@ -134,3 +134,20 @@
 - 변경 예정: `waveform_widget.py`에서 비례형 스크롤바 thumb/range를 적용하고, 캔버스 좌클릭은 클릭/드래그를 구분해 클릭은 기존 박 선택, 드래그는 수평 팬으로 처리한다. Shift+휠 또는 수평 휠도 이동 입력으로 지원한다. `tests/test_waveform_controls.py`에 스크롤 매핑/범위 계산 회귀 테스트를 추가한다. PROJECT_SPEC, PROJECT_STATUS, README, WAVEFORM_DESIGN_REVIEW, version.py, WORK_LOG를 동기화한다.
 - 비변경 범위: 파형 캐시, BPM/Offset/beat_times/첫 박, 박 선택 신호의 의미, 분석 및 TXT/SRT/CSV/프로젝트 데이터는 변경하지 않는다. 파형 이동은 표시 범위만 변경한다.
 - 위험/검증: Qt 이벤트의 클릭/드래그 경계, 좌우 끝 clamp, 줌/전체 보기와 스크롤바 thumb 동기화, 선택 박 클릭 회귀를 검토한다. 가능한 단위 테스트를 실행하고, PySide6 미설치 등으로 실행하지 못하면 미검증으로 기록한다. Windows GUI 실기동은 별도 사용자 확인 대상으로 남긴다.
+
+## 2026-12-06 | 작업 완료 기록: 메인 파형 좌우 탐색 조작 보완
+
+- 완료 상태: beta.37 코드/테스트/명세/README/상태/설계 문서 반영 완료. GitHub main에서 변경 파일을 재조회했다.
+- 코드 변경:
+  - `beatgrid/waveform_widget.py`: 하단 수평 스크롤바의 pageStep과 최대값을 현재 표시 구간/전체 길이 비율로 계산해 손잡이 크기와 이동 범위를 연동했다.
+  - 파형 캔버스 좌클릭은 누른 뒤 이동 거리를 확인해 6px 이상 이동하면 드래그 팬, 그 미만이면 기존 커서 이동/근접 박 선택으로 분리했다. 드래그는 beat_selected 신호를 내보내지 않는다.
+  - Shift+수직 휠과 장치의 수평 휠을 통한 좌우 이동을 추가했다. 이동은 view_start만 바꾸며 분석 데이터는 수정하지 않는다.
+  - `tests/test_waveform_controls.py`: 전체 보기/확대 상태의 스크롤바 비율, 양 끝 clamp, 0 길이 fallback 테스트를 추가했다.
+- 문서/버전: PROJECT_SPEC, PROJECT_STATUS, README, WAVEFORM_DESIGN_REVIEW, WORK_LOG 갱신. 버전 1.2.0-beta.37.
+- 검증:
+  - GitHub main에서 소스/테스트/명세/상태/README/설계 문서/버전/작업 기록을 다시 조회해 반영 내용을 확인했다.
+  - 실행 환경에서 PySide6가 설치되어 있지 않아 `python -m unittest tests.test_waveform_controls` 및 GUI 이벤트 테스트를 실행하지 못했다. 테스트는 미실행이며 통과로 간주하지 않는다.
+  - Windows GUI 실기동, 실제 마우스 드래그/Shift+휠/수평 휠, 스크롤바 손잡이 조작은 미검증이다.
+- 영향/남은 위험: BPM, Offset, beat_times, 첫 박, 파형 캐시, 프로젝트 JSON, TXT/SRT/CSV에는 변경을 가하지 않는다. 실제 Windows 환경에서 드래그 임계값(6px)과 휠 방향/감도를 확인할 필요가 있다.
+- 주요 커밋: waveform_widget.py 최종 `cb0ac79438e1a0c04b4f7eea4372efea22f4fd72`; tests/test_waveform_controls.py `d93563511862b6aa6d7d3c875abab47208d7d7bc`; PROJECT_SPEC `576da1cc1d2c44d1575b9736ed4748f47c869a87`; PROJECT_STATUS 최종 `a89ac36457913f931d7a2da23f73506e1003a2a2`; README `e117cdeb9783e3dacd660db9cbaff2da7a9fb026`; WAVEFORM_DESIGN_REVIEW 최종 `efc7d8ac27921ff0f063ef35ba93618314a69e6a`; version.py `10ff2c52c140041291a0abbbd3f7e0009d5ba029`.
+- 다음 단계: 사용자의 Windows 환경에서 beta.37을 동기화해 확대 후 (1) 하단 스크롤바 드래그, (2) 파형 좌클릭 드래그, (3) Shift+휠/수평 휠, (4) 짧은 클릭 박 선택을 각각 확인한다. 하나라도 반응하지 않으면 application.log와 함께 이벤트 경로를 재검토한다.
