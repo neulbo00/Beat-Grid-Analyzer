@@ -4,7 +4,7 @@ from bisect import bisect_left
 from pathlib import Path
 
 import numpy as np
-from PySide6.QtCore import Qt, QThread, Signal
+from PySide6.QtCore import QPointF, Qt, QThread, Signal
 from PySide6.QtGui import QColor, QPainter, QPen
 from PySide6.QtWidgets import (
     QHBoxLayout,
@@ -65,6 +65,7 @@ class WaveformCacheWorker(QThread):
 class WaveformCanvas(QWidget):
     beat_selected = Signal(int)
     cursor_changed = Signal(float)
+    view_changed = Signal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -80,6 +81,10 @@ class WaveformCanvas(QWidget):
         self.view_span = 1.0
         self.amplitude_scale = 1.0
         self.amplitude_gain = 1.0
+        self._press_position: QPointF | None = None
+        self._press_view_start = 0.0
+        self._dragging = False
+        self._drag_threshold = 6.0
         self.setMinimumHeight(105)
         self.setMouseTracking(True)
 
@@ -137,6 +142,34 @@ class WaveformCanvas(QWidget):
     def fit(self):
         if self.duration > 0:
             self.set_view(0.0, self.duration)
+
+    def pan_pixels(self, delta_x: float):
+        if self.duration <= self.view_span or self.width() <= 0:
+            return
+        seconds_per_pixel = self.view_span / self.width()
+        self.set_view(
+            self.view_start - float(delta_x) * seconds_per_pixel,
+            self.view_span,
+        )
+
+    def wheelEvent(self, event):
+        if self.minimum is None or self.duration <= self.view_span:
+            event.ignore()
+            return
+        delta = event.angleDelta()
+        horizontal = delta.x()
+        vertical = delta.y()
+        if horizontal:
+            steps = horizontal / 120.0
+        elif event.modifiers() & Qt.KeyboardModifier.ShiftModifier:
+            steps = vertical / 120.0
+        else:
+            event.ignore()
+            return
+        distance = max(self.view_span * 0.08, 0.1) * steps
+        self.set_view(self.view_start - distance, self.view_span)
+        self.view_changed.emit()
+        event.accept()
 
     def paintEvent(self, event):
         painter = QPainter(self)
@@ -231,8 +264,48 @@ class WaveformCanvas(QWidget):
             tick += step
 
     def mousePressEvent(self, event):
-        if self.minimum is None or self.duration <= 0:
+        if (
+            self.minimum is None
+            or self.duration <= 0
+            or event.button() != Qt.MouseButton.LeftButton
+        ):
             return
+        self._press_position = event.position()
+        self._press_view_start = self.view_start
+        self._dragging = False
+        self.setCursor(Qt.CursorShape.OpenHandCursor)
+        event.accept()
+
+    def mouseMoveEvent(self, event):
+        if self._press_position is None:
+            return
+        delta_x = float(event.position().x() - self._press_position.x())
+        if not self._dragging and abs(delta_x) >= self._drag_threshold:
+            self._dragging = True
+            self.setCursor(Qt.CursorShape.ClosedHandCursor)
+        if self._dragging:
+            seconds_per_pixel = self.view_span / max(1, self.width())
+            self.set_view(
+                self._press_view_start - delta_x * seconds_per_pixel,
+                self.view_span,
+            )
+            self.view_changed.emit()
+            event.accept()
+
+    def mouseReleaseEvent(self, event):
+        if (
+            self._press_position is None
+            or event.button() != Qt.MouseButton.LeftButton
+        ):
+            return
+        was_dragging = self._dragging
+        self._press_position = None
+        self._dragging = False
+        self.unsetCursor()
+        if was_dragging:
+            event.accept()
+            return
+
         x = min(max(float(event.position().x()), 0.0), float(self.width()))
         seconds = self.view_start + (x / max(1, self.width())) * self.view_span
         self.cursor_seconds = min(max(seconds, 0.0), self.duration)
@@ -261,6 +334,8 @@ class WaveformCanvas(QWidget):
         else:
             self.cursor_changed.emit(self.cursor_seconds)
         self.update()
+        event.accept()
+
 
 
 class WaveformPanel(QWidget):
@@ -290,6 +365,9 @@ class WaveformPanel(QWidget):
         self.gain_reset_button = QPushButton("진폭 초기화")
         self.scroll = QScrollBar(Qt.Orientation.Horizontal)
         self.scroll.setRange(0, 1000)
+        self.scroll.setPageStep(1000)
+        self.scroll.setSingleStep(10)
+        self.scroll.setToolTip("확대된 파형의 좌우 시간 범위를 이동합니다. 파형을 마우스로 끌어도 이동할 수 있습니다.")
         self.scroll.setEnabled(False)
 
         controls = QHBoxLayout()
@@ -318,6 +396,7 @@ class WaveformPanel(QWidget):
         self.scroll.valueChanged.connect(self._scroll_changed)
         self.canvas.beat_selected.connect(self.beat_selected.emit)
         self.canvas.cursor_changed.connect(self._cursor_changed)
+        self.canvas.view_changed.connect(self._sync_scrollbar)
 
     def set_status(self, message: str, can_generate: bool = False):
         self.status.setText(message)
@@ -368,15 +447,30 @@ class WaveformPanel(QWidget):
     def _scroll_changed(self, value: int):
         duration = self.canvas.duration
         max_start = max(0.0, duration - self.canvas.view_span)
-        self.canvas.set_view(max_start * value / 1000.0, self.canvas.view_span)
+        scroll_max = max(1, self.scroll.maximum())
+        self.canvas.set_view(
+            max_start * value / scroll_max,
+            self.canvas.view_span,
+        )
 
     def _sync_scrollbar(self):
         duration = self.canvas.duration
         max_start = max(0.0, duration - self.canvas.view_span)
+        if duration > 0:
+            page_step = min(
+                1000,
+                max(1, int(round(1000 * self.canvas.view_span / duration))),
+            )
+        else:
+            page_step = 1000
+        scroll_max = max(0, 1000 - page_step)
         self.scroll.blockSignals(True)
+        self.scroll.setPageStep(page_step)
+        self.scroll.setRange(0, scroll_max)
+        self.scroll.setSingleStep(max(1, page_step // 10))
         self.scroll.setValue(
-            int(round(1000 * self.canvas.view_start / max_start))
-            if max_start > 0 else 0
+            int(round(scroll_max * self.canvas.view_start / max_start))
+            if max_start > 0 and scroll_max > 0 else 0
         )
         self.scroll.setEnabled(max_start > 0)
         self.scroll.blockSignals(False)
