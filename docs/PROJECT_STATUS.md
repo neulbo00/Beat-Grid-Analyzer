@@ -25,7 +25,7 @@ Windows 데스크톱 분석기에서 음원/영상의 BPM과 실제 박 시점�
 - 분석 프로젝트 저장/복원, 여러 프로젝트 로드, 수동 판정 및 첫 박 재지정 후 재출력
 - 가사 TXT 편집, 줄별 싱크 JSON/SRT, 영상 미리보기, 가사/박자 동시 번인
 - FFmpeg 기반 최종 MP4 출력 및 별도 BURN 출력 경로
-- Windows 무콘솔 실행 진입점(VBS), pythonw GUI 실행, LocalAppData 실행/응용 로그 및 Python/스레드/Qt 예외 기록 코드 추가. GitHub 소스 확인 상태이며 Windows 실기동은 미검증
+- Windows 무콘솔 실행 진입점(VBS), pythonw GUI 실행, LocalAppData 실행/응용 로그 및 GUI 분석/번인 로그와 Python/스레드/Qt 예외 기록 코드 추가. GitHub 소스 확인 상태이며 Windows 실기동은 미검증
 
 ### 아직 구현 전 또는 후속으로 기록된 항목
 
@@ -46,7 +46,7 @@ Windows 데스크톱 분석기에서 음원/영상의 BPM과 실제 박 시점�
 ## 4. 다음 검증 순서
 
 1. Python 3.13 64-bit 환경에서 전체 자동 테스트를 실행하고 실패를 분류한다.
-2. Windows에서 run_windows.bat으로 GUI를 실행하고 분석/저장/불러오기/첫 박 재지정/내보내기를 확인한다.
+2. Windows에서 run_windows.vbs로 콘솔 없는 실행과 로그 생성을 확인하고, 필요하면 run_windows.bat 직접 실행으로 준비 단계 오류를 진단한다. GUI 분석/저장/불러오기/첫 박 재지정/내보내기도 확인한다.
 3. 사용자 미디어로 파형 GUI, 장시간 파일 처리, 미리보기 및 최종 번인 결과를 확인한다.
 4. 사람이 검수한 reference annotation을 축적하고 raw/final BPM, beat timestamp, 필요 시 downbeat를 평가한다.
 5. 실제 정답 평가 결과가 누적되기 전에는 fold 정책 또는 운영 BPM 엔진을 임의 변경하지 않는다.
