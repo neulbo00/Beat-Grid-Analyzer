@@ -328,7 +328,7 @@
 ## Windows 무콘솔 실행 및 오류 기록
 - 기본 실행 진입점은 프로젝트 폴더의 `run_windows.vbs`다. VBS는 `run_windows.bat`을 숨김 실행해 설치/검사 콘솔을 표시하지 않고, 완료될 때까지 실행 상태를 기다린다.
 - `run_windows.bat`은 기존 Python Launcher를 통한 Python 3.13 64-bit 이상 검사, `.venv` 호환성 검사/재생성, pip 및 requirements 설치 절차를 유지한다. GUI 실행은 가상환경의 `pythonw.exe`를 사용한다.
-- BAT의 설치/실행 준비 출력은 `%LOCALAPPDATA%\\BeatGridAnalyzer\\logs\\launcher.log`에 기록한다. 준비 단계 실패 시 로그 경로를 포함한 Windows 오류 대화상자를 표시한다. BAT를 직접 실행하는 경우에는 기존처럼 콘솔에서 진단할 수 있다.
+- BAT의 설치/실행 준비 출력은 `%LOCALAPPDATA%\\BeatGridAnalyzer\\logs\\launcher.log`에 기록한다. 해당 폴더를 만들 수 없으면 `%TEMP%\\BeatGridAnalyzer\\logs`를 대체 경로로 사용하고, 두 경로 모두 생성할 수 없으면 로그 폴더 오류 대화상자를 표시하고 실행을 중단한다. 준비 단계 실패 시 로그 경로를 포함한 Windows 오류 대화상자를 표시한다. BAT를 직접 실행하는 경우에는 기존처럼 콘솔에서 진단할 수 있다.
 - `main.py`는 GUI 모듈을 불러오기 전에 `beatgrid/startup.py`의 회전 로그를 초기화한다. Python 최상위 예외, 스레드 예외, Qt 메시지 및 기존 GUI 분석/번인 로그 출력을 `application.log`에 기록한다. GUI 초기화/실행 중 처리되지 않은 일반 예외는 오류 대화상자에도 로그 경로와 함께 표시한다.
 - 로그는 사용자별 LocalAppData에 저장하며 원본 미디어, 분석 프로젝트, 출력 결과와 분리한다. application.log는 파일당 2MB, 백업 3개로 순환한다. 로그 쓰기 경로가 사용자 권한으로 생성되지 않으면 사용자 홈 아래 대체 경로를 사용한다.
 - 무콘솔 실행은 콘솔 창만 감추며 분석/편집/출력 기능과 프로젝트 데이터 형식은 변경하지 않는다. Windows Script Host 정책 차단, pythonw/Qt 네이티브 충돌, 전원 종료 등 Python 예외 처리 바깥의 강제 종료는 로그/오류 대화상자 보장이 제한될 수 있으므로 Windows 실기동 검증이 필요하다.
