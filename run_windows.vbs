@@ -13,7 +13,7 @@ Set processEnv = shell.Environment("Process")
 processEnv("BGA_HIDDEN_LAUNCH") = "1"
 command = Chr(34) & comSpec & Chr(34) & " /d /c " & Chr(34) & Chr(34) & scriptDir & "\run_windows.bat" & Chr(34) & Chr(34)
 exitCode = shell.Run(command, 0, True)
-processEnv.Remove "BGA_HIDDEN_LAUNCH"
+processEnv("BGA_HIDDEN_LAUNCH") = ""
 If exitCode <> 0 Then
     shell.Popup "프로그램 실행 준비에 실패했습니다." & vbCrLf & vbCrLf & _
                 "launcher.log 위치를 확인해 주세요:" & vbCrLf & _
