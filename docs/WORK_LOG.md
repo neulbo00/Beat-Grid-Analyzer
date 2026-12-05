@@ -61,6 +61,8 @@
   - PROJECT_SPEC: cd749a90084220225a43c986f1acf00eec931524
   - README: 3425e4a12a6534bd6735fdff3615e95dfb48f5a1
   - WAVEFORM_DESIGN_REVIEW 상태 정정: 2a8014e62fa86296df0c807c32c5f3f12c6a96d1
-- 검증: GitHub 기본 브랜치에서 각 수정 파일을 다시 읽고, 아카이브 내용이 이관 직전 WORK_LOG와 완전히 동일한지 비교한다. 이 비교 결과는 최종 확인 후 추가한다.
+- 최종 GitHub 재확인: PROJECT_CHARTER, PROJECT_STATUS, PROJECT_SPEC, AI_WORK_PROTOCOL, WORK_LOG, archive, README, WAVEFORM_DESIGN_REVIEW를 기본 브랜치에서 다시 읽었다. README의 문서 링크와 구조 목록도 재확인하고 중복된 PROJECT_SPEC/WORK_LOG 항목을 제거했다.
+- 아카이브 무결성: 아카이브 파일 내용과 이관 직전 커밋 `277379ec5f66a3eb727b10c1cca1a877fd6c8136`의 WORK_LOG 원문을 전체 문자열로 비교했으며 완전히 일치했다(208,279자, 2,150줄). 원문 손실/변형 없음.
+- 문서 정합성 확인: Charter 핵심 원칙, Protocol의 문서 우선순위/아카이브 정책, Status의 미검증 표기, README 링크, PROJECT_SPEC의 문서 역할, 파형 설계 문서의 beta.23 구현 상태를 확인했다.
 - 테스트: 제품 코드/실행 파일 변경 없음. Python 단위 테스트, Windows GUI/BAT, 실제 미디어 테스트는 이번 문서 변경의 실행 대상이 아니며 이번 작업에서 실행하지 않았다.
 - 다음 단계: 다음 개발 작업부터 PROJECT_CHARTER → PROJECT_STATUS → PROJECT_SPEC/관련 설계 → AI_WORK_PROTOCOL → WORK_LOG → 관련 코드/테스트 순서로 확인한다. 실제 제품 검증은 PROJECT_STATUS의 다음 검증 순서를 따른다.
