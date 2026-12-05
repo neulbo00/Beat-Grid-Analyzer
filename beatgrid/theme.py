@@ -27,7 +27,7 @@ BURN_DIALOG_STYLESHEET = """
         text-align: center;
     }
     QProgressBar::chunk {
-        background-color: #6d9bc8;
+        background-color: #34577d;
         border-radius: 3px;
     }
     QPushButton {
