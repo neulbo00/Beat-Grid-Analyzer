@@ -4,6 +4,14 @@ cd /d "%~dp0"
 set "LOG_DIR=%LOCALAPPDATA%\BeatGridAnalyzer\logs"
 if not defined LOCALAPPDATA set "LOG_DIR=%USERPROFILE%\AppData\Local\BeatGridAnalyzer\logs"
 if not exist "%LOG_DIR%" mkdir "%LOG_DIR%" 2>nul
+if not exist "%LOG_DIR%" (
+  set "LOG_DIR=%TEMP%\BeatGridAnalyzer\logs"
+  if not exist "%LOG_DIR%" mkdir "%LOG_DIR%" 2>nul
+)
+if not exist "%LOG_DIR%" (
+  powershell -NoProfile -ExecutionPolicy Bypass -Command "Add-Type -AssemblyName PresentationFramework; [System.Windows.MessageBox]::Show('로그 폴더를 만들 수 없어 프로그램을 실행하지 못했습니다. 사용자 폴더 권한과 디스크 여유 공간을 확인해 주세요.','Beat Grid Analyzer 실행 오류','OK','Error') | Out-Null" >nul 2>nul
+  exit /b 1
+)
 set "LOG_FILE=%LOG_DIR%\launcher.log"
 
 call :main >> "%LOG_FILE%" 2>&1
