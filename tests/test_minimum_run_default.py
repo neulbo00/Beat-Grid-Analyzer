@@ -44,6 +44,14 @@ class MinimumRunDefaultTests(unittest.TestCase):
         source = (ROOT / "beatgrid" / "gui.py").read_text(encoding="utf-8")
         self.assertIn("self.min_run.setValue(2)", source)
 
+    def test_display_group_default_is_four_beats_and_min_run_is_separate(self):
+        source = (ROOT / "beatgrid" / "gui.py").read_text(encoding="utf-8")
+        self.assertIn('self.group_beats.addItem("4박", 4)', source)
+        self.assertIn("self.group_beats.findData(4)", source)
+        self.assertIn('("한 줄 표시 칸 수", self.beats, "한 그룹당 원본 박 수", self.group_beats)', source)
+        self.assertIn('("보컬 민감도", self.sensitivity, "최소 유지 박 수", self.min_run)', source)
+        self.assertIn('self.settings["group_beats"]', source)
+
 
 if __name__ == "__main__":
     unittest.main()
