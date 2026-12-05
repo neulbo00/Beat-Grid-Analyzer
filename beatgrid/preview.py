@@ -351,7 +351,7 @@ class PreviewDialog(QDialog):
             self._temporary.name,
             int(output_settings.get("beats_per_line", 8)),
             "media",
-            int(output_settings.get("group_beats", 2)),
+            int(output_settings.get("group_beats", 4)),
         )
         beat_srt = next(
             (item for item in generated if item.name.endswith("_보컬마커.srt")),
