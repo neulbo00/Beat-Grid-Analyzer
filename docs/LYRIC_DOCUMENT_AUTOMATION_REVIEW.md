@@ -333,7 +333,7 @@ Meter의 강약은 분석의 단서이지, 파형에서 가장 큰 peak가 곧 D
 - Yamaha Creator Pass: Verse/Chorus/Pre-chorus/Post-chorus/Bridge/Outro 등 현대 대중음악 구성 설명. https://yamahacreators.com/resources/how-to-structure-a-song
 - Oxford University Press, Drew Nobile, Form as Harmony in Rock Music, Chapter 4: Pre-chorus와 Bridge의 기능 차이 및 auxiliary sections. https://academic.oup.com/book/33667/chapter-abstract/288217003
 
-출처 간 정의가 다를 수 있으므로 본 문서는 Beat Grid Analyzer에서 사용할 작업용 용어집이다. 음악 이론 전체의 유일한 표준 정의라고 주장하지 않는다. 특히 RAP, S.B 및 사용자가 제공한 가사지 내부 약어의 의미는 원본 범례/사용자 확인 전까지 미확정이다.
+출처 간 정의가 다를 수 있으므로 본 문서는 Beat Grid Analyzer에서 사용할 작업용 용어집이다. 음악 이론 전체의 유일한 표준 정의라고 주장하지 않는다. 특히 RAP의 독립 Section 여부와 그 밖의 가사지 내부 약어는 원본 범례/사용자 확인 전까지 미확정이다. S.B는 사용자의 확인에 따라 이 가사지 문맥에서 サビ(사비)로 해석하되, 업계 공통 약어로 일반화하지 않는다.
 
 ### 13.8 S.B / サビ(사비)와 Chorus·Hook·Refrain의 구분
 
