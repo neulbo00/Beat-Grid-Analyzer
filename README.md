@@ -188,6 +188,8 @@ Windows용 음원·동영상 BPM 분석 및 가사지 박자표 제작 도구입
 3. 동영상 분석이 필요하면 FFmpeg를 설치하고 PATH에 등록합니다.
 4. 프로젝트 폴더에서 **`run_windows.vbs`**를 더블클릭합니다. 이 파일이 실행 준비 과정을 화면에 콘솔 창 없이 진행하고 분석기 GUI만 표시합니다.
 
+분석 중 FFmpeg/FFprobe가 실행될 때 나타나는 별도 콘솔 창도 Windows 자식 프로세스 생성 옵션으로 숨깁니다. FFmpeg 진행률과 오류 로그는 기존처럼 GUI 및 로그 파일에 전달됩니다.
+
 VBS 실행이 차단되거나 실행 준비 문제를 확인해야 할 때는 `run_windows.bat`을 직접 실행할 수 있습니다. 이 경우 콘솔 창이 표시됩니다. BAT는 기존 Python 3.13 64-bit 검사, 가상환경 `.venv` 생성/검사, 의존성 설치 절차를 유지합니다.
 
 Windows Script Host에서 `800A0409 / Unterminated string constant` 오류가 발생하면 Git 동기화를 먼저 완료해 최신 `run_windows.vbs`로 교체되었는지 확인합니다. 실행기 소스는 ASCII 문자만 사용하고 긴 문자열 연결을 피하도록 관리합니다.
