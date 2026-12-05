@@ -1,6 +1,11 @@
 import unittest
 
-from beatgrid.analyzer import _build_prebeat_times
+import numpy as np
+
+from beatgrid.analyzer import (
+    _build_prebeat_times,
+    _detect_first_beat_at_bpm,
+)
 
 
 class PrebeatGridTests(unittest.TestCase):
@@ -33,6 +38,47 @@ class PrebeatGridTests(unittest.TestCase):
                 reference_start=0.0,
             ),
             [],
+        )
+
+    def test_first_beat_phase_is_stable_across_different_trim_points(self):
+        sr = 22050
+        bpm = 112.35
+        period = 60.0 / bpm
+        duration = 90.0
+        audio = np.zeros(int(sr * duration), dtype=np.float32)
+        rng = np.random.default_rng(17)
+        pulse_length = int(0.03 * sr)
+        decay = np.exp(-np.arange(pulse_length) / (sr * 0.006))
+        for beat_time in np.arange(0.37, duration, period):
+            start = int(round(beat_time * sr))
+            pulse = (
+                rng.normal(size=pulse_length) * decay * 0.4
+            ).astype(np.float32)
+            audio[start:start + pulse_length] += pulse
+
+        # These clips share the same constant-tempo music but have different
+        # extraction in-points. Their media-relative first beat must translate
+        # back to the same source-time beat grid.
+        for clip_start in (0.0, 4.8, 8.2, 12.0, 25.0):
+            segment = audio[int(round(clip_start * sr)):]
+            local_first = _detect_first_beat_at_bpm(segment, sr, bpm)
+            self.assertIsNotNone(local_first)
+            self.assertGreater(local_first, 0.0)
+            source_first = clip_start + local_first
+            phase_error = (
+                (source_first - 0.37 + period / 2.0) % period
+            ) - period / 2.0
+            self.assertLess(abs(phase_error), 0.08)
+
+    def test_first_beat_tracker_rejects_short_or_silent_input(self):
+        sr = 22050
+        self.assertIsNone(
+            _detect_first_beat_at_bpm(np.zeros(sr, dtype=np.float32), sr, 120.0)
+        )
+        self.assertIsNone(
+            _detect_first_beat_at_bpm(
+                np.zeros(sr * 8, dtype=np.float32), sr, 120.0
+            )
         )
 
     def test_rejects_invalid_inputs(self):
