@@ -40,7 +40,7 @@ class MinimumRunDefaultTests(unittest.TestCase):
             ast.literal_eval(analyze_function.args.defaults[default_index]), 2
         )
 
-    def test_gui_initial_value_is_four_beats(self):
+    def test_gui_initial_value_is_two_beats(self):
         source = (ROOT / "beatgrid" / "gui.py").read_text(encoding="utf-8")
         self.assertIn("self.min_run.setValue(2)", source)
 
