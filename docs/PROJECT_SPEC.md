@@ -92,7 +92,7 @@
 - 후보 지표와 박 위계 지표는 정답 확률이나 자동 판정 점수가 아니다. ACF의 강한 주기나 악센트가 기본 박, 반박, 마디/하위 박 중 무엇인지 음악적 해석이 필요하므로 진단 결과만으로 기존 BPM을 자동 교체하거나 후보 순서를 재정렬하지 않는다.
 - 첫 박 위상 진단은 BPM 후보 비교와 분리한다. 자동 감지 첫 박을 기준으로 예상 박 시점 주변의 onset 지지와 가장 가까운 onset까지의 거리를 참고 지표로 기록한다. 수동 Offset 및 실제 박자 격자에는 영향을 주지 않는다.
 - BPM 후보 진단과 첫 박 위상 진단은 동일한 원본 믹스 onset envelope를 재사용해 장시간 파일의 중복 특징 계산을 줄인다. 다중 대역 특징 추출은 청크 단위 처리 및 취소 확인을 지원한다.
-- 정답 평가 도구는 사람이 작성한 reference annotation과 분석 결과를 오프라인 비교한다. 현재 CLI가 저장 프로젝트에서 읽는 BPM은 최종 `bpm`이며, 분석기 내부의 보정 전 `raw_bpm`을 별도 지표로 평가하지 않는다. 70~180 BPM 범위 보정(`fold_bpm`)이 음악적 정답 BPM을 개선하는지 검증하려면 raw/final 값을 나란히 평가하는 기능을 추가해야 한다. exact tempo match와 0.5/1/2배 octave-equivalent match를 분리하고, beat timestamp 및 downbeat timestamp에 대해 별도 tolerance matching으로 precision/recall/F1 및 median absolute error를 산출한다. 평가 결과는 기준 데이터가 제공된 범위에서만 유효하며, 실제 사용자 음원 정답 데이터가 축적되기 전에는 분석 엔진의 정확도 개선을 입증하지 않는다.
+- 정답 평가 도구는 사람이 작성한 reference annotation과 분석 결과를 오프라인 비교한다. 정답 평가 CLI는 저장 프로젝트의 최종 `bpm`과 보정 전 `raw_bpm`을 별도 평가한다. 70~180 BPM 범위 보정(`fold_bpm`)이 음악적 정답 BPM을 개선하는지 raw/final exact 및 octave-equivalent 지표를 비교한다. 과거 프로젝트에 raw 값이 없으면 최종 BPM만 평가한다. exact tempo match와 0.5/1/2배 octave-equivalent match를 분리하고, beat timestamp 및 downbeat timestamp에 대해 별도 tolerance matching으로 precision/recall/F1 및 median absolute error를 산출한다. 평가 결과는 기준 데이터가 제공된 범위에서만 유효하며, 실제 사용자 음원 정답 데이터가 축적되기 전에는 분석 엔진의 정확도 개선을 입증하지 않는다.
 - 평가 CLI는 reference JSONL과 prediction JSONL, 단일 분석 프로젝트 또는 분석 프로젝트 폴더를 대상으로 실행하는 별도 도구다. 일반 분석 파이프라인의 BPM 선택이나 박자 생성에는 개입하지 않는다.
 - 진단 오류는 기존 분석/출력 실패로 전파하지 않는다. 사용자가 분석을 취소한 경우에는 기존 취소 정책을 따른다.
 - 새 진단값은 프로젝트 JSON의 선택적 필드로 저장한다. 기존 프로젝트 스키마 버전과 필수 필드는 변경하지 않으며, 진단 필드가 없는 과거 프로젝트도 불러올 수 있어야 한다.
