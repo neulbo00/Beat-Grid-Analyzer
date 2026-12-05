@@ -9,6 +9,8 @@ import uuid
 from pathlib import Path
 from typing import Callable
 
+from .burn_control import BurnControl, BurnCancelled
+
 from .lyrics import LYRIC_FONT_FAMILY, lyrics_file_paths
 from .process_utils import no_console_kwargs
 
@@ -72,6 +74,7 @@ def _run_ffmpeg(
     work_dir: Path,
     duration: float | None,
     progress: Callable[[int], None] | None,
+    control: BurnControl | None = None,
 ) -> tuple[int, str]:
     stderr_path = work_dir / "ffmpeg-error.log"
     with stderr_path.open("w", encoding="utf-8", errors="replace") as error_log:
@@ -86,8 +89,12 @@ def _run_ffmpeg(
             bufsize=1,
             **no_console_kwargs(),
         )
+        if control is not None:
+            control.attach(process)
         if process.stdout is not None:
             for line in process.stdout:
+                if control is not None and control.stop_requested:
+                    break
                 key, separator, value = line.strip().partition("=")
                 if not separator or duration is None or duration <= 0:
                     continue
@@ -102,7 +109,20 @@ def _run_ffmpeg(
                 elif key == "progress" and value == "end":
                     if progress is not None:
                         progress(100)
-        return_code = process.wait()
+        if control is not None and control.stop_requested and process.poll() is None:
+            process.terminate()
+        try:
+            return_code = process.wait(timeout=8)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            return_code = process.wait()
+        if control is not None:
+            control.detach(process)
+            if control.stop_requested:
+                raise BurnCancelled("사용자가 번인 중단을 요청했습니다.")
+    finally:
+        if control is not None:
+            control.detach(process)
     try:
         error_text = stderr_path.read_text(encoding="utf-8", errors="replace")
     except OSError:
@@ -114,6 +134,7 @@ def burn_subtitles(
     video_path: str | Path,
     project_path: str | Path,
     progress: Callable[[int], None] | None = None,
+    control: BurnControl | None = None,
 ) -> Path:
     """Burn a media-relative SRT regenerated from the saved analysis project."""
     source = Path(video_path).expanduser().resolve()
@@ -222,17 +243,21 @@ def burn_subtitles(
                 progress(0)
             command = common + ["-c:a", "copy", str(temporary_path)]
             return_code, first_error = _run_ffmpeg(
-                command, work_dir, duration, progress
+                command, work_dir, duration, progress, control
             )
 
+            if control is not None and control.stop_requested:
+                raise BurnCancelled("사용자가 번인 중단을 요청했습니다.")
             if return_code != 0:
                 temporary_path.unlink(missing_ok=True)
                 command = common + [
                     "-c:a", "aac", "-b:a", "192k", str(temporary_path)
                 ]
                 return_code, second_error = _run_ffmpeg(
-                    command, work_dir, duration, progress
+                    command, work_dir, duration, progress, control
                 )
+                if control is not None and control.stop_requested:
+                    raise BurnCancelled("사용자가 번인 중단을 요청했습니다.")
                 if return_code != 0:
                     raise RuntimeError(
                         "FFmpeg 인코딩에 실패했습니다. "
