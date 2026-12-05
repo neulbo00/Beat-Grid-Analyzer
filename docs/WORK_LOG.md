@@ -43,9 +43,9 @@
   - 이전 종료 작업 DF/NDF 기록 아카이브: 1bb79955171084281f4f611560046f6b750022fe
   - 작업 시작 기록: fe7bd054ca1acf0190d9320c9e5ca6f4ed56b861
   - 번인 창 테마 적용: b8cf44bf6f6b4f0c51eccfe9547380b786af201e
-  - 공통 테마 모듈: 6b805fb2974811b00ce3ce72bb01d53abfdd54d4
+  - 공통 테마 모듈: 6b805fb2974811b00ce3ce72bb01d53abfdd54d4, 진행률 채움 대비 보강: fe17baf56f3ecfcac5d5aeedf523f00fd4834006
   - 회귀 테스트: d5fff3188d2e6c3ed8deda2fdc6c36007a170051
-  - 테스트 정리: c1ffa9c390476b96c70424d6af0762d33a25e464
+  - 테스트 정리 및 진행률 채움 대비 검증 추가: c1ffa9c390476b96c70424d6af0762d33a25e464, 15d45cd328f16078f61c190085a5a5b2ce95cfd0
   - 버전: ef0f4e2ed3ac69c695ac36f47a16fcc65fd23e18
   - PROJECT_SPEC: c451ec79abd11408f5f87ea99b3459d72420a57e
   - README: 28c5fd20ff716a695fc35ea1dd70fac908e9618c
