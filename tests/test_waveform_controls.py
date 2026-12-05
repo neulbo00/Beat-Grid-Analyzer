@@ -1,6 +1,6 @@
 import unittest
 
-from beatgrid.waveform_widget import _amplitude_y
+from beatgrid.waveform_widget import _amplitude_y, _scrollbar_state
 
 
 class WaveformAmplitudeControlTests(unittest.TestCase):
@@ -19,6 +19,20 @@ class WaveformAmplitudeControlTests(unittest.TestCase):
     def test_invalid_base_scale_is_safe(self):
         self.assertEqual(_amplitude_y(0.5, 50, 40, 0.0, 1.0), 30)
 
+
+class WaveformHorizontalScrollTests(unittest.TestCase):
+    def test_fit_view_disables_horizontal_scroll(self):
+        self.assertEqual(_scrollbar_state(120.0, 120.0, 0.0), (1000, 0, 0))
+
+    def test_zoomed_view_uses_proportional_thumb_and_full_range(self):
+        self.assertEqual(_scrollbar_state(120.0, 30.0, 45.0), (250, 750, 500))
+
+    def test_scroll_position_is_clamped_to_both_ends(self):
+        self.assertEqual(_scrollbar_state(120.0, 30.0, -5.0), (250, 750, 0))
+        self.assertEqual(_scrollbar_state(120.0, 30.0, 200.0), (250, 750, 750))
+
+    def test_zero_duration_has_safe_disabled_scroll_state(self):
+        self.assertEqual(_scrollbar_state(0.0, 0.0, 0.0), (1000, 0, 0))
 
 if __name__ == "__main__":
     unittest.main()
