@@ -294,7 +294,7 @@ def load_analysis_project(
         raise ValueError("프로젝트 표시 그룹당 원본 박 수가 올바르지 않습니다.")
     if (
         not 1 <= beats_per_line <= 32
-        or not 1 <= group_beats <= 16
+        or group_beats not in {2, 4}
         or srt_time_basis not in {"media", "source"}
     ):
         raise ValueError("프로젝트 출력 설정 값이 지원 범위를 벗어났습니다.")
