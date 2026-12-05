@@ -311,12 +311,16 @@ py -3 -m venv .venv
 
 ## 프로젝트 문서 및 작업 기록
 
-- [프로젝트 목표 및 요구사항](docs/PROJECT_SPEC.md)
-- [작업 일지](docs/WORK_LOG.md)
-- [AI 작업 전후 기록 규칙](docs/AI_WORK_PROTOCOL.md)
+- [프로젝트 현재 상태 및 다음 검증](docs/PROJECT_STATUS.md)
+- [프로젝트 절대 기준](docs/PROJECT_CHARTER.md)
+- [현행 프로젝트 요구사항](docs/PROJECT_SPEC.md)
+- [AI 작업 및 기록 규칙](docs/AI_WORK_PROTOCOL.md)
+- [현재 작업 일지](docs/WORK_LOG.md)
+- [전체 과거 작업 일지 아카이브](docs/archive/WORK_LOG_2026-12-02_to_2026-12-05.md)
+- [BPM 정답 데이터 및 평가 도구](docs/BPM_GROUND_TRUTH_EVALUATION.md)
 - [Windows 실행 문제 해결](docs/WINDOWS_TROUBLESHOOTING.md)
 
-프로젝트의 코드/문서 변경은 작업 전후로 `docs/WORK_LOG.md`에 기록합니다. AI 작업 기록 규칙은 `docs/AI_WORK_PROTOCOL.md`를 따릅니다.
+작업 시작 전 PROJECT_CHARTER와 PROJECT_STATUS를 확인하고, 관련 PROJECT_SPEC/설계 문서 및 소스·테스트를 검토합니다. 모든 실질적 변경은 AI_WORK_PROTOCOL에 따라 WORK_LOG에 시작/완료 기록을 남깁니다. 과거 기록은 archive에 원문 보존합니다.
 
 ## 프로젝트 구조
 
@@ -333,6 +337,13 @@ Beat-Grid-Analyzer/
 │  ├─ waveform.py
 │  └─ waveform_widget.py
 ├─ docs/
+│  ├─ PROJECT_CHARTER.md
+│  ├─ PROJECT_STATUS.md
+│  ├─ AI_WORK_PROTOCOL.md
+│  ├─ PROJECT_SPEC.md
+│  ├─ WORK_LOG.md
+│  ├─ archive/
+│  │  └─ WORK_LOG_2026-12-02_to_2026-12-05.md
 │  ├─ BPM_GROUND_TRUTH_EVALUATION.md
 │  ├─ BPM_VALIDATION_REVIEW.md
 │  ├─ PROJECT_SPEC.md
