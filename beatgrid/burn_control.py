@@ -72,7 +72,7 @@ class BurnControl:
             if process is not None:
                 try:
                     process.resume()
-                except psutil.NoSuchProcess:
+                except psutil.Error:
                     pass
                 try:
                     process.terminate()
