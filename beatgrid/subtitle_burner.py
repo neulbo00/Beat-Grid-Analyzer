@@ -77,58 +77,65 @@ def _run_ffmpeg(
     control: BurnControl | None = None,
 ) -> tuple[int, str]:
     stderr_path = work_dir / "ffmpeg-error.log"
-    with stderr_path.open("w", encoding="utf-8", errors="replace") as error_log:
-        process = subprocess.Popen(
-            command,
-            cwd=work_dir,
-            stdout=subprocess.PIPE,
-            stderr=error_log,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            bufsize=1,
-            **no_console_kwargs(),
-        )
-        if control is not None:
-            control.attach(process)
-        if process.stdout is not None:
-            for line in process.stdout:
-                if control is not None and control.stop_requested:
-                    break
-                key, separator, value = line.strip().partition("=")
-                if not separator or duration is None or duration <= 0:
-                    continue
-                if key in {"out_time_us", "out_time_ms"}:
-                    try:
-                        elapsed = int(value) / 1_000_000
-                    except ValueError:
+    process = None
+    try:
+        with stderr_path.open("w", encoding="utf-8", errors="replace") as error_log:
+            process = subprocess.Popen(
+                command,
+                cwd=work_dir,
+                stdout=subprocess.PIPE,
+                stderr=error_log,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                bufsize=1,
+                **no_console_kwargs(),
+            )
+            if control is not None:
+                control.attach(process)
+            if process.stdout is not None:
+                for line in process.stdout:
+                    if control is not None and control.stop_requested:
+                        break
+                    key, separator, value = line.strip().partition("=")
+                    if not separator or duration is None or duration <= 0:
                         continue
-                    percent = max(0, min(99, int(elapsed / duration * 100)))
-                    if progress is not None:
-                        progress(percent)
-                elif key == "progress" and value == "end":
-                    if progress is not None:
-                        progress(100)
-        if control is not None and control.stop_requested and process.poll() is None:
-            process.terminate()
-        try:
-            return_code = process.wait(timeout=8)
-        except subprocess.TimeoutExpired:
-            process.kill()
-            return_code = process.wait()
-        if control is not None:
-            control.detach(process)
-            if control.stop_requested:
+                    if key in {"out_time_us", "out_time_ms"}:
+                        try:
+                            elapsed = int(value) / 1_000_000
+                        except ValueError:
+                            continue
+                        percent = max(0, min(99, int(elapsed / duration * 100)))
+                        if progress is not None:
+                            progress(percent)
+                    elif key == "progress" and value == "end":
+                        if progress is not None:
+                            progress(100)
+            if control is not None and control.stop_requested and process.poll() is None:
+                process.terminate()
+            try:
+                return_code = process.wait(timeout=8)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                return_code = process.wait()
+            if control is not None and control.stop_requested:
                 raise BurnCancelled("사용자가 번인 중단을 요청했습니다.")
     finally:
-        if control is not None:
+        if control is not None and process is not None:
             control.detach(process)
+        if process is not None and process.poll() is None:
+            process.terminate()
+            try:
+                process.wait(timeout=8)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait()
+
     try:
         error_text = stderr_path.read_text(encoding="utf-8", errors="replace")
     except OSError:
         error_text = ""
     return return_code, error_text[-6000:]
-
 
 def burn_subtitles(
     video_path: str | Path,
