@@ -1,6 +1,6 @@
 Option Explicit
 Dim shell, fso, scriptDir, command, comSpec, exitCode, processEnv
-Dim errorText, logPath
+Dim errorText, logPath, localData
 
 Set shell = CreateObject("WScript.Shell")
 Set fso = CreateObject("Scripting.FileSystemObject")
@@ -12,8 +12,7 @@ If comSpec = "%ComSpec%" Or Len(comSpec) = 0 Then
 End If
 
 If Not fso.FileExists(scriptDir & "\run_windows.bat") Then
-    shell.Popup "run_windows.bat was not found. Check the program folder.", _
-        0, "Beat Grid Analyzer - Launch Error", 16
+    shell.Popup "run_windows.bat was not found. Check the program folder.", 0, "BGA Launch Error", 16
     WScript.Quit 1
 End If
 
@@ -29,10 +28,13 @@ exitCode = shell.Run(command, 0, True)
 processEnv("BGA_HIDDEN_LAUNCH") = ""
 
 If exitCode <> 0 Then
-    logPath = shell.ExpandEnvironmentStrings("%LOCALAPPDATA%")
-    logPath = logPath & "\BeatGridAnalyzer\logs\launcher.log"
+    localData = shell.ExpandEnvironmentStrings("%LOCALAPPDATA%")
+    If localData = "%LOCALAPPDATA%" Or Len(localData) = 0 Then
+        localData = shell.ExpandEnvironmentStrings("%TEMP%")
+    End If
+    logPath = localData & "\BeatGridAnalyzer\logs\launcher.log"
     errorText = "Program startup failed." & vbCrLf & vbCrLf
     errorText = errorText & "Check the log file:" & vbCrLf & logPath
-    shell.Popup errorText, 0, "Beat Grid Analyzer - Launch Error", 16
+    shell.Popup errorText, 0, "BGA Launch Error", 16
     WScript.Quit exitCode
 End If
