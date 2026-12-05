@@ -150,3 +150,15 @@
 
 - README의 application.log 경로 설명에 LocalAppData 생성 실패 시 사용자 홈의 BeatGridAnalyzer/logs로 대체되는 조건을 추가했다. launcher.log의 TEMP fallback과 Python 앱 로그의 사용자 홈 fallback이 서로 다른 점을 명확히 했다.
 - README 커밋: 00e9fbe059054404ec4057951e7899d4348c72f6.
+
+## 2026-12-05 | 작업 완료 기록: 가사지 문서 자동화 및 음악 구조 구간 분석 실현 가능성 검토
+
+- 완료 상태: 타당성 검토와 설계 문서 기록 완료. 제품 코드/프로젝트 데이터/원본 파일은 변경하지 않았다.
+- 첨부 자료 검토: DOCX 23페이지, 828개 문단, 75개 표. XLSX 15개 시트, 시트당 병합 셀 9개, 대부분 이미지 3개 및 M01 이미지 16개. 문서의 곡/섹션/멤버/가사/박자/공연 큐 구조를 확인했다.
+- 확인된 결론: DOCX 구조 추출과 XLSX 템플릿 기반 변환은 높은 실현 가능성이 있다. 단, 단순 문단 복사로는 부족하며 문단/표/셀의 순서와 병합/이미지/레이아웃을 다뤄야 한다. 오디오 기반 구간 경계/반복 후보 분석은 가능하지만 파형 진폭만으로 VERSE/CHORUS/BRIDGE 같은 의미 라벨을 확정할 수 없다.
+- 설계 결정: Music Section과 Performance Cue를 분리한다. 경계 후보/반복 유사도/음향 근거를 제시하고 사용자가 라벨과 경계를 확정한다. 표준 Project/Song/Section/LyricLine/BeatReference/Cue/SourceReference 모델을 제안한다. 기존 BPM, 첫 박, beat_times, Offset, 이전 박 음수/0, 수동 판정, 가사 싱크 및 번인 시간축은 변경하지 않는다. 초기 구현은 기존 .bga.json 스키마를 변경하지 않고 별도 sidecar를 사용한다.
+- 실제 변경 파일: docs/LYRIC_DOCUMENT_AUTOMATION_REVIEW.md 신규, docs/PROJECT_STATUS.md 후속 계획/미구현 상태 추가, README.md 문서 링크 추가, docs/WORK_LOG.md 완료 기록 추가.
+- PROJECT_SPEC 변경 여부: 이번 검토는 구현 요구사항을 확정한 것이 아니므로 PROJECT_SPEC의 현행 제품 계약은 변경하지 않았다. 신규 기능은 설계 검토 단계로 남긴다.
+- 검증: 첨부 DOCX/XLSX를 Python으로 읽어 구조/시트/표/병합/이미지 수와 실제 섹션 라벨을 확인했다. GitHub 기존 Charter/Status/Spec/Protocol/README/WORK_LOG와 lyrics.py/analyzer.py/waveform.py/test_waveform.py를 확인했다. 제품 테스트, 자동 구간 분류, DOCX→XLSX 실제 변환, Windows Excel 시각 검수는 실행하지 않았다(미검증).
+- GitHub 반영: 신규 검토 문서 커밋 fca20fb778f971e9e6ff28b375348b55c0343660. 작업 시작 기록은 2cfdb0bad13be9765d71dda3d05a97ebf10b570c. README/PROJECT_STATUS/WORK_LOG 갱신은 이번 완료 커밋 후 기본 브랜치에서 재확인한다.
+- 다음 단계: 다양한 실제 가사집 샘플을 대상으로 표준 데이터 모델을 확정하고, DOCX 1곡 추출 → 검수용 JSON/CSV → XLSX 1곡 템플릿 출력 순서로 검증한다. 음악 구간 분석은 별도 fixture와 수동 annotation이 마련된 뒤 경계 후보 검출부터 평가한다.
