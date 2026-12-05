@@ -1456,7 +1456,7 @@ class MainWindow(QMainWindow):
             self.log.append(f"첫 박 시간 수정 실패: {error_text}")
             QMessageBox.critical(
                 self, "첫 박 수정 실패",
-                f"박자 격자를 다시 계산하지 못했습니다. 기존 분석 결과는 유지했습니다.\\n{error_text}"
+                f"박자 격자를 다시 계산하지 못했습니다. 기존 분석 결과는 유지했습니다.\n{error_text}"
             )
             self.edit_first_beat_time_btn.setEnabled(True)
             self.save_edits_btn.setEnabled(True)
@@ -1490,15 +1490,15 @@ class MainWindow(QMainWindow):
             self.show_selected_result(self.result_select.currentIndex())
             QMessageBox.information(
                 self, "첫 박 수정 완료",
-                "첫 박 시간과 전체 박자 격자를 다시 계산하고 결과를 저장했습니다.\\n"
+                "첫 박 시간과 전체 박자 격자를 다시 계산하고 결과를 저장했습니다.\n"
                 "자동 검출 원본값과 영상 원본 TC 정보는 보존했습니다."
-                + (f"\\n{project_warning}" if project_warning else "")
+                + (f"\n{project_warning}" if project_warning else "")
             )
         except Exception as error:
             self.log.append(f"첫 박 수정 결과 저장 실패: {error}")
             QMessageBox.critical(
                 self, "결과 저장 실패",
-                f"격자 재계산은 완료했지만 결과 저장에 실패했습니다.\\n{error}"
+                f"격자 재계산은 완료했지만 결과 저장에 실패했습니다.\n{error}"
             )
         finally:
             self.edit_first_beat_time_btn.setEnabled(
