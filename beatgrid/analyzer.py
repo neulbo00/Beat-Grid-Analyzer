@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import csv
-import bisect
 import json
 import math
 import os
@@ -1432,18 +1431,18 @@ def reanchor_analysis(result: Analysis, first_beat_time: float) -> Analysis:
     ):
         setattr(rebuilt, name, getattr(result, name))
 
-    # Keep manual vocal edits on beats that still correspond in time.
-    old_times = result.beat_times
-    period = 60.0 / result.bpm
-    for new_index, beat_time in enumerate(rebuilt.beat_times):
-        insertion = bisect.bisect_left(old_times, beat_time)
-        candidates = [i for i in (insertion - 1, insertion) if 0 <= i < len(old_times)]
-        if not candidates:
-            continue
-        nearest = min(candidates, key=lambda i: abs(old_times[i] - beat_time))
-        if abs(old_times[nearest] - beat_time) <= period * 0.25:
-            if result.vocal_flags[nearest] != result.auto_vocal_flags[nearest]:
-                rebuilt.vocal_flags[new_index] = result.vocal_flags[nearest]
+    # Preserve explicit decisions by beat number relative to the current
+    # first-beat anchor, not by absolute timestamp (which is being corrected).
+    old_by_number = {
+        index - result.first_beat_index: index
+        for index in range(len(result.beat_times))
+    }
+    for new_index in range(len(rebuilt.beat_times)):
+        beat_number = new_index - rebuilt.first_beat_index
+        old_index = old_by_number.get(beat_number)
+        if old_index is not None:
+            if result.vocal_flags[old_index] != result.auto_vocal_flags[old_index]:
+                rebuilt.vocal_flags[new_index] = result.vocal_flags[old_index]
     rebuilt.srt_export_warning = result.srt_export_warning
     return rebuilt
 
