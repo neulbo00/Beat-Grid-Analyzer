@@ -36,6 +36,8 @@ Windows 데스크톱 분석기에서 음원/영상의 BPM과 실제 박 시점�
 - reference annotation을 충분히 축적한 뒤 수행할 음악적 metrical-level 자동 추천/선택은 아직 확정 기능이 아니다.
 - DOCX 가사집→XLSX 가사 카드 변환 및 오디오 기반 음악 구조 구간 후보 분석은 docs/LYRIC_DOCUMENT_AUTOMATION_REVIEW.md에 설계/외부 도구 비교와 음악 구성 용어집만 기록했으며, 제품 기능은 미구현이다. Beat/Bar/Phrase/Section/Form의 시간·구조 단위와 Verse/Pre-chorus/Chorus/Bridge 등 곡 구성 역할을 구분하고, RAP·보컬 태그·공연 큐를 별도 분류하도록 정리했다. 사용자가 해당 가사지의 S.B를 사비(일본어 サビ)로 확인했다. 이 문맥에서는 Chorus/후렴으로 정규화하되 Hook·Refrain·Bridge와 구분하며, S.B 자체가 업계 공통 표준 약어라는 뜻은 아니다. 제작사·레이블·프로그램·양식별 별칭 사전(profile)을 공통 표준 개념과 분리해 관리하는 설계를 검토 문서에 추가했다. 사용자 정의 사전 편집/가져오기/내보내기 및 문서별 매핑 기능은 미구현이며, 실제 양식 샘플 확보 후 스키마를 확정한다. TrackSense(djay Pro 6), Soundverse Section Analysis, Audial Segmentation의 공식 기능과 Sonic Visualiser/Vamp Segmentino의 구조 분석 접근을 확인했다. 이는 기능 소개/기술 설명 확인이며, 한국어 아이돌·공연 음원에서의 정확도 비교나 외부 서비스 실행은 미검증이다. 후속 단계는 동일 음원의 사람 기준 정답을 만든 뒤 접근 가능한 외부 도구와 자체 후보를 비교하는 것이다. 음악 섹션 라벨은 자동 확정하지 않고 사용자 검수를 전제로 한다. 기존 별도 프로젝트 hangul2kata의 순수 JavaScript 변환 코어 재사용 방식도 Python GUI/배포 구조와 Node 런타임 의존성을 확인하기 전까지 미결정이다.
 
+- 2026-12-05: 가사 편집 창과 별도 미리보기 창에 공통 영상 재생 단축키(Space, ←/→ 1초, Shift+←/→ 0.5초)를 적용했다. 공통 helper와 경계/수정자 단위 테스트 코드를 추가했다. GitHub 소스 정적 확인 상태이며 테스트 실행 및 Windows Qt GUI/실제 영상 재생은 미검증이다. I/O는 가사 편집 창 전용으로 유지하고 가사 원문/시간 입력 위젯은 필터 대상에서 제외한다.
+
 ## 3. 현재 미검증 및 주의 사항
 
 - 2026-12-05 사용자 보고: `run_windows.vbs` 실행 시 Windows Script Host 800A0409(Unterminated string constant) 컴파일 오류가 발생했다. VBS를 ASCII 전용 짧은 문장으로 재작성하고 정적 회귀 테스트를 추가했다. GitHub 소스 정적 확인은 가능하지만 Windows Script Host 실제 컴파일/실행은 아직 미검증이다.
