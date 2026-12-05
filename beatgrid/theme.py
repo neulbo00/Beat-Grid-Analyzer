@@ -10,6 +10,10 @@ BURN_DIALOG_STYLESHEET = """
         color: #e8eaf0;
         background: transparent;
     }
+    QAbstractScrollArea, QAbstractScrollArea::viewport {
+        background-color: #15191f;
+        color: #f4f6fb;
+    }
     QListWidget, QTextEdit {
         background-color: #15191f;
         color: #f4f6fb;
@@ -17,6 +21,19 @@ BURN_DIALOG_STYLESHEET = """
         selection-background-color: #34577d;
         selection-color: #ffffff;
         padding: 5px;
+    }
+    QListWidget::viewport, QTextEdit::viewport {
+        background-color: #15191f;
+        color: #f4f6fb;
+    }
+    QListWidget::item {
+        background-color: #15191f;
+        color: #f4f6fb;
+        padding: 3px;
+    }
+    QListWidget::item:selected {
+        background-color: #34577d;
+        color: #ffffff;
     }
     QProgressBar {
         background-color: #15191f;
