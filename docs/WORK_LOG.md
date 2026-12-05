@@ -399,3 +399,37 @@
 - 설계 재검증: 동일 약어가 다른 제작사에서 다른 뜻일 수 있는 경우, 동일 의미가 여러 별칭으로 표기되는 경우, 프로파일 중첩/충돌, 미등록 용어, 사전 변경 후 기존 문서 재해석 위험을 검토했다. 제안 구조는 원본 보존과 문서별 의미 차이를 허용하며, 모호한 경우 자동 매핑하지 않는다.
 - 검증: GitHub main에서 수정 파일을 다시 읽어 반영 여부를 확인한다. 제품 코드/테스트/실제 DOCX·XLSX 양식 분석은 실행하지 않았다. 실제 제작사별 양식 샘플을 충분히 수집하지 않았으므로 필드/화면/파일 스키마는 잠정 설계다.
 - 회귀 영향: 문서만 변경했다. BPM, 첫 박, Offset, beat_times, .bga.json, 가사 싱크, GUI 및 기존 출력에는 영향이 없다.
+
+## 2026-12-05 | 작업 완료 기록: 두 영상 창의 재생 단축키 통일
+
+- 완료 상태: 공통 재생/탐색 단축키 helper를 추가하고 가사 편집 창 및 별도 미리보기 창에 적용했다. 코드, 단위 테스트 코드, PROJECT_SPEC, PROJECT_STATUS, README, WORK_LOG를 GitHub 기본 브랜치에 반영했다.
+- 사전 영향 검증:
+  - 두 창은 독립된 QMediaPlayer를 사용하므로 공통 helper에는 현재 창의 player만 전달한다. 두 창 사이의 재생 위치/상태 공유는 추가하지 않았다.
+  - 가사 편집 창의 QTextEdit 원문 입력창은 기존처럼 eventFilter 대상에서 제외했다. 시간값 편집은 테이블의 편집 delegate child에서 수행되며 해당 편집 입력 위젯에 필터를 설치하지 않는다.
+  - I/O는 가사 편집 창에서만 유지한다. 미리보기 창에는 가사 싱크 편집 기능이 없으므로 추가하지 않았다.
+  - 이동은 현재 위치 기준 1,000ms 또는 Shift 조합 500ms이며 0ms 미만/재생 duration 초과를 제한한다. duration이 아직 0으로 보고되는 미디어 준비 전에는 하한만 제한한다.
+  - Ctrl/Alt/Meta 조합은 공통 helper에서 처리하지 않는다. 기존 가사 I/O 단축키의 수정자 차단 순서도 보존하도록 후속 정적 검토에서 확인/보완했다.
+  - 분석 알고리즘, BPM/beat_times/Offset/첫 박, 가사 싱크 데이터, 프로젝트 JSON, SRT, 번인 및 미디어 종료/정리 경로는 변경하지 않았다.
+- 실제 변경:
+  - `beatgrid/transport_shortcuts.py`: Space/좌우/Shift+좌우 공통 처리 및 범위 제한.
+  - `beatgrid/lyrics.py`: 기존 transport 처리를 helper로 위임. 기존 I/O 동작 및 텍스트/시간 입력 보호 유지.
+  - `beatgrid/preview.py`: 영상 표면과 재생/탐색 컨트롤에만 eventFilter 설치, 공통 단축키 적용. 전역 단축키로 만들지 않아 다른 창/입력 위젯에 영향 없음.
+  - `tests/test_transport_shortcuts.py`: 재생 토글, 1초/0.5초 이동, 시작/끝 경계, 미지원 키 및 Ctrl/Alt 차단 테스트 5개 추가.
+  - `docs/PROJECT_SPEC.md`, `docs/PROJECT_STATUS.md`, README: 단축키 동작 및 현재 검증 상태 기록.
+- 검증:
+  - GitHub 기본 브랜치에서 최종 소스/테스트/문서를 다시 읽었다.
+  - 정적 확인: 두 창 모두 같은 helper를 호출한다. 가사 편집 창의 원문 QTextEdit는 eventFilter 설치 목록에 없고, I/O는 해당 창에만 남아 있다. 미리보기 eventFilter는 영상/전송 컨트롤에만 설치된다.
+  - 공통 helper의 자동 테스트 5개를 작성했으나 이 환경에서 저장소를 체크아웃하거나 Python/pytest를 실행하지 않았다. 따라서 테스트 실행 결과는 미검증이다.
+  - Windows Qt GUI에서 실제 키보드 포커스/재생/탐색, 영상 디코딩 및 미디어 끝 경계 동작은 실기동하지 않았다. 사용자 환경 검증이 필요하다.
+- 주요 커밋:
+  - 작업 시작 기록: c861be22135d503786948e731c04594ba7a32a92
+  - 공통 helper: dd9e4beaddd2e1208087d3794e653ddf0512919b
+  - 가사 편집 창 공통화: c612a6080d23e5da44b354307e509eb679dd9ae7
+  - 미리보기 단축키: 4b816120326361494b47b770c13176cd49fa8e4d
+  - 단위 테스트: d1ac72d1079fd54a97fa17278f5289588f87c433
+  - I/O 수정자 회귀 보완: 47a9425dfd78105db7e92bfcb5ea6ac595e1693f
+  - PROJECT_SPEC: de73c9550704a46f6149d5964d3e9c1c5b1e4f9f
+  - README: eff25dc4b78a35d8fff3bd5d268913ab5e0f0bd8
+  - PROJECT_STATUS: 33b8ffcf30bf7a2f347679c59c774e8a56644542
+- 최종 GitHub 재확인: transport helper, lyrics.py, preview.py, 단위 테스트, PROJECT_SPEC, PROJECT_STATUS, README를 기본 브랜치에서 다시 읽고 적용 내용을 확인했다.
+- 다음 검증: Git 동기화 후 두 창에서 Space/좌우/Shift+좌우를 확인한다. 가사 창에서는 원문 입력 중 스페이스/화살표가 텍스트 편집으로 남는지, 숫자 시간 셀 편집 중에도 숫자 입력/커서 이동이 되는지, I/O가 기존대로 동작하는지 확인한다. 미리보기 창에서는 영상 표면/재생 버튼/탐색 슬라이더에 포커스를 두고 공통 단축키를 확인한다.
