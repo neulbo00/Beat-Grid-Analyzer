@@ -498,7 +498,7 @@ def _parse_rate(value: str | None) -> float | None:
     return rate if math.isfinite(rate) and 1.0 <= rate <= 240.0 else None
 
 
-def probe_video_timing(path: Path, fallback_mode: str = "unknown") -> dict:
+def probe_video_timing(path: Path, fallback_mode: str = "DF") -> dict:
     """Read video frame rate and explicit embedded timecode notation via ffprobe."""
     result = {
         "fps": None,
@@ -1143,7 +1143,7 @@ def analyze(
     bpm_range_start: float = 0.0,
     bpm_range_duration: float = 0.0,
     cancel_check=None,
-    tc_fallback_mode: str = "unknown",
+    tc_fallback_mode: str = "DF",
 ) -> Analysis:
     path = Path(path)
     video_timing = probe_video_timing(path, tc_fallback_mode)
