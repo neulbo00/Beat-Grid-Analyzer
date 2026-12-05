@@ -1,3 +1,3 @@
 """Application version metadata."""
 
-VERSION = "1.2.0-beta.33"
+VERSION = "1.2.0-beta.34"
