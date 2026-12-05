@@ -46,6 +46,7 @@ from .subtitle_burner import burn_subtitles, matching_project_path
 from .lyrics import LyricsEditorDialog
 from .preview import PreviewDialog
 from .version import VERSION
+from .theme import BURN_DIALOG_STYLESHEET
 from .waveform_widget import WaveformCacheWorker, WaveformPanel
 
 
@@ -292,6 +293,7 @@ class BurnBatchDialog(QDialog):
         self.results = []
         self.setWindowTitle("복수 파일 번인")
         self.resize(760, 520)
+        self.setStyleSheet(BURN_DIALOG_STYLESHEET)
 
         layout = QVBoxLayout(self)
         layout.addWidget(QLabel(
