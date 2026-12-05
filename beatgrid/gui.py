@@ -1479,6 +1479,9 @@ class MainWindow(QMainWindow):
                 (rebuilt, outputs, item[2]) if item[0] is analysis else item
                 for item in self.last_results
             ]
+            self.analysis_output_settings[id(rebuilt)] = self.analysis_output_settings.get(
+                id(analysis), settings
+            )
             self.log.append(
                 f"첫 박 시간 수정 완료: {analysis.path.name} / "
                 f"{current_time:.3f}s → {new_time:.3f}s / "
