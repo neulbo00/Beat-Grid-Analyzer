@@ -1486,10 +1486,10 @@ def export_analysis(
             f"파일명: {result.path.name}\n"
             f"BPM: {result.bpm:.2f} (자동 원값 {result.raw_bpm:.2f})"
             f" | 기준 1박: {format_tc(result.beat_times[result.first_beat_index])}"
-            f" | 원본 {beat_count}박 / 똑딱 {group_count}개 / {line_count}줄\n"
+            f" | 원본 {beat_count}박 / 묶음 {group_count}개 / {line_count}줄\n"
         )
         handle.write(
-            "● 보컬  ○ 반주  · 빈 그룹  |  똑딱 1개 = 원본 "
+            "● 보컬  ○ 반주  · 빈 그룹  |  묶음 1개 = 원본 "
             f"{group_beats}박 | 한 줄 {beats_per_line}개\n" + "=" * 65 + "\n"
         )
         for line in range(line_count):
