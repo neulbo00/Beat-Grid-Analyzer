@@ -501,7 +501,7 @@ class MainWindow(QMainWindow):
         self.sensitivity.setValue(0.85)
         self.min_run = QSpinBox()
         self.min_run.setRange(1, 16)
-        self.min_run.setValue(2)
+        self.min_run.setValue(4)
 
         self.tc_fallback = QComboBox()
         self.tc_fallback.addItem("판별 불가 시 DF (기본)", "DF")
