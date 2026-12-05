@@ -64,7 +64,8 @@ def normalize_user_settings(values: dict | None) -> dict:
     return result
 
 def load_user_settings(store: QSettings | None = None) -> dict:
-    store = store or QSettings(SETTINGS_ORGANIZATION, SETTINGS_APPLICATION)
+    if store is None:
+        store = QSettings(SETTINGS_ORGANIZATION, SETTINGS_APPLICATION)
     values = {
         key: store.value(f"analysis/{key}", default)
         for key, default in DEFAULT_USER_SETTINGS.items()
