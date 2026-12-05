@@ -1,6 +1,5 @@
 """Regression checks for the burn progress dialog's readable theme."""
 
-import re
 import unittest
 
 from beatgrid.theme import BURN_DIALOG_STYLESHEET
