@@ -292,6 +292,9 @@ def burn_subtitles(
                     "출력 파일에서 정상적인 비디오 스트림을 확인하지 못했습니다."
                 )
 
+        if control is not None and control.stop_requested:
+            raise BurnCancelled("사용자가 번인 중단을 요청했습니다.")
+
         os.replace(temporary_path, final_path)
         if progress is not None:
             progress(100)
