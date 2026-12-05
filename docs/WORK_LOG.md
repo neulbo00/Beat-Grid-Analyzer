@@ -69,7 +69,8 @@
   - 가사 편집/미리보기/번인: 21fe0d45e8b06d2b3febc24fc6a1d0a7583e2f77, 060d9754f0a19cf7df1a02fb32bd18e68afa3cc5, ed3000f1d57ec5de4e5965f90282f1b500606e88, 47774575a7a5cc2f64b2342d85edf90e6ca1774a, 5d78ed8e1e3d77bd0e920fbd8f781f4614025791
   - 테스트: da8f121fb550420be5c76bf4aed04cc10719108d, 23cb4e83c9a381fb919f153c531af1bdff5039c8, 16a74acfe3190986d6beec8bd1d62dd1d2232da6, 8caef0a36f3561232dc38dd40e4974ee4840612e, 28fb0492d2abcc326e04dea6115e32b31ed8e6de, 8c83ca39d11842b8f7b88616715cea111c72207b, cf34a7de6add209623cc466bb5a18378a36e1047, c6d790fcc9ebc6f13212f9f219dd6ce753b66870, 46a00c45d13295b58bd2814ce8ed630716044c3d
   - 문서/버전: README d36e90b24aefd8d9ffd76384d1fa7dc6bba64180, PROJECT_SPEC 9445b8b847c5c783a6ea43f837f9c1b3bbac6d45, PROJECT_STATUS 71882cac7f4d63abe395f16897e1c6020ee3354f, version f7c21fe4a37517e29fc97643ef97ecc3ab384679.
-- 최종 확인: 모든 변경 파일은 완료 후 GitHub main에서 다시 읽어 코드/테스트/명세/README/상태/버전/작업 기록의 반영 여부를 확인한다. 사용자 PC의 실제 동작 확인은 별도 검증 단계다.
+- 후속 보강 커밋: analyzer 출력 설정 허용값 검증 fc5246ab5066c7193c24619bc15531152b48bf09; README 최종 번인 반영 2b9fdb04d1209078414e6f7b24e4c38f40adb758; PROJECT_SPEC 최종 번인 반영 9a5e3453398ea970fe6b79c5b3957b369d6a0749; PROJECT_STATUS 최종 번인 반영 15fdd667e45eb90a5f4af6c748a7f2606a067ced.
+- 최종 확인: 변경 코드 5개, 테스트 2개, PROJECT_SPEC, README, PROJECT_STATUS, version.py, WORK_LOG.md를 GitHub main에서 다시 읽어 핵심 설정값/전달 경로/기본값/문서 반영을 정적 확인했다. 해당 커밋의 push workflow run은 조회되지 않았다. Python 자동 테스트 및 Windows GUI/실제 미디어는 미실행/미검증이다.
 
 ## 2026-12-05 | 작업 시작 기록: 최소 유지 박 수 기본값 및 번인 창 가독성 재보완
 
