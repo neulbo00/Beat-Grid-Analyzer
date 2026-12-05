@@ -258,3 +258,17 @@
   - PROJECT_STATUS: 8e662dc6b477f873662664b5085b9d4c30b5e3d9
   - WORK_LOG: 이 완료 기록을 포함하는 현재 커밋
 - 다음 단계: 동일 음원 3~5곡에 대해 사람이 구간 경계/라벨 reference를 만든다. 그 뒤 접근 가능한 외부 도구의 결과를 같은 음원으로 비교하고, 경계 오차/라벨별 precision·recall·F1/반복 구간 매칭/미분류 비율을 별도로 평가한다. 기준 성능을 확인하기 전에는 production 분석기 엔진이나 GUI에 통합하지 않는다.
+
+## 2026-12-05 | 음악 구성 단위/용어 정의 조사 및 기록
+
+- 요청 취지: 외부 음악 구성 분석 프로그램을 비교하기 전에 음악 구성의 단위, 용어, 종류와 상하/기능 관계부터 정의해야 한다는 사용자 지적을 반영한다.
+- 사전 확인: 현재 main의 WORK_LOG, PROJECT_SPEC, PROJECT_STATUS, LYRIC_DOCUMENT_AUTOMATION_REVIEW를 재확인했다. 기존 문서의 Beat/Bar/Phrase/Section 구분은 요약 수준이었고, 대중음악 Section 역할과 가사지 제작 태그가 충분히 분리되어 있지 않았다.
+- 외부 자료 확인: UCSB Music 160A의 Motive/Phrase/Period/Section 정의, Oxford의 형식 위계/그룹 구조, Texas A&M의 Beat division/Meter/Bar/Downbeat, Puget Sound의 Beat/Pulse/Tempo/Meter, NSW 교육 자료의 Intro/Verse/Pre-chorus/Chorus/Bridge/Instrumental/Outro, Yamaha Creator Pass의 대중음악 섹션 설명, Oxford University Press의 Pre-chorus와 Bridge 기능 차이를 확인했다.
+- 핵심 정리: (1) 시간·계량 단위 Beat/Division/Subdivision/Bar/Meter와 (2) 음악적 구절·형식 단위 Motive/Phrase/Period/Section/Form, (3) Verse/Chorus/Bridge 등 곡 구성 역할을 분리한다. 세 분류를 같은 레벨의 태그로 취급하지 않는다.
+- 용어집 범위: Pulse, Beat, Tempo, Beat division, Subdivision, Meter, Time signature, Bar/Measure, Downbeat, Upbeat/Anacrusis, Offbeat, Motive/Motif, Figure, Theme, Phrase, Period, Phrase group, Section, Form, Intro, Verse, Pre-chorus, Chorus, Refrain, Post-chorus, Bridge, Outro/Coda, Interlude, Instrumental break, Solo, Breakdown, Build-up, Drop, Tag를 정의/주의점과 함께 기록했다.
+- 사용자 가사지 표기 보호: RAP는 보컬 전달 방식일 수 있고, VOCAL/ADLIB/HARMONY/UNISON은 보컬 속성, DANCE/F/X/MEMBER IN·OUT/AIR SHOT/FILM SOUND/MC는 Performance Cue일 수 있으므로 Music Section과 분리한다. S.B는 현재 자료만으로 표준 약어 의미를 확인할 수 없어 임의 해석하지 않는다. V1/V2/C1/C2/PRE/BRG 등 원문 태그는 보존한다.
+- 기존 설계와의 정합성: 음악 이론의 Downbeat/Anacrusis를 기존 프로젝트의 첫 박/음수 박 번호와 혼동하지 않는다. Beat grid만으로 박자표·마디 시작점이 확인되지 않으면 Bar 번호를 확정하지 않는다. Phrase가 흔히 4마디라는 설명을 고정 규칙으로 쓰지 않는다. Section 경계는 박자선에 강제 스냅하지 않는다.
+- 변경 파일: docs/LYRIC_DOCUMENT_AUTOMATION_REVIEW.md 13절 추가, docs/PROJECT_STATUS.md 용어집 기록 상태 반영, docs/WORK_LOG.md 작업 기록 추가. PROJECT_SPEC/README는 현재 제품 기능 계약/사용법 변경이 없으므로 수정하지 않는다.
+- 코드/테스트: 코드 변경 없음. 문서 전용 작업이므로 제품 테스트는 실행하지 않았다. 외부 자료의 정의를 교차 대조했으나 실제 음원에서 자동 분류 성능을 검증한 것은 아니다.
+- 남은 확인: S.B 등 가사지 내부 약어는 원본 문서 범례/제작 관행을 확인해야 한다. 용어집은 보편적 단일 표준이 아니라 프로젝트 작업용 정의이며, 실제 가사지 샘플을 대조해 조정할 수 있다.
+- 커밋: 용어집 문서 dc4a4b9fab6b656220e6edd96eeec5485d3f107a; PROJECT_STATUS ecb0a804d916d05e8d813c10b548602b8eecb555; WORK_LOG 현재 완료 기록 커밋.
