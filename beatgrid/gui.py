@@ -955,9 +955,23 @@ class MainWindow(QMainWindow):
         finally:
             for widget, was_blocked in zip(widgets, previous):
                 widget.blockSignals(was_blocked)
-        self._save_environment_settings()
+        self.waveform_panel.canvas.set_amplitude_gain(
+            defaults["waveform_gain"]
+        )
+        save_user_settings(
+            self._environment_values_from_widgets(), self._settings_store
+        )
+        self.beats_per_line = defaults["beats_per_line"]
+        self.environment_status.setText("환경 기본값 복원 및 저장 완료")
+        selected_analysis = self._current_selected_analysis()
+        if selected_analysis is not None:
+            project_values = self.analysis_output_settings.get(
+                id(selected_analysis)
+            )
+            if project_values is not None:
+                self._apply_project_output_settings(project_values)
         self.log.append(
-            "환경 기본값을 복원했습니다. 프로젝트 설정과 bpm.json은 유지됩니다."
+            "환경 기본값을 복원했습니다. 프로젝트 파일과 폴더별 bpm.json은 유지됩니다."
         )
 
     def _save_window_state(self):
