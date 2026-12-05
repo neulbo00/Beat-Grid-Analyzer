@@ -9,7 +9,8 @@ set "LOG_FILE=%LOG_DIR%\launcher.log"
 call :main >> "%LOG_FILE%" 2>&1
 set "RESULT=%ERRORLEVEL%"
 if not "%RESULT%"=="0" (
-  powershell -NoProfile -ExecutionPolicy Bypass -Command "Add-Type -AssemblyName PresentationFramework; [System.Windows.MessageBox]::Show('Beat Grid Analyzer 실행 준비에 실패했습니다.\n\n상세 기록: %LOG_FILE%','Beat Grid Analyzer 실행 오류','OK','Error') | Out-Null" >nul 2>nul
+  set "BGA_LOG_FILE=%LOG_FILE%"
+  powershell -NoProfile -ExecutionPolicy Bypass -Command "Add-Type -AssemblyName PresentationFramework; $p=$env:BGA_LOG_FILE; [System.Windows.MessageBox]::Show(('Beat Grid Analyzer 실행 준비에 실패했습니다.' + [Environment]::NewLine + [Environment]::NewLine + '상세 기록: ' + $p),'Beat Grid Analyzer 실행 오류','OK','Error') | Out-Null" >nul 2>nul
 )
 exit /b %RESULT%
 
