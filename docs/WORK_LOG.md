@@ -217,3 +217,14 @@
 - 데이터 보호: 원문 가사와 사용자 사전은 기존 hangul2kata 저장소의 정책대로 공개 저장소에 업로드하지 않는다. 원문 lyric_text와 katakana_text를 분리하고, 수동 발음 수정 및 싱크를 자동 변환이 덮어쓰지 않도록 한다.
 - 변경: docs/LYRIC_DOCUMENT_AUTOMATION_REVIEW.md에 11절 추가, docs/PROJECT_STATUS.md에 기존 변환기 연계 검토 상태 추가, docs/WORK_LOG.md 기록 추가.
 - 제한: 웹앱 UI는 브라우저 도구에서 직접 열리지 않아 실시간 사용 검증은 하지 못했다. 소스 구조를 읽었으나 hangul2kata 테스트 실행/Beat Grid Analyzer와의 통합 테스트는 미실행, 미검증. hangul2kata 저장소의 AGENTS.md가 Notion 작업 기록을 공식 원천으로 지정하므로 그 저장소는 수정하지 않았다.
+
+
+## 2026-12-05 | 작업 시작 기록: 음악 구성 분석 외부 도구 및 통합 방향 추가 검증
+
+- 요청: 비트 분석 후 음악 구성(INTRO/VERSE/PRE-CHORUS/CHORUS/BRIDGE/RAP/OUTRO 등)을 파악할 수 있는지, 외부 유사 프로그램과 기술을 더 검증하고 관련 설계 기록에 반영한다.
+- 사전 확인: main의 PROJECT_CHARTER, PROJECT_STATUS, PROJECT_SPEC, AI_WORK_PROTOCOL, WORK_LOG, README, LYRIC_DOCUMENT_AUTOMATION_REVIEW 및 가사 싱크 소스를 확인했다. 기존 검토 문서에는 오디오 특징/반복 구조 기반 구간 경계 후보 분석과 사용자 확정 원칙이 이미 있다. 현재 제품 기능은 미구현이다.
+- 외부 근거 재확인: Algoriddim TrackSense 공식 페이지는 섹션/phrase/bar/beat 개념과 waveform 표시, 자동 cue point를 설명한다. Soundverse 공식 기능 페이지는 섹션별 시작/종료 시간과 tempo/beats를 함께 제공한다고 안내한다. Audial 공식 segmentation 페이지/API 문서는 섹션 start/end/type, section feature, tempo map 및 optional stems 분석 경로를 안내한다. Sonic Visualiser와 Segmentino 공식 저장소는 시각화/주석과 beat-quantised chroma 기반 구조 세그멘테이션 플러그인임을 확인한다.
+- 검증 한계: 각 제품의 공식 설명은 기능 존재/입출력 형태의 근거이지, 한국어 아이돌 곡/공연 음원에서의 라벨 정확도나 Beat Grid Analyzer와의 호환성 증거가 아니다. 유료/API 접근, 업로드 정책, 처리 제한, 실제 음원 결과 및 라이선스/배포 조건은 별도 확인이 필요하다.
+- 변경 예정: docs/LYRIC_DOCUMENT_AUTOMATION_REVIEW.md에 외부 도구 비교, 알고리즘별 역할, 정확도 검증 계획, 데이터/시간축 불변 조건을 추가한다. PROJECT_STATUS에는 미구현/미검증 상태와 다음 단계만 갱신하고, README에는 필요 시 전문 문서 링크를 확인한다. PROJECT_SPEC은 현행 요구사항을 바꾸지 않는 설계 검토이므로 제품 계약 변경이 없으면 수정하지 않는다.
+- 영향 범위: 문서만 변경한다. BPM/첫 박/Offset/beat_times, 분석 엔진, 프로젝트 JSON, 가사 싱크, GUI 및 출력 동작은 변경하지 않는다.
+- 검증 계획: 외부 공식 문서의 기능 주장과 현재 설계 문서의 범위를 대조하고, 중복/과장/미확인 성능 주장을 제거한다. 문서 내부 링크/표현 및 Charter 불변 조건과의 정합성을 점검한다. 변경 후 GitHub main에서 수정 파일을 다시 읽는다. 제품 테스트는 문서 전용 작업이므로 실행하지 않으며, 실제 음원 분석/외부 서비스 품질 비교는 미검증으로 남긴다.
