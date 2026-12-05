@@ -228,3 +228,33 @@
 - 변경 예정: docs/LYRIC_DOCUMENT_AUTOMATION_REVIEW.md에 외부 도구 비교, 알고리즘별 역할, 정확도 검증 계획, 데이터/시간축 불변 조건을 추가한다. PROJECT_STATUS에는 미구현/미검증 상태와 다음 단계만 갱신하고, README에는 필요 시 전문 문서 링크를 확인한다. PROJECT_SPEC은 현행 요구사항을 바꾸지 않는 설계 검토이므로 제품 계약 변경이 없으면 수정하지 않는다.
 - 영향 범위: 문서만 변경한다. BPM/첫 박/Offset/beat_times, 분석 엔진, 프로젝트 JSON, 가사 싱크, GUI 및 출력 동작은 변경하지 않는다.
 - 검증 계획: 외부 공식 문서의 기능 주장과 현재 설계 문서의 범위를 대조하고, 중복/과장/미확인 성능 주장을 제거한다. 문서 내부 링크/표현 및 Charter 불변 조건과의 정합성을 점검한다. 변경 후 GitHub main에서 수정 파일을 다시 읽는다. 제품 테스트는 문서 전용 작업이므로 실행하지 않으며, 실제 음원 분석/외부 서비스 품질 비교는 미검증으로 남긴다.
+
+## 2026-12-05 | 작업 완료 기록: 음악 구성 분석 외부 도구 및 통합 방향 추가 검증
+
+- 완료 상태: 외부 도구의 공식 기능/기술 설명을 추가 확인하고 전문 검토 문서와 상태 요약을 갱신했다. 제품 코드는 변경하지 않았다.
+- 추가로 확인한 근거:
+  - Algoriddim TrackSense 공식 페이지와 djay Pro 6 지원 문서: beat/bar/phrase/section 개념, waveform의 색상 섹션 표시, cue point/phrase 기능, Mac/Windows 안내 확인.
+  - Soundverse 공식 기능 페이지: Section Analysis가 intro/verse/chorus 등의 시작·종료 시각과 tempo/beats를 제공한다고 안내하는 점 확인. 실제 결과/정확도는 확인하지 않았다.
+  - Audial 공식 segmentation 페이지와 API reference: section start/end/type, 구간별 feature, tempo map, optional bass/beat/melody/vocal components, Python SDK/API 안내 확인.
+  - Sonic Visualiser 공식 저장소: 오디오 시각화/주석 및 Vamp 플러그인 기반 feature extraction 확인.
+  - Segmentino 공식 저장소: beat-quantised chroma 및 beat-shingle 유사도 기반 음악 구조 segmentation 접근 설명 확인. 의미 라벨의 정답성을 보장하는 것으로 해석하지 않았다.
+- 설계 재검증:
+  - beat/bar/phrase/section은 별도 계층으로 취급한다. 현재 beat grid만으로 downbeat/박자표가 확정되지 않으면 마디 번호도 확정값처럼 만들지 않는다.
+  - 음향 변화 탐지, 반복 구조 탐지, 구간 특징 요약, stem 보조 분석은 서로 다른 증거다. 어떤 하나도 후렴/브리지 등 의미 라벨을 자동 확정하지 않는다.
+  - 기존 BPM/raw BPM, Offset, 첫 박, 이전 박 음수/0, beat_times 및 수동 판정은 읽기 전용 참조로 유지한다. Section 경계는 미디어 기준 초 단위로 독립 보관하고 박자선에 스냅하지 않는다.
+  - 구성 분석 실패는 기존 BPM/가사/프로젝트/출력 경로에 영향을 주지 않아야 하며, 최초 구현은 별도 sidecar와 수동 검수를 전제로 한다.
+  - Music Section과 Performance Cue를 분리해 관객 소음/멘트/멤버 IN·OUT 등을 음악 섹션으로 오인하지 않도록 했다.
+- 실제 변경 파일:
+  - docs/LYRIC_DOCUMENT_AUTOMATION_REVIEW.md: 외부 도구 비교표, 분석 계층/접근별 역할, 데이터 원칙, 동일 음원 검증 지표 및 권장 순서 추가.
+  - docs/PROJECT_STATUS.md: 기능 미구현/외부 정확도 미검증 상태와 다음 비교 단계 갱신.
+  - docs/WORK_LOG.md: 본 작업의 시작/완료 기록 추가.
+  - README.md, docs/PROJECT_SPEC.md: 사용자 실행 안내나 현행 제품 계약 변경이 없으므로 수정하지 않았다. README의 전문 검토 문서 링크는 기존 항목을 유지한다.
+- 외부 근거 링크: https://www.algoriddim.com/tracksense ; https://help.algoriddim.com/topic/using-djay/whats-new-djay-pro-6 ; https://www.soundverse.ai/features ; https://www.audialmusic.ai/tools/segmentation ; https://www.audialmusic.ai/resources/api-reference ; https://github.com/sonic-visualiser/sonic-visualiser ; https://github.com/c4dm/segmentino
+- 검증 결과: 공식 공개 페이지/저장소 설명과 문서의 기능 범위를 대조했다. 외부 제품의 실제 실행, 계정/API 호출, 사용자 음원 업로드, 결과 export, 한국어/라이브 음원 정확도 비교는 수행하지 않았다. 따라서 정확도 순위나 제품 우열은 결론 내리지 않았다.
+- 제품 테스트: 문서 전용 변경으로 제품 테스트는 실행하지 않았다. Python 테스트, Windows GUI/BAT, 실제 음원 분석은 이번 작업에서 실행하지 않았으며 해당 영역은 미검증이다.
+- GitHub 커밋:
+  - 작업 시작 기록: f661a9598fc831420e8ac01b23e034933596223
+  - 외부 도구/설계 검토 문서: dcea1bcb19d8ec1db7f211f0f4de4a3b2ea94475
+  - PROJECT_STATUS: 8e662dc6b477f873662664b5085b9d4c30b5e3d9
+  - WORK_LOG: pending
+- 다음 단계: 동일 음원 3~5곡에 대해 사람이 구간 경계/라벨 reference를 만든다. 그 뒤 접근 가능한 외부 도구의 결과를 같은 음원으로 비교하고, 경계 오차/라벨별 precision·recall·F1/반복 구간 매칭/미분류 비율을 별도로 평가한다. 기준 성능을 확인하기 전에는 production 분석기 엔진이나 GUI에 통합하지 않는다.
