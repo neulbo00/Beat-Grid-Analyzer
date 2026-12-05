@@ -11,6 +11,7 @@ from PySide6.QtCore import QEvent, Qt, QUrl
 from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
 from PySide6.QtMultimediaWidgets import QVideoWidget
 from .analyzer import export_analysis
+from .transport_shortcuts import handle_transport_shortcut
 
 from PySide6.QtWidgets import (
     QDialog, QDialogButtonBox, QHBoxLayout, QLabel, QMessageBox,
@@ -466,23 +467,7 @@ class LyricsEditorDialog(QDialog):
 
         key = event.key()
         modifiers = event.modifiers()
-        blocked_modifiers = Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier
-        if modifiers & blocked_modifiers:
-            return super().eventFilter(watched, event)
-
-        if key == Qt.Key_Space:
-            self.toggle_playback()
-            return True
-
-        if key in (Qt.Key_Left, Qt.Key_Right):
-            step_ms = 500 if modifiers & Qt.ShiftModifier else 1000
-            direction = -1 if key == Qt.Key_Left else 1
-            current = self.player.position()
-            duration = self.player.duration()
-            target = max(0, current + direction * step_ms)
-            if duration > 0:
-                target = min(duration, target)
-            self.player.setPosition(target)
+        if handle_transport_shortcut(key, modifiers, self.player, self.toggle_playback):
             return True
 
         if key == Qt.Key_I:
