@@ -144,3 +144,9 @@
 - 로그 폴더 생성 자체가 실패한 경우에도 숨김 실행에서는 VBS가 실패를 알리도록 분기했다. 직접 BAT 실행에서는 BAT가 알림을 담당한다.
 - 최종 수정 커밋: run_windows.bat a5c74ab562b37e9580f0b2e1f2d97bc7ea28f7fc, run_windows.vbs fd3b82d554c0e5c1d4ee5602865765ecb462d110.
 - 기본 브랜치에서 두 파일을 다시 읽어 BGA_HIDDEN_LAUNCH 전달/해제, 중복 팝업 방지, VBS 종료 코드 팝업 및 pythonw 실행 경로를 확인했다. Windows Script Host의 실제 환경변수 상속과 팝업 동작은 여전히 Windows 실기동 미검증이다.
+
+
+### 문서 보충: 앱 로그 fallback 경로 명시
+
+- README의 application.log 경로 설명에 LocalAppData 생성 실패 시 사용자 홈의 BeatGridAnalyzer/logs로 대체되는 조건을 추가했다. launcher.log의 TEMP fallback과 Python 앱 로그의 사용자 홈 fallback이 서로 다른 점을 명확히 했다.
+- README 커밋: 00e9fbe059054404ec4057951e7899d4348c72f6.
