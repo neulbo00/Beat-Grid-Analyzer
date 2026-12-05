@@ -14,6 +14,38 @@
 
 ## 현재 진행 중인 작업
 
+## 2026-12-05 | 작업 완료 기록: VBS 실행기 구문 오류 수정
+
+- 완료 상태: VBS 실행기 단순화, 정적 회귀 테스트 추가, 사용자 안내/명세/상태/작업 기록 갱신을 GitHub main에 반영했다. Windows Script Host 실기동은 여전히 미검증이다.
+- 오류 판단:
+  - 사용자 스크린샷은 VBS 컴파일 단계의 800A0409 오류를 보여준다. BAT/Python/GUI까지 실행되지 않은 오류다.
+  - GitHub에서 다시 읽은 기존 VBS에는 한글 문자열, 긴 메시지, 명시적 줄 연결이 포함되어 있었다. 이 구성이 실제 사용자 PC의 WSH 파싱 오류 원인이라고 단정할 증거는 없으며, 사용자의 로컬 파일이 GitHub 당시 파일과 동일한지도 확인할 수 없다.
+  - 재발 위험을 낮추기 위해 VBS를 ASCII 전용으로 바꾸고 긴 문자열/줄 연결을 제거해 짧은 독립 할당문으로 분리했다. 명령 실행 구조(배치 파일 존재 확인, 숨김 실행, 완료 대기, 종료 코드 전달)는 유지했다.
+- 실제 변경 파일:
+  - `run_windows.vbs`: ASCII 전용, 짧은 명령문으로 재작성. 실행 준비 실패 시 LocalAppData와 TEMP의 launcher.log 후보 경로를 모두 표시한다.
+  - `tests/test_windows_launcher.py`: ASCII/행 길이/줄 연결 금지 및 숨김 BAT 실행/대기/종료 코드 전달을 검사하는 정적 테스트 2개 추가.
+  - `docs/PROJECT_SPEC.md`: WSH 호환 소스 제약 및 정적 테스트 기준 추가.
+  - `docs/PROJECT_STATUS.md`: 사용자 보고 오류, 코드 수정 및 WSH 미검증 상태 기록.
+  - `README.md`: 800A0409 발생 시 Git 동기화 후 최신 VBS 사용 안내 추가.
+  - `docs/WORK_LOG.md`: 시작/완료 기록 추가.
+- 검증:
+  - 새 정적 테스트 2개를 임시 격리 폴더에 복사한 VBS/테스트 파일로 실행: 2/2 통과. 이는 저장소 전체 테스트 스위트 실행이 아니며, 실제 WSH parser를 실행한 결과도 아니다.
+  - VBS 소스의 ASCII 전용/최대 행 길이 120자/줄 연결 제거 및 숨김 실행 구조를 확인했다.
+  - Python 실행 환경에서 Windows Script Host를 사용할 수 없어 WSH 컴파일, 실제 BAT 호출, Windows 10/11 무콘솔 실행은 미검증이다.
+- 회귀 영향: BAT, Python 버전 정책, 가상환경, 의존성 설치, pythonw 실행, 분석 엔진, 프로젝트 데이터, 미디어 출력은 변경하지 않았다. 실행기 파일만 교체되며 기존 사용자 프로젝트/미디어 데이터에 대한 변경은 없다.
+- 주요 GitHub 커밋:
+  - 작업 시작 기록: 83556a522e17b4b1a203a541ddd22eab6def1d7e
+  - VBS 실행기 단순화: 115467a7666a85f2f0c76400bd6b57253c0ddca8
+  - VBS ASCII/줄 연결 제거: 1ce3094a0a0f153e3278e94f764e50a14790ce2e
+  - 정적 테스트: ce225b08e37cfd286d4d06bad5ef4def248898ca
+  - PROJECT_SPEC: e8b8ed38629a6737c91da6b6298259d82af15755
+  - README: 60bf88a8776f40819044026478709b390689ae19
+  - PROJECT_STATUS: 71ba97ac6301ae266b07a16334a51781c836d85a
+  - 오류 로그 경로 안내 보강: 7f412ea0fef77404da34f1f812462d26d4b22892
+- 최종 GitHub 재확인: 다음 파일을 기본 브랜치에서 다시 읽어 수정 내용을 확인한다: run_windows.vbs, tests/test_windows_launcher.py, docs/PROJECT_SPEC.md, docs/PROJECT_STATUS.md, README.md, docs/WORK_LOG.md.
+- 다음 단계: GitHub 동기화가 끝난 뒤 `run_windows.vbs`를 다시 더블클릭한다. 동일 오류가 재발하면 로컬 VBS의 1~15행을 텍스트로 공유해 GitHub 파일과 실제 동기화 상태를 대조한다.
+
+
 ## 2026-12-05 | 작업 시작 기록: VBS 실행기 구문 오류 수정
 
 - 요청: 사용자가 run_windows.vbs 실행 중 Windows Script Host의 800A0409(9행 128번째 문자, Unterminated string constant) 컴파일 오류를 보고했다. 원인을 재확인하고 재발 가능성을 줄인 뒤 코드/문서/테스트/작업 기록을 정합화한다.
