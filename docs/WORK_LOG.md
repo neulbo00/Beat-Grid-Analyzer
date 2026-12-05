@@ -331,8 +331,8 @@
   - analyzer 재계산/설정 저장: a8de07f31f1ff2ae4705bafcffc0e0a8cdbf1387; 수동 판정 매핑 보완: 49c31ef4cd11ce0900190d0e7cb85451331068ab, a5a1f842f6fe1f30d6fa10d9de7acba4393c305a; 프로젝트 설정 검증: 91d8feb375bf58a6b266010c148f674db22cdd6b
   - GUI 입력/worker/설정 보존/문구: c6928c4b2bf80b135bcc4cca6f120866838bc798, 614f45413521fc13ddc43072b980d19b03048b61, d7f338f77eb3818cfbd782399ebbdbf38254fad4, 8e691731c439da88558f57a3bb5e3201dc216001; staging/rollback: 523e1f472bfd17493b3a43e9bf3b72b29c340c2c; 재계산 중 창 닫기 방지: 9c717232e0ed20843e349b0826992df4640bea26
   - 테스트: 94c687ce68ea590b0e501ba36d464293e6661c8d, 9cf7e232f67df9d5329723b2b4bb8840b241c2d9
-  - PROJECT_SPEC: 67e870e6bde733bd3dc0ccb175d31e8271cd7f9d, e1241504081df90198078ed95e92f7392ffedecd
+  - PROJECT_SPEC: 67e870e6bde733bd3dc0ccb175d31e8271cd7f9d, e1241504081df90198078ed95e92f7392ffedecd, a7f76678b34c803253f0299070869e63696a5ea0
   - PROJECT_STATUS: d7c18d20c23e69c18d0153d64145f3bbe7a449be, 69efa95d25f7c02247c01a45f8ce31ada5464631
   - README: fde24e1f5955ec624cb86c7354a06f420538be42, 83983314be3a95f602f5f2d9b32efb31dc7523c9, 24c5a1399784addb340b012ff48dbc853534e96b; version: 9eb8fbeb057b3551ef8802d97bdc90b6a617e9e6
-  - 초기 작업 단위 아카이브: 52dc4070c5d9a84eb2cbb7e25a525585fe372ac9; 현재 WORK_LOG 정리: d9e02944230563a0a0ab167a3b29963ed660df1c
+  - 초기 작업 단위 아카이브: 52dc4070c5d9a84eb2cbb7e25a525585fe372ac9; 현재 WORK_LOG 정리: d9e02944230563a0a0ab167a3b29963ed660df1c; 완료 기록/레거시 한계 보충: d01d31745f31a6265c681e7d5f7ca5617b15ed61, 4f7a4bc1000b11405f05f501a217c8b276602ab0, 22da4744dccebdadf426fb02aeb337e78b5d985b
 - 다음 검증 단계: (1) Python 3.13에서 새 테스트와 저장소 전체 테스트 실행, (2) 과거 .bga.json 로드 후 사후 수정 및 새 필드 저장/복원, (3) 첫 박을 앞/뒤/0초 근처로 수정해 번호/박 간격/배열 길이 확인, (4) 수동 보컬 판정이 같은 박 번호에 유지되는지 확인, (5) 실제 영상의 임베디드 TC/FPS와 SRT/미리보기/번인 싱크를 확인한다. 원본 파일 변경 감지/확인 절차는 별도 후속 개선으로 남긴다.
