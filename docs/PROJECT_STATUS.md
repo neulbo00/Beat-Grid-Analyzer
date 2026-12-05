@@ -23,6 +23,7 @@ Windows 데스크톱 분석기에서 음원/영상의 BPM과 실제 박 시점�
 - 정답 평가 CLI: accepted BPM, raw/final BPM, beat timestamp 및 선택적 downbeat 평가
 - 파형 sidecar cache 및 메인 검수 패널, 기존 박자선 표시와 검수표 선택 연동
 - 분석 프로젝트 저장/복원, 여러 프로젝트 로드, 수동 판정 및 첫 박 재지정 후 재출력
+- 분석 완료 후 현재 첫 박의 미디어 상대 시간(초)을 직접 수정하고 원본 오디오에서 박자 격자/에너지/자동 판정을 재계산하는 경로 추가. 자동 검출 원본과 영상 TC 메타데이터는 보존한다.
 - 가사 TXT 편집, 줄별 싱크 JSON/SRT, 영상 미리보기, 가사/박자 동시 번인
 - FFmpeg 기반 최종 MP4 출력 및 별도 BURN 출력 경로
 - Windows 무콘솔 실행 진입점(VBS), pythonw GUI 실행, LocalAppData 실행/응용 로그 및 GUI 분석/번인 로그와 Python/스레드/Qt 예외 기록 코드 추가. GitHub 소스 확인 상태이며 Windows 실기동은 미검증
