@@ -18,6 +18,10 @@ class BurnCancellationContractTests(unittest.TestCase):
         self.assertGreaterEqual(text.count("progress, control"), 2)
         self.assertIn("raise BurnCancelled", text)
         self.assertIn("if control is not None and control.stop_requested:", text)
+        self.assertLess(
+            text.index("if control is not None and control.stop_requested:\\n            raise BurnCancelled"),
+            text.index("os.replace(temporary_path, final_path)"),
+        )
 
 
 if __name__ == "__main__":
