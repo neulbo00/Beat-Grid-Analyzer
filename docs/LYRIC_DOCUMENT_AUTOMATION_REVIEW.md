@@ -236,3 +236,101 @@ GUI에서는 파형 위에 구간 경계 후보를 별도 마커/영역으로 �
 5. 기준을 통과한 뒤에만 독립 Section sidecar 및 수동 검수 UI를 설계한다.
 
 이 항목은 타당성/외부 도구 조사 기록이다. 제품 기능은 여전히 미구현이며, 실제 음원 정확도 및 외부 서비스 연동은 미검증이다.
+
+## 13. 음악 구성 단위와 용어 체계 정리 (2026-12-05)
+
+### 13.1 먼저 구분해야 할 두 축
+
+음악을 분석할 때는 서로 다른 두 축을 구분한다.
+
+- 시간/구조 단위: Beat → Beat division/subdivision → Bar/Measure → Motive/Motif → Phrase → Period/Phrase group → Section → 전체 Form의 관계를 참고할 수 있다. 단, 모든 음악에서 이 단위가 고정된 길이나 엄격한 포함 관계로 나타나는 것은 아니다.
+- 곡 구성의 기능/명칭: Intro, Verse, Pre-chorus, Chorus, Post-chorus, Bridge, Outro 등 곡의 흐름에서 각 부분이 맡는 역할을 나타낸다. 이들은 Beat/Bar 같은 계량 단위가 아니며 길이를 일정한 마디 수로 고정할 수 없다.
+
+### 13.2 시간 및 음악 구조의 기본 단위
+
+| 용어 | 한국어 권장 표기 | 정의/역할 | 분석기에서의 취급 |
+|---|---|---|---|
+| Pulse | 맥박/기본 박동 | 음악에서 일정하게 느껴지는 시간적 흐름 | Beat와 거의 동의어로 쓰이는 문맥이 많지만, 구분이 필요할 때만 별도 사용 |
+| Beat | 박 | 음악의 기본적인 규칙적 시간 단위. 청자가 발을 구르거나 손뼉 치며 따라갈 수 있는 기준 | 기존 분석기의 개별 박 시점. BPM과 beat_times의 핵심 단위 |
+| Tempo | 빠르기/템포 | Beat 또는 pulse가 진행되는 속도. BPM은 분당 박 수 | BPM 숫자와 실제 박 시점 정확도를 별도 관리 |
+| Beat division | 박의 분할 | 한 박을 둘 또는 셋 등으로 나누는 것 | 박 사이의 세부 위치를 표현. 박 자체와 혼동하지 않음 |
+| Subdivision | 세분박/세부 분할 | 박 또는 박의 분할을 더 작은 균등 단위로 나눈 것 | 8분/16분 단위 등을 설명할 때 사용. 모든 곡을 16분 그리드에 강제하지 않음 |
+| Meter | 박자/박자 조직 | 강약이 있는 박들이 반복적으로 묶이는 조직 원리 | 2박/3박/4박 계열, 단순/복합, 불규칙/혼합 박자 등을 표현 |
+| Time signature | 박자표 | 악보에서 마디의 박 구성과 기준 음표를 나타내는 표기 | 실제 청감 박/다운비트와 자동으로 동일시하지 않음 |
+| Bar / Measure | 마디 | 박자 조직에 따라 박들이 묶인 한 단위. 일반적으로 동의어 | 마디 번호는 박자표와 마디 시작점이 확인된 경우에만 확정 |
+| Downbeat | 마디 첫 박/강박 | 마디의 첫 박. 일반적으로 해당 마디에서 가장 강한 계량적 위치 | 곡 전체의 첫 Beat와 각 마디의 Downbeat를 구분 |
+| Upbeat / Anacrusis | 여린내기/못갖춘마디 시작 | 첫 완전한 마디의 강박보다 앞서 시작하는 선행 박/음형 | 곡 시작 전 pickup과 기존 프로젝트의 음수 박 번호는 같은 개념이 아님 |
+| Offbeat | 박 사이 위치/엇박 | 주요 박 위치가 아닌 박의 분할 위치에 놓이는 리듬 | Beat 번호와 세분 위치를 분리해 표시 |
+
+Meter의 강약은 분석의 단서이지, 파형에서 가장 큰 peak가 곧 Downbeat라는 뜻은 아니다. 4/4가 모든 곡의 기본값인 것도 아니다. 단순박/복합박, 2·3·4박 계열, 비대칭/불규칙 및 박자 변경을 허용한다.
+
+### 13.3 선율 및 형식의 중간 단위
+
+| 용어 | 한국어 권장 표기 | 정의/역할 | 주의점 |
+|---|---|---|---|
+| Motive / Motif | 동기 | 반복·변형되며 곡의 정체성에 기여하는 짧고 특징적인 음악 아이디어 | 짧은 음표 묶음 모두를 동기라고 부르지 않음 |
+| Figure | 음형/리듬형 | 반복되거나 식별 가능한 짧은 리듬·선율 패턴 | Motive와 겹칠 수 있으나 더 중립적인 패턴 이름으로 사용 가능 |
+| Theme | 주제 | 곡의 중요한 부분을 이루며 인식·반복·발전되는 음악적 아이디어 | 하나의 Phrase 또는 여러 Phrase로 구성될 수 있음 |
+| Phrase | 악구 | 시작부터 도착점까지 하나의 음악적 생각을 이루는 선율/화성 단위 | 흔히 4마디로 설명되지만 길이는 가변적이며 종지감/도착감과 문맥을 고려 |
+| Period | 악절/기간구조 | 흔히 서로 연관된 두 Phrase가 질문과 응답처럼 결합한 더 큰 단위 | 전통 조성 음악의 설명 모델이며 모든 팝 섹션이 정형 Period를 갖는 것은 아님 |
+| Phrase group | 악구군 | 여러 Phrase가 더 큰 묶음으로 조직된 단위 | Period처럼 균형 잡힌 두 Phrase 구조일 필요는 없음 |
+| Section | 대구간/구성 구간 | Phrase·Period 등으로 이루어진 곡의 주요 구조 단위 | 이 프로젝트에서는 곡 구성 단위라는 뜻으로 명시 |
+| Form | 형식/전체 구성 | Section들의 배열, 반복, 대비 및 전체적인 관계 | Verse-Chorus form, AABA, strophic 등 전체 배열 유형을 설명 |
+
+이 표는 보편적으로 유용한 개념을 정리한 것이며 하나의 보편적인 고정 트리로 강제하지 않는다. Phrase/Period의 마디 수는 규칙이 아니다.
+
+### 13.4 대중음악에서 자주 쓰는 Section 명칭
+
+| 표준 영문 | 권장 한국어 | 일반적인 기능 | 필수 여부/주의 |
+|---|---|---|---|
+| Intro / Introduction | 인트로/도입부 | 곡의 분위기·리듬·주요 소재를 소개 | 생략 가능. 보컬이 들어갈 수도 있음 |
+| Verse (V1, V2...) | 벌스/절 | 가사와 이야기·상황을 전개. 반복 시 음악적 틀은 유사하고 가사가 달라지는 경우가 많음 | 곡에 따라 생략·변형 가능 |
+| Pre-chorus (Pre) | 프리코러스/후렴 전개부 | Verse와 Chorus를 연결하고 후렴 도착을 준비 | 선택적. 모든 곡에 존재하지 않음 |
+| Chorus (C) | 코러스/후렴 | 중심 훅·핵심 메시지가 반복되는 주요 구간 | Verse와 가사/멜로디가 완전히 같아야 하는 것은 아님 |
+| Refrain | 반복구/후렴구 | 반복되는 짧은 가사·선율 구절. Verse 끝에 포함되기도 함 | Chorus와 겹쳐 쓰이지만 항상 독립 Section은 아님 |
+| Post-chorus | 포스트코러스/후렴 후 구간 | Chorus 직후 훅·리듬·에너지를 이어감 | 선택적. Chorus와 경계가 모호할 수 있음 |
+| Bridge | 브리지/전환부 | 기존 반복 구조에 대비를 주고 다른 화성·선율·가사 관점을 제시 | 핵심 Verse-Chorus 반복 바깥의 대비 구간. 8마디 고정 규칙 없음 |
+| Outro / Coda | 아웃트로/종결부 | 곡을 마무리하거나 기존 소재를 반복·축소·해결 | Outro는 대중음악의 종료 구간, Coda는 형식 분석의 종결부 개념으로 완전한 동의어가 아님 |
+| Interlude | 간주/중간 연결부 | 두 주요 구간 사이에 삽입되는 연결·휴식 구간 | Instrumental일 수 있으나 반드시 보컬이 없는 것은 아님 |
+| Instrumental break | 간주/연주 구간 | 보컬 가사 대신 악기 중심으로 진행 | 곡 중간/후반 어디든 위치 가능 |
+| Solo | 솔로 | 특정 악기가 독립적인 선율을 전면에 내세우는 구간 | 독립 Section일 수도 짧은 삽입일 수도 있음 |
+| Breakdown | 브레이크다운/편성 축소 구간 | 악기·리듬 요소를 덜어내 밀도나 에너지를 낮추는 편곡 구간 | 장르별 의미 차이가 크고 별도 Section일 수도 있음 |
+| Build-up | 빌드업/고조 구간 | 리듬·밀도·긴장감을 점차 높여 다음 구간을 준비 | Pre-chorus와 겹칠 수 있으나 편곡 관점의 명칭 |
+| Drop | 드롭 | 빌드업 뒤 강한 비트/베이스/훅이 진입하는 댄스 계열의 도착 구간 | Chorus와 같은 말이 아님. 보컬 Chorus와 겹칠 수도 있고 Instrumental일 수도 있음 |
+| Tag / Ending tag | 태그/후렴 반복 꼬리 | 후렴 끝의 짧은 문구·음형을 반복해 마무리 | 별도 Section인지 Chorus 일부인지는 곡마다 다름 |
+
+곡의 실제 배열은 자유롭다. Intro–Verse–Pre-chorus–Chorus–Verse–Pre-chorus–Chorus–Bridge–Final Chorus–Outro는 가능한 패턴이지 강제 순서가 아니다. Verse/Chorus가 없는 곡, Chorus로 시작하는 곡, 반복 구간이 변형되는 곡도 허용한다.
+
+### 13.5 가사지/현장 제작 표기와 음악 이론 용어의 분리
+
+가사지에 기록되는 모든 태그가 음악 형식의 Section은 아니다.
+
+- RAP: 보컬 전달 방식/파트 성격을 나타내는 태그로 쓰이는 경우가 많다. 랩 파트가 Verse나 Bridge 안에 포함될 수 있으므로 자동으로 독립 Section으로 확정하지 않는다.
+- VOCAL / ADLIB / HARMONY / UNISON: 보컬 편성·표현 태그다. 독립 구간이 아니라 Section 안의 Cue 또는 파트 속성일 수 있다.
+- DANCE / F/X / NOTE / MEMBER IN·OUT / AIR SHOT / FILM SOUND / MC: 공연·영상 제작 큐 또는 메모로 취급한다. Music Section과 별도 데이터로 관리한다.
+- S.B: 이 프로젝트에서 확인된 가사지 표기이지만 현재 확보한 자료만으로 표준 음악 용어의 약어인지 확정할 수 없다. 원본 가사지의 범례/작성 관행을 확인하기 전에는 임의로 풀어 쓰거나 Chorus 등으로 매핑하지 않는다.
+- V1/V2, C1/C2, PRE, BRG: 제작자가 곡 내부 파트를 식별하기 위한 축약 표기일 수 있다. 원본 문서 표기와 사용자 확인값을 보존하고 표준 라벨로 정규화할 때 원문 태그를 별도 보관한다.
+
+권장 데이터 모델은 한 구간에 단일 라벨 하나만 강제하지 않는 것이다. section_type(곡 구성 역할), vocal_delivery(sing/rap/spoken 등), arrangement_tags(instrumental/build-up/breakdown 등), performance_cues(멤버 IN/OUT, DANCE, F/X 등)를 별도 필드/관계로 둔다. 실제 구현 스키마는 샘플 가사지와 사용자 용어 확인 후 확정한다.
+
+### 13.6 Beat Grid Analyzer에서 사용할 권장 용어 계층
+
+1. 박자 기준: Beat → Beat division/subdivision → Bar/Measure → Meter/Downbeat.
+2. 음악적 구절: Motive/Figure → Phrase → Period/Phrase group → Section.
+3. 곡 전체 형식: Form 및 Section 배열/반복 관계.
+4. Section 라벨: Intro, Verse, Pre-chorus, Chorus, Post-chorus, Bridge, Interlude, Instrumental, Solo, Outro/Coda 등.
+5. 별도 태그: Rap/Vocal/Adlib, Breakdown/Build-up/Drop 등의 편곡/표현 속성, 그리고 제작용 Performance Cue.
+
+이것은 사용자 인터페이스와 데이터 모델을 위한 권장 구분이며 음악 이론의 모든 학파가 같은 위계/용어를 사용하는 것으로 주장하지 않는다. 기존 분석기의 첫 박/음수 박 번호 개념과 음악 이론의 Downbeat/Anacrusis는 별개로 유지한다.
+
+### 13.7 출처와 검증 범위
+
+- University of California, Santa Barbara, Music 160A: Motive, Phrase, Period, Section의 정의 및 Phrase 길이의 가변성. https://rothfarb.faculty.music.ucsb.edu/courses/160A/formal-units.html
+- University of Oxford, Some Basic Formal Functions: 음악 형식의 위계적 grouping structure, sections/themes/phrases/motives의 관계. https://www.some.ox.ac.uk/wp-content/uploads/2020/08/28.-Caplin-1998-Some-basic-formal-functions.pdf
+- Texas A&M University, Steps to Music Theory: Beat division, Meter, Bar/Measure, Downbeat 및 마디 개념. https://odp.library.tamu.edu/stepstomusictheory/chapter/simple-meters/
+- University of Puget Sound, Music Theory for the 21st-Century Classroom: Beat/Pulse, tempo, meter 분류. https://musictheory.pugetsound.edu/hw/MusicTheory-May-2022.pdf
+- NSW Department of Education, KASCA Music: Intro, Verse, Pre-chorus, Chorus, Bridge, Instrumental, Outro의 교육용 기능 설명 및 순서가 고정되지 않는다는 점. https://education.nsw.gov.au/content/dam/main-education/teaching-and-learning/curriculum/key-learning-areas/creative-arts/media/documents/creative-arts-s4-s5-kasca-music.pdf
+- Yamaha Creator Pass: Verse/Chorus/Pre-chorus/Post-chorus/Bridge/Outro 등 현대 대중음악 구성 설명. https://yamahacreators.com/resources/how-to-structure-a-song
+- Oxford University Press, Drew Nobile, Form as Harmony in Rock Music, Chapter 4: Pre-chorus와 Bridge의 기능 차이 및 auxiliary sections. https://academic.oup.com/book/33667/chapter-abstract/288217003
+
+출처 간 정의가 다를 수 있으므로 본 문서는 Beat Grid Analyzer에서 사용할 작업용 용어집이다. 음악 이론 전체의 유일한 표준 정의라고 주장하지 않는다. 특히 RAP, S.B 및 사용자가 제공한 가사지 내부 약어의 의미는 원본 범례/사용자 확인 전까지 미확정이다.
