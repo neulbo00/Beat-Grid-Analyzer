@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QPushButton,
     QScrollBar,
+    QDoubleSpinBox,
     QVBoxLayout,
     QWidget,
 )
@@ -24,6 +25,12 @@ def _time_label(seconds: float) -> str:
     hours, remainder = divmod(value, 3600)
     minutes, secs = divmod(remainder, 60)
     return f"{hours:02d}:{minutes:02d}:{secs:02d}" if hours else f"{minutes:02d}:{secs:02d}"
+
+def _amplitude_y(value: float, baseline: int, amplitude_height: int,
+                 amplitude_scale: float, gain: float) -> int:
+    scale = max(float(amplitude_scale), 1e-6)
+    normalized = max(-1.0, min(1.0, float(value) / scale * float(gain)))
+    return baseline - int(round(normalized * amplitude_height))
 
 
 class WaveformCacheWorker(QThread):
@@ -72,6 +79,7 @@ class WaveformCanvas(QWidget):
         self.view_start = 0.0
         self.view_span = 1.0
         self.amplitude_scale = 1.0
+        self.amplitude_gain = 1.0
         self.setMinimumHeight(105)
         self.setMouseTracking(True)
 
@@ -96,6 +104,10 @@ class WaveformCanvas(QWidget):
             )
         else:
             self.amplitude_scale = 1.0
+        self.update()
+
+    def set_amplitude_gain(self, gain: float):
+        self.amplitude_gain = min(4.0, max(0.25, float(gain)))
         self.update()
 
     def set_beats(self, beat_times: list[float], first_beat_index: int):
@@ -159,8 +171,14 @@ class WaveformCanvas(QWidget):
             last = min(bin_count, max(first + 1, int(np.ceil(t1 / self.bin_duration))))
             low = float(np.min(self.minimum[first:last]))
             high = float(np.max(self.maximum[first:last]))
-            y_top = baseline - int(min(1.0, max(0.0, high / self.amplitude_scale)) * amplitude_height)
-            y_bottom = baseline - int(max(-1.0, min(0.0, low / self.amplitude_scale)) * amplitude_height)
+            y_top = _amplitude_y(
+                high, baseline, amplitude_height,
+                self.amplitude_scale, self.amplitude_gain,
+            )
+            y_bottom = _amplitude_y(
+                low, baseline, amplitude_height,
+                self.amplitude_scale, self.amplitude_gain,
+            )
             painter.drawLine(x, y_top, x, y_bottom)
 
         visible_beats = []
@@ -259,6 +277,17 @@ class WaveformPanel(QWidget):
         self.fit_button = QPushButton("전체 보기")
         self.zoom_in_button = QPushButton("확대 +")
         self.zoom_out_button = QPushButton("축소 −")
+        self.gain_label = QLabel("진폭 ×")
+        self.gain_control = QDoubleSpinBox()
+        self.gain_control.setRange(0.25, 4.0)
+        self.gain_control.setSingleStep(0.25)
+        self.gain_control.setDecimals(2)
+        self.gain_control.setValue(1.0)
+        self.gain_control.setMaximumWidth(76)
+        self.gain_control.setToolTip(
+            "파형의 세로 진폭 표시 크기만 조절합니다. BPM·박자·시간 데이터는 바뀌지 않습니다."
+        )
+        self.gain_reset_button = QPushButton("진폭 초기화")
         self.scroll = QScrollBar(Qt.Orientation.Horizontal)
         self.scroll.setRange(0, 1000)
         self.scroll.setEnabled(False)
@@ -268,6 +297,9 @@ class WaveformPanel(QWidget):
         controls.addWidget(self.fit_button)
         controls.addWidget(self.zoom_in_button)
         controls.addWidget(self.zoom_out_button)
+        controls.addWidget(self.gain_label)
+        controls.addWidget(self.gain_control)
+        controls.addWidget(self.gain_reset_button)
         controls.addWidget(self.status, 1)
         controls.addWidget(self.position)
         layout = QVBoxLayout(self)
@@ -281,6 +313,8 @@ class WaveformPanel(QWidget):
         self.fit_button.clicked.connect(self._fit)
         self.zoom_in_button.clicked.connect(self._zoom_in)
         self.zoom_out_button.clicked.connect(self._zoom_out)
+        self.gain_control.valueChanged.connect(self.canvas.set_amplitude_gain)
+        self.gain_reset_button.clicked.connect(lambda: self.gain_control.setValue(1.0))
         self.scroll.valueChanged.connect(self._scroll_changed)
         self.canvas.beat_selected.connect(self.beat_selected.emit)
         self.canvas.cursor_changed.connect(self._cursor_changed)
