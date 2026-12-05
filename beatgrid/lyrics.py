@@ -470,6 +470,10 @@ class LyricsEditorDialog(QDialog):
         if handle_transport_shortcut(key, modifiers, self.player, self.toggle_playback):
             return True
 
+        blocked_modifiers = Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier
+        if modifiers & blocked_modifiers:
+            return super().eventFilter(watched, event)
+
         if key == Qt.Key_I:
             self.set_current_time("start")
             return True
