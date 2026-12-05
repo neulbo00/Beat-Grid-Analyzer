@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
     QListWidgetItem,
     QMainWindow,
     QMessageBox,
+    QInputDialog,
     QProgressBar,
     QPushButton,
     QSplitter,
@@ -37,6 +38,7 @@ from PySide6.QtWidgets import (
 
 from .analyzer import (
     AnalysisCancelled, SUPPORTED_EXTS, VIDEO_EXTS, analyze, export_analysis, read_overrides,
+    reanchor_analysis,
     analysis_project_path, load_analysis_project, save_analysis_project,
 )
 from .subtitle_burner import burn_subtitles, matching_project_path
@@ -608,6 +610,9 @@ class MainWindow(QMainWindow):
         )
         self.set_first_beat_btn.setEnabled(False)
         right_layout.addWidget(self.set_first_beat_btn)
+        self.edit_first_beat_time_btn = QPushButton("현재 첫 박 타임코드 직접 수정")
+        self.edit_first_beat_time_btn.setEnabled(False)
+        right_layout.addWidget(self.edit_first_beat_time_btn)
 
         self.save_edits_btn = QPushButton(
             "수정한 박자 판정 저장 및 TXT/SRT/CSV 다시 출력"
@@ -642,6 +647,7 @@ class MainWindow(QMainWindow):
             self.select_beat_from_waveform
         )
         self.set_first_beat_btn.clicked.connect(self.set_selected_as_first_beat)
+        self.edit_first_beat_time_btn.clicked.connect(self.edit_first_beat_time)
 
         self.setStyleSheet("""
             QMainWindow { background: #20242b; }
@@ -1197,6 +1203,7 @@ class MainWindow(QMainWindow):
         self.beat_table.setRowCount(0)
         self.selected_first_beat_row = None
         self.set_first_beat_btn.setEnabled(False)
+        self.edit_first_beat_time_btn.setEnabled(0 <= index < len(successful))
         self.lyrics_btn.setEnabled(0 <= index < len(successful))
         if index < 0 or index >= len(successful):
             self.waveform_panel.clear("분석 결과를 선택하면 파형을 표시합니다.")
@@ -1387,6 +1394,63 @@ class MainWindow(QMainWindow):
             + (analysis.srt_export_warning if analysis.srt_export_warning else "SRT 시간 기준: " + str(self.srt_time_basis.currentText()))
             + ("\n" + project_warning if project_warning else ""),
         )
+
+
+    def edit_first_beat_time(self):
+        analysis = self._current_selected_analysis()
+        if analysis is None:
+            return
+        anchor_index = analysis.first_beat_index
+        if not 0 <= anchor_index < len(analysis.beat_times):
+            QMessageBox.warning(self, "첫 박 수정", "현재 첫 박 기준 데이터가 올바르지 않습니다.")
+            return
+        current_time = analysis.beat_times[anchor_index]
+        new_time, accepted = QInputDialog.getDouble(
+            self, "첫 박 타임코드 수정",
+            "현재 첫 박의 미디어 시작 기준 시간(초):",
+            current_time, 0.0, max(0.0, analysis.duration - 0.001), 3,
+        )
+        if not accepted or abs(new_time - current_time) < 0.0005:
+            return
+
+        self.edit_first_beat_time_btn.setEnabled(False)
+        self.set_first_beat_btn.setEnabled(False)
+        QApplication.setOverrideCursor(Qt.WaitCursor)
+        try:
+            rebuilt = reanchor_analysis(analysis, new_time)
+            output_dir = self._output_dir_for(analysis)
+            settings = self._current_output_settings()
+            outputs = export_analysis(
+                rebuilt, output_dir, settings["beats_per_line"],
+                settings["srt_time_basis"],
+            )
+            outputs.append(self._persist_project(rebuilt, output_dir))
+            self.last_results = [
+                (rebuilt, outputs, item[2]) if item[0] is analysis else item
+                for item in self.last_results
+            ]
+            self.log.append(
+                f"첫 박 시간 수정 완료: {analysis.path.name} / "
+                f"{current_time:.3f}s → {new_time:.3f}s / "
+                f"자동 검출 원본 {rebuilt.detected_first_beat:.3f}s 보존"
+            )
+            self.show_selected_result(self.result_select.currentIndex())
+            QMessageBox.information(
+                self, "첫 박 수정 완료",
+                "첫 박 시간과 전체 박자 격자를 다시 계산하고 저장했습니다.\n"
+                "자동 검출 원본값과 영상 원본 TC 정보는 보존했습니다."
+            )
+        except Exception as error:
+            self.log.append(f"첫 박 시간 수정 실패: {error}")
+            QMessageBox.critical(
+                self, "첫 박 수정 실패",
+                f"박자 격자를 다시 계산하지 못했습니다. 기존 분석 결과는 유지했습니다.\n{error}"
+            )
+        finally:
+            QApplication.restoreOverrideCursor()
+            self.edit_first_beat_time_btn.setEnabled(
+                self._current_selected_analysis() is not None
+            )
 
     def save_manual_edits(self):
         successful = self._successful()
