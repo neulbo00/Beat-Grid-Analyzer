@@ -343,6 +343,7 @@ py -3 -m venv .venv
 - [AI 작업 및 기록 규칙](docs/AI_WORK_PROTOCOL.md)
 - [현재 작업 일지](docs/WORK_LOG.md)
 - [전체 과거 작업 일지 아카이브](docs/archive/WORK_LOG_2026-12-02_to_2026-12-05.md)
+- [2026-12-05 초기 작업 단위 아카이브](docs/archive/WORK_LOG_2026-12.md)
 - [BPM 정답 데이터 및 평가 도구](docs/BPM_GROUND_TRUTH_EVALUATION.md)
 - [Windows 실행 문제 해결](docs/WINDOWS_TROUBLESHOOTING.md)
 
@@ -369,7 +370,8 @@ Beat-Grid-Analyzer/
 │  ├─ PROJECT_SPEC.md
 │  ├─ WORK_LOG.md
 │  ├─ archive/
-│  │  └─ WORK_LOG_2026-12-02_to_2026-12-05.md
+│  │  ├─ WORK_LOG_2026-12-02_to_2026-12-05.md
+│  └─ WORK_LOG_2026-12.md
 │  ├─ BPM_GROUND_TRUTH_EVALUATION.md
 │  ├─ BPM_VALIDATION_REVIEW.md
 │  ├─ WAVEFORM_DESIGN_REVIEW.md
