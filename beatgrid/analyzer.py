@@ -286,7 +286,7 @@ def load_analysis_project(
     if not isinstance(settings, dict):
         raise ValueError("프로젝트 출력 설정이 올바르지 않습니다.")
     beats_per_line = settings.get("beats_per_line", 8)
-    group_beats = settings.get("group_beats", 2)
+    group_beats = settings.get("group_beats", 4)
     srt_time_basis = settings.get("srt_time_basis", "media")
     if isinstance(beats_per_line, bool) or not isinstance(beats_per_line, int):
         raise ValueError("프로젝트 한 줄 표시 그룹 수가 올바르지 않습니다.")
