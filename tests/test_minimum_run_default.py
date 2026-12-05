@@ -52,6 +52,14 @@ class MinimumRunDefaultTests(unittest.TestCase):
         self.assertIn('("보컬 민감도", self.sensitivity, "최소 유지 박 수", self.min_run)', source)
         self.assertIn('self.settings["group_beats"]', source)
 
+    def test_group_size_reaches_preview_lyrics_and_final_burn_in(self):
+        preview = (ROOT / "beatgrid" / "preview.py").read_text(encoding="utf-8")
+        lyrics = (ROOT / "beatgrid" / "lyrics.py").read_text(encoding="utf-8")
+        burner = (ROOT / "beatgrid" / "subtitle_burner.py").read_text(encoding="utf-8")
+        self.assertIn('output_settings.get("group_beats", 4)', preview)
+        self.assertIn("group_beats,", lyrics)
+        self.assertIn('output_settings.get("group_beats", 4)', burner)
+
 
 if __name__ == "__main__":
     unittest.main()
