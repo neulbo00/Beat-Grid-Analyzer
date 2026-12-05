@@ -32,6 +32,41 @@ class TimecodeDefaultTests(unittest.TestCase):
         self.assertEqual(result["timecode_mode"], "DF")
         self.assertIsNone(result["source_start_seconds"])
 
+    def test_explicit_embedded_ndf_overrides_df_default(self):
+        metadata = {
+            "streams": [{
+                "codec_type": "video",
+                "avg_frame_rate": "30000/1001",
+                "r_frame_rate": "30000/1001",
+                "timecode": "01:00:00:00",
+                "tags": {},
+            }],
+            "format": {"tags": {}},
+        }
+        completed = SimpleNamespace(stdout=json.dumps(metadata))
+        with patch("beatgrid.analyzer.shutil.which", return_value="ffprobe"), \
+             patch("beatgrid.analyzer.subprocess.run", return_value=completed):
+            result = probe_video_timing(Path("sample.mp4"))
+        self.assertEqual(result["timecode_mode"], "NDF")
+        self.assertEqual(result["timecode_source"], "임베디드 타임코드: 01:00:00:00")
+
+    def test_explicit_embedded_df_overrides_user_ndf_fallback(self):
+        metadata = {
+            "streams": [{
+                "codec_type": "video",
+                "avg_frame_rate": "30000/1001",
+                "r_frame_rate": "30000/1001",
+                "timecode": "01:00:00;00",
+                "tags": {},
+            }],
+            "format": {"tags": {}},
+        }
+        completed = SimpleNamespace(stdout=json.dumps(metadata))
+        with patch("beatgrid.analyzer.shutil.which", return_value="ffprobe"), \
+             patch("beatgrid.analyzer.subprocess.run", return_value=completed):
+            result = probe_video_timing(Path("sample.mp4"), "NDF")
+        self.assertEqual(result["timecode_mode"], "DF")
+        self.assertEqual(result["timecode_source"], "임베디드 타임코드: 01:00:00;00")
     def test_explicit_user_ndf_fallback_is_preserved(self):
         with patch("beatgrid.analyzer.shutil.which", return_value=None):
             result = probe_video_timing(Path("sample.mp4"), "NDF")
