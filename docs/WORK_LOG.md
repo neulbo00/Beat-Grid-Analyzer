@@ -36,6 +36,8 @@
   - waveform_widget.py `bbcae07106105a82165f1b3b3e7ddedf1bdb7192`, 0선 렌더링 보완 `9527f99bea337a5db5b721d0794d576372174351`
   - tests `095ce6f015f4eee82699f55c1c332afda7c9c08b`, `81d68896c6d2eb6fc1974f827ae6585ba16717a2`
   - PROJECT_SPEC `3bd375d83e9a02cc6ec0a172da537566c2ece510`; README `bc76075a33b29ffbdb1f629783d55eeb92c92bb5`; PROJECT_STATUS `6dc21bc83a169becc2a53e71e658239034344a40`; version `4f52b01c40334af1805d197d9b68ecc7ec2f43f0`.
+- 후속 보완: 사용자가 프로젝트를 선택한 상태에서 출력 설정을 직접 변경한 뒤 다른 프로젝트로 전환하면 변경값이 세션에서 사라질 수 있음을 발견했다. `_save_environment_settings`에서 현재 선택 프로젝트의 메모리 내 출력 설정도 함께 갱신하도록 보완했다. 프로젝트 파일에 영구 반영하는 기존 저장/재출력 동작은 유지한다. gui.py 최종 커밋 `f51fa60633e9298870cc8607b0dc1e70c4d2afc0`.
+- 최종 확인 커밋: user_settings.py `b53174a85d3d337a9ed4c7e48f6117ca4c7f2bf1`; waveform_widget.py `9527f99bea337a5db5b721d0794d576372174351`; GUI splitter state `156e63eeb64f14070afe4f766cdbb92231ed45fc`. 앞서 기록한 초도 커밋 이후의 보완 커밋까지 포함한다.
 - 다음 단계: Windows Python 3.13 환경에서 테스트 실행 후, GUI에서 한 줄 표시 칸 수를 4로 변경→종료→재실행→4 복원 확인. 프로젝트별 8/4 값이 사용자 기본값을 오염시키지 않는지 확인. 파형 진폭 0.5/1/2/4배와 Fit/Zoom/Scroll, 첫 박 강조 및 beat row 선택의 실제 화면을 확인한다.
 
 ## 2026-12-06 | 작업 시작 기록: 전역 환경 설정 관리 및 파형 조작 UI 통합 검토
