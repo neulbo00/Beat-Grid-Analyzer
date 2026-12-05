@@ -14,6 +14,19 @@
 
 ## 현재 진행 중인 작업
 
+## 2026-12-05 | 작업 시작 기록: 분석 중 외부 콘솔 창 숨김
+
+- 요청: VBS로 GUI를 실행할 때 초기 콘솔은 숨겨졌지만 곡 분석 중 터미널 창이 깜박이는 현상을 수정할 수 있는지 확인하고 개선한다.
+- 사전 확인: GitHub main의 PROJECT_CHARTER, PROJECT_STATUS, PROJECT_SPEC, AI_WORK_PROTOCOL, WORK_LOG, README 및 관련 실행/분석 소스를 확인했다.
+- 코드 경로 확인:
+  - `beatgrid/analyzer.py`: AAC/영상 오디오 추출용 FFmpeg `subprocess.Popen`, 영상 메타데이터 판독용 FFprobe `subprocess.run`이 있다.
+  - `beatgrid/subtitle_burner.py`: 영상 길이/출력 검증용 FFprobe `subprocess.run`, 최종 번인 FFmpeg `subprocess.Popen`이 있다.
+  - 위 프로세스 생성 호출에 Windows 콘솔 억제 플래그가 지정되어 있지 않다. GUI는 `pythonw.exe`로 실행되지만, 별도로 실행되는 콘솔 프로그램은 자체 콘솔 창을 만들 수 있다.
+- 변경 방향: 공통 프로세스 실행 옵션을 추가해 Windows에서는 `CREATE_NO_WINDOW`를 적용하고, 다른 운영체제에서는 기존 동작을 유지한다. 분석 취소, 타임아웃, 표준 출력/오류 캡처, FFmpeg 진행률 파이프 및 로그 파일 기록은 바꾸지 않는다.
+- 영향 범위: 분석 중 FFmpeg/FFprobe 및 번인 중 FFmpeg/FFprobe 자식 프로세스의 콘솔 창 표시만 변경한다. 분석 알고리즘, BPM/박자/시간축, 프로젝트 데이터, 출력 인코딩 옵션은 변경하지 않는다.
+- 검증 계획: 공통 실행 옵션 단위 테스트와 관련 subprocess 호출에 옵션이 전달되는지 확인하는 회귀 테스트를 추가한다. 실행 가능한 테스트를 실제 실행하고, Windows 실기동/FFmpeg 미디어 분석은 실행하지 못하면 미검증으로 구분한다. GitHub 반영 후 수정 파일을 다시 읽는다.
+
+
 ## 2026-12-05 | 작업 시작 기록: VBS 실행기 구문 오류 수정
 
 - 요청: 사용자가 run_windows.vbs 실행 중 Windows Script Host의 800A0409(9행 128번째 문자, Unterminated string constant) 컴파일 오류를 보고했다. 원인을 재확인하고 재발 가능성을 줄인 뒤 코드/문서/테스트/작업 기록을 정합화한다.
