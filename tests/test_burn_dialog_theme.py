@@ -28,7 +28,7 @@ class BurnDialogThemeTests(unittest.TestCase):
 
     def test_primary_text_contrast_is_high(self):
         foreground = _luminance(_rgb("#f4f6fb"))
-        for background in ("#15191f", "#20242b"):
+        for background in ("#15191f", "#20242b", "#34577d"):
             luminance = _luminance(_rgb(background))
             lighter, darker = max(foreground, luminance), min(foreground, luminance)
             ratio = (lighter + 0.05) / (darker + 0.05)
