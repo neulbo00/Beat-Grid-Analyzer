@@ -66,3 +66,16 @@
 - 문서 정합성 확인: Charter 핵심 원칙, Protocol의 문서 우선순위/아카이브 정책, Status의 미검증 표기, README 링크, PROJECT_SPEC의 문서 역할, 파형 설계 문서의 beta.23 구현 상태를 확인했다.
 - 테스트: 제품 코드/실행 파일 변경 없음. Python 단위 테스트, Windows GUI/BAT, 실제 미디어 테스트는 이번 문서 변경의 실행 대상이 아니며 이번 작업에서 실행하지 않았다.
 - 다음 단계: 다음 개발 작업부터 PROJECT_CHARTER → PROJECT_STATUS → PROJECT_SPEC/관련 설계 → AI_WORK_PROTOCOL → WORK_LOG → 관련 코드/테스트 순서로 확인한다. 실제 제품 검증은 PROJECT_STATUS의 다음 검증 순서를 따른다.
+
+
+## 2026-12-05 | 작업 시작 기록: Windows 무콘솔 실행 및 오류 로그
+
+- 요청: 분석기 실행 시 함께 나타나는 터미널 창을 일반 GUI 앱처럼 숨기되, 설치/실행 오류가 발생해도 원인을 잃지 않도록 실패 경로를 재검증하고 코드 수정까지 진행한다. 사용자 추가 승인 없이 수행한다.
+- 사전 확인: main 브랜치의 PROJECT_CHARTER, PROJECT_STATUS, PROJECT_SPEC, AI_WORK_PROTOCOL, WORK_LOG, README, run_windows.bat, main.py, beatgrid/gui.py, requirements.txt, version.py, .gitignore를 확인했다.
+- 현재 구조: run_windows.bat가 Python Launcher/가상환경/의존성 설치 후 콘솔용 python.exe로 main.py를 실행한다. GUI는 PySide6이며 진행 로그는 GUI 내부에 표시한다. 별도 시작 오류 파일 로그나 무콘솔 실행기가 없다.
+- 위험 재검증: BAT만 숨기면 설치 실패 메시지가 사라질 수 있고, pythonw만 사용하면 GUI 초기화 전 예외가 콘솔 없이 유실될 수 있다. BAT 자체를 직접 더블클릭하면 콘솔이 나타날 수 있다. pythonw는 stdout/stderr 콘솔을 제공하지 않으며, Qt/스레드 예외도 별도 수집이 필요하다. VBS 숨김 실행만 추가하면 VBS/배치 실행 경로 또는 의존성 설치 실패 진단이 약해질 수 있다.
+- 설계 결정: 기존 BAT의 Python 3.13 64-bit 검사, .venv 관리, pip 설치 절차는 유지한다. VBS를 사용자 기본 실행 진입점으로 추가해 BAT 전체를 숨김 실행하고, BAT는 LOCALAPPDATA 아래 launcher.log에 전체 설치/실행 출력을 기록하며 실패 시 로그 경로를 포함한 Windows 메시지 상자를 표시한다. GUI는 pythonw.exe로 실행한다. main.py에서 PySide6 GUI를 불러오기 전에 회전 로그를 구성하고, 최상위/스레드/Qt 예외를 기록하며 초기화 실패 시 메시지 상자를 표시한다.
+- 변경 예정: beatgrid/startup.py 신규, main.py, run_windows.bat, run_windows.vbs 신규, README.md, docs/PROJECT_SPEC.md, docs/PROJECT_STATUS.md, docs/WORK_LOG.md.
+- 비변경 범위: 분석 알고리즘, BPM/첫 박/Offset, 프로젝트 JSON, 수동 편집 데이터, 출력 형식, GUI 화면/분석 진행 동작, 의존성 버전은 변경하지 않는다.
+- 회귀 위험 및 대응: pythonw 경로 누락은 BAT에서 명시적으로 실패 처리한다. pip/런타임/가상환경 실패는 launcher.log에 남기고 팝업으로 알린다. GUI 시작 후 Python 예외와 Qt 메시지는 별도 application.log에 보존한다. VBS는 경로 공백을 처리하고 cmd.exe /c로 BAT를 호출한다. 직접 BAT 실행은 기존처럼 콘솔 진단 경로로 유지한다.
+- 검증 계획: Python 정적 컴파일 및 시작 로거 단위 테스트, BAT/VBS 문법·경로·실패 분기 정적 검사, 문서 링크/실행 절차 일치 확인. 이 실행 환경은 Windows가 아니므로 Windows 실기동, WScript/VBS 동작, pythonw/Qt 실기동은 미검증으로 남긴다. GitHub 반영 후 변경 파일을 다시 읽는다.
