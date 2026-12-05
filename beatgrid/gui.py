@@ -43,6 +43,7 @@ from .analyzer import (
     analysis_project_path, load_analysis_project, save_analysis_project,
 )
 from .subtitle_burner import burn_subtitles, matching_project_path
+from .burn_control import BurnControl, BurnCancelled
 from .lyrics import LyricsEditorDialog
 from .preview import PreviewDialog
 from .version import VERSION
@@ -263,14 +264,17 @@ class BurnBatchWorker(QThread):
     item_finished = Signal(int, object, object)
     done = Signal(object)
 
-    def __init__(self, jobs: list[tuple[str, str]], parent=None):
+    def __init__(self, jobs: list[tuple[str, str]], control: BurnControl, parent=None):
         super().__init__(parent)
         self.jobs = jobs
+        self.control = control
 
     def run(self):
         results = []
         total = len(self.jobs)
         for index, (video_path, project_path) in enumerate(self.jobs):
+            if not self.control.wait_until_resumed():
+                break
             self.item_started.emit(index)
             output_path = None
             error_text = None
@@ -279,14 +283,23 @@ class BurnBatchWorker(QThread):
                     video_path,
                     project_path,
                     lambda value, current=index: self.progress.emit(current, value),
+                    self.control,
                 )
                 output_path = str(output_path)
+            except BurnCancelled as error:
+                error_text = f"중단: {error}"
             except Exception as error:
                 error_text = str(error)
-
             results.append((video_path, output_path, error_text))
             self.item_finished.emit(index, output_path, error_text)
-
+            if self.control.stop_requested:
+                break
+        if self.control.stop_requested:
+            for index in range(len(results), total):
+                video_path, _project_path = self.jobs[index]
+                message = "중단: 사용자 요청으로 대기 작업을 건너뛰었습니다."
+                results.append((video_path, None, message))
+                self.item_finished.emit(index, None, message)
         self.done.emit(results)
 
 
@@ -298,6 +311,7 @@ class BurnBatchDialog(QDialog):
         super().__init__(parent)
         self.jobs = jobs
         self.results = []
+        self.control = BurnControl()
         self.setWindowTitle("복수 파일 번인")
         self.resize(760, 520)
         self.setStyleSheet(BURN_DIALOG_STYLESHEET)
@@ -338,12 +352,23 @@ class BurnBatchDialog(QDialog):
         self.log.setMaximumHeight(105)
         layout.addWidget(self.log)
 
+        controls = QHBoxLayout()
+        self.pause_button = QPushButton("일시정지")
+        self.pause_button.setEnabled(False)
+        self.pause_button.clicked.connect(self.toggle_pause)
+        self.stop_button = QPushButton("번인 중단")
+        self.stop_button.setEnabled(False)
+        self.stop_button.clicked.connect(self.stop_burn)
         self.close_button = QPushButton("닫기")
         self.close_button.setEnabled(False)
         self.close_button.clicked.connect(self.close)
-        layout.addWidget(self.close_button)
+        controls.addWidget(self.pause_button)
+        controls.addWidget(self.stop_button)
+        controls.addStretch(1)
+        controls.addWidget(self.close_button)
+        layout.addLayout(controls)
 
-        self.worker = BurnBatchWorker(jobs, self)
+        self.worker = BurnBatchWorker(jobs, self.control, self)
         self.worker.item_started.connect(self._item_started)
         self.worker.progress.connect(self._progress_changed)
         self.worker.item_finished.connect(self._item_finished)
@@ -351,8 +376,45 @@ class BurnBatchDialog(QDialog):
         self.worker.finished.connect(self._thread_finished)
 
     def start(self):
+        self.pause_button.setEnabled(True)
+        self.stop_button.setEnabled(True)
         self.started.emit()
         self.worker.start()
+
+    def toggle_pause(self):
+        try:
+            if self.control.paused:
+                self.control.resume()
+                self.pause_button.setText("일시정지")
+                self.current_label.setText("번인 재개")
+                self.log.append("번인 재개")
+            else:
+                self.control.pause()
+                self.pause_button.setText("재개")
+                self.current_label.setText("번인 일시정지")
+                self.log.append("번인 일시정지")
+        except Exception as error:
+            QMessageBox.warning(self, "번인 제어 실패", str(error))
+
+    def stop_burn(self):
+        if self.control.stop_requested:
+            return
+        answer = QMessageBox.question(
+            self, "번인 중단",
+            "현재 인코딩을 중단하고 대기 중인 나머지 번인도 건너뛸까요?\n"
+            "이미 완료된 영상은 유지됩니다.",
+            QMessageBox.Yes | QMessageBox.No, QMessageBox.No,
+        )
+        if answer != QMessageBox.Yes:
+            return
+        try:
+            self.control.request_stop()
+            self.stop_button.setEnabled(False)
+            self.pause_button.setEnabled(False)
+            self.current_label.setText("번인 중단 요청")
+            self.log.append("번인 중단 요청: 현재 파일 정리 후 대기 작업을 건너뜁니다.")
+        except Exception as error:
+            QMessageBox.warning(self, "번인 중단 실패", str(error))
 
     def _item_started(self, index: int):
         video_path = self.jobs[index][0]
@@ -383,7 +445,15 @@ class BurnBatchDialog(QDialog):
         self.total_label.setText(
             f"처리 완료: {index + 1} / {total}개"
         )
-        if error_text:
+        if error_text and str(error_text).startswith("중단:"):
+            self.queue_items[index].setText(
+                f"{Path(video_path).name}  |  중단"
+            )
+            self.queue_items[index].setToolTip(
+                f"원본: {video_path}\n상태: {error_text}"
+            )
+            self.log.append(f"중단: {Path(video_path).name}")
+        elif error_text:
             self.queue_items[index].setText(
                 f"{Path(video_path).name}  |  실패"
             )
@@ -407,14 +477,18 @@ class BurnBatchDialog(QDialog):
 
     def _thread_finished(self):
         success_count = sum(1 for _source, output, error in self.results if output and not error)
-        failure_count = len(self.results) - success_count
+        cancelled_count = sum(1 for _source, output, error in self.results if error and str(error).startswith("중단:"))
+        failure_count = len(self.results) - success_count - cancelled_count
         self.current_label.setText("일괄 번인 작업 종료")
         self.current_progress.setValue(100)
         self.total_progress.setValue(100)
         self.total_label.setText(
-            f"전체 완료: 성공 {success_count} / 실패 {failure_count} / 전체 {len(self.jobs)}"
+            f"전체 종료: 성공 {success_count} / 실패 {failure_count} / 중단 {cancelled_count} / 전체 {len(self.jobs)}"
         )
+        self.pause_button.setEnabled(False)
+        self.stop_button.setEnabled(False)
         self.close_button.setEnabled(True)
+        self.pause_button.setText("일시정지")
         self.completed.emit(self.results)
 
     def closeEvent(self, event):
@@ -916,8 +990,14 @@ class MainWindow(QMainWindow):
     def burn_batch_finished(self, results):
         success = []
         failures = []
+        cancelled = []
         for video_path, output_path, error_text in results:
-            if error_text or not output_path:
+            if error_text and str(error_text).startswith("중단:"):
+                cancelled.append(video_path)
+                self.log.append(
+                    f"최종 영상 번인 중단: {Path(video_path).name}: {error_text}"
+                )
+            elif error_text or not output_path:
                 failures.append((video_path, error_text or "출력 파일을 확인하지 못했습니다."))
                 self.log.append(
                     f"최종 영상 번인 실패: {Path(video_path).name}: "
@@ -942,7 +1022,7 @@ class MainWindow(QMainWindow):
 
         summary = (
             f"일괄 번인 종료: 성공 {len(success)} / "
-            f"실패 {len(failures)} / 전체 {len(results)}"
+            f"실패 {len(failures)} / 중단 {len(cancelled)} / 전체 {len(results)}"
         )
         self.log.append(summary)
         if failures:
