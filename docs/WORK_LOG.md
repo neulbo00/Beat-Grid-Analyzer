@@ -24,6 +24,19 @@
 
 ## 현재 진행 중인 작업
 
+## 2026-12-05 | 작업 시작 기록: 최소 유지 박 수 기본값 및 번인 창 가독성 재보완
+
+- 요청: 분석 설정의 최소 유지 박 수 기본값을 2에서 4로 변경한다. 번인 진행 창의 글자/배경 대비가 여전히 낮게 보인다는 사용자 피드백에 따라 기존 편집·미리보기 창과 동일한 테마가 실제 모든 텍스트 표시 영역에 적용되도록 재점검한다.
+- 사전 확인: GitHub main의 PROJECT_CHARTER, PROJECT_STATUS, PROJECT_SPEC, AI_WORK_PROTOCOL, README, WORK_LOG, beatgrid/gui.py, analyzer.py, theme.py, subtitle_burner.py, version.py 및 tests/test_burn_dialog_theme.py를 확인했다.
+- 현재 상태:
+  - GUI의 최소 유지 박 수 SpinBox, Analysis dataclass, analyze() 기본 인자는 2다. GUI에서 설정한 값은 Worker에 전달되어 실제 analyze(min_run=...)에 사용된다.
+  - 과거 .bga.json에서 min_run 필드가 누락된 경우 load_analysis_project()가 2를 대체값으로 사용한다. 이는 구 프로젝트의 저장 시점 의미를 유지하기 위한 하위 호환 기본값이므로 변경하지 않는다.
+  - BurnBatchDialog에는 BURN_DIALOG_STYLESHEET가 적용되어 있고 기본 글자색은 밝은 색, 바탕은 어두운 색이다. 다만 스크롤 영역의 viewport 등 내부 표시 면에 대한 명시가 부족해 Windows 스타일에 따라 기본 팔레트가 드러날 여지가 있다. 이를 포함해 스타일 적용 범위를 강화한다.
+- 변경 예정: GUI/엔진의 신규 분석 기본값 4, 번인 창 및 내부 viewport의 배경·글자색 명시, 회귀 테스트, PROJECT_SPEC/README/PROJECT_STATUS/WORK_LOG, 버전 갱신.
+- 비변경 범위: 기존 .bga.json에 저장된 min_run 값, 필드 누락 구 프로젝트의 호환 대체값, 박자/보컬 판정 알고리즘 자체, BPM/Offset/첫 박/beat_times/수동 판정, SRT/ASS 위치와 인코딩 설정은 변경하지 않는다.
+- 영향 및 검증 계획: 신규 분석의 최소 유지 박 수만 4로 기본화한다. 명시적으로 다른 값을 선택하면 해당 값이 그대로 전달된다. GUI 테마는 번인 진행 창의 표시 계층에 한정한다. 관련 회귀 테스트를 추가하고 정적 구문/대비 검사를 수행한다. Windows Qt 실기동과 실제 번인 화면은 이 환경에서 실행하지 못하면 미검증으로 남긴다.
+
+
 ## 2026-12-05 | 작업 완료 기록: 번인 진행 창 가독성 테마 통일
 
 - 완료 상태: 복수 파일 번인 진행 창에 다른 편집·미리보기 창과 같은 다크 테마를 적용하고, 목록/로그/진행률 막대/버튼의 색상을 명시했다. 코드/테스트/명세/README/상태/작업 기록을 GitHub main에 반영했다.
