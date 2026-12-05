@@ -256,5 +256,5 @@
   - 작업 시작 기록: f661a9598fc831420e8ac01b23e034933596223
   - 외부 도구/설계 검토 문서: dcea1bcb19d8ec1db7f211f0f4de4a3b2ea94475
   - PROJECT_STATUS: 8e662dc6b477f873662664b5085b9d4c30b5e3d9
-  - WORK_LOG: pending
+  - WORK_LOG: 이 완료 기록을 포함하는 현재 커밋
 - 다음 단계: 동일 음원 3~5곡에 대해 사람이 구간 경계/라벨 reference를 만든다. 그 뒤 접근 가능한 외부 도구의 결과를 같은 음원으로 비교하고, 경계 오차/라벨별 precision·recall·F1/반복 구간 매칭/미분류 비율을 별도로 평가한다. 기준 성능을 확인하기 전에는 production 분석기 엔진이나 GUI에 통합하지 않는다.
