@@ -59,22 +59,38 @@ def evaluate_track(reference: dict, prediction: dict, beat_tolerance_sec: float 
     if not isinstance(accepted, list) or not accepted:
         raise ValueError("reference.accepted_bpms must be a non-empty list")
     reference_bpms = [_finite_positive(value, "reference.accepted_bpms") for value in accepted]
-    exact_error = min(abs(predicted_bpm - bpm) / bpm for bpm in reference_bpms)
-    octave_error = min(
-        abs(predicted_bpm - bpm * factor) / (bpm * factor)
-        for bpm in reference_bpms for factor in (0.5, 1.0, 2.0)
-    )
+    def tempo_metrics(value: float) -> dict:
+        exact = min(abs(value - bpm) / bpm for bpm in reference_bpms)
+        octave = min(
+            abs(value - bpm * factor) / (bpm * factor)
+            for bpm in reference_bpms for factor in (0.5, 1.0, 2.0)
+        )
+        return {
+            "tempo_relative_error": exact,
+            "octave_equivalent_relative_error": octave,
+            "tempo_match_2pct": exact <= 0.02,
+            "octave_equivalent_match_2pct": octave <= 0.02,
+        }
 
+    final_metrics = tempo_metrics(predicted_bpm)
     result = {
         "id": reference["id"],
         "predicted_bpm": predicted_bpm,
         "accepted_reference_bpms": reference_bpms,
-        "tempo_relative_error": exact_error,
-        "octave_equivalent_relative_error": octave_error,
-        "tempo_match_2pct": exact_error <= 0.02,
-        "octave_equivalent_match_2pct": octave_error <= 0.02,
+        **final_metrics,
         "beat_time_evaluated": False,
     }
+    raw_value = prediction.get("raw_bpm")
+    if raw_value is not None:
+        raw_bpm = _finite_positive(raw_value, "prediction.raw_bpm")
+        raw_metrics = tempo_metrics(raw_bpm)
+        result.update({
+            "raw_predicted_bpm": raw_bpm,
+            "raw_bpm_evaluated": True,
+            **{f"raw_{key}": value for key, value in raw_metrics.items()},
+        })
+    else:
+        result["raw_bpm_evaluated"] = False
     reference_beats = reference.get("beat_times_sec")
     predicted_beats = prediction.get("beat_times_sec")
     if reference_beats is not None and predicted_beats is not None:
@@ -148,6 +164,9 @@ def evaluate_dataset(references: list[dict], predictions: list[dict], beat_toler
     ]
     tempo_values = [item["tempo_relative_error"] for item in per_track]
     octave_values = [item["octave_equivalent_relative_error"] for item in per_track]
+    raw_rows = [item for item in per_track if item.get("raw_bpm_evaluated")]
+    raw_tempo_values = [item["raw_tempo_relative_error"] for item in raw_rows]
+    raw_octave_values = [item["raw_octave_equivalent_relative_error"] for item in raw_rows]
     beat_rows = [item for item in per_track if item["beat_time_evaluated"]]
     downbeat_rows = [item for item in per_track if item.get("downbeat_time_evaluated")]
     total_matches = sum(item["matched_beat_count"] for item in beat_rows)
@@ -171,6 +190,11 @@ def evaluate_dataset(references: list[dict], predictions: list[dict], beat_toler
             "octave_equivalent_match_rate_2pct": (sum(item["octave_equivalent_match_2pct"] for item in per_track) / len(per_track)) if per_track else None,
             "mean_tempo_relative_error": (sum(tempo_values) / len(tempo_values)) if tempo_values else None,
             "mean_octave_equivalent_relative_error": (sum(octave_values) / len(octave_values)) if octave_values else None,
+            "raw_bpm_track_count": len(raw_rows),
+            "raw_exact_tempo_match_rate_2pct": (sum(item["raw_tempo_match_2pct"] for item in raw_rows) / len(raw_rows)) if raw_rows else None,
+            "raw_octave_equivalent_match_rate_2pct": (sum(item["raw_octave_equivalent_match_2pct"] for item in raw_rows) / len(raw_rows)) if raw_rows else None,
+            "mean_raw_tempo_relative_error": (sum(raw_tempo_values) / len(raw_tempo_values)) if raw_tempo_values else None,
+            "mean_raw_octave_equivalent_relative_error": (sum(raw_octave_values) / len(raw_octave_values)) if raw_octave_values else None,
             "beat_time_track_count": len(beat_rows),
             "micro_beat_precision": precision if beat_rows else None,
             "micro_beat_recall": recall if beat_rows else None,
