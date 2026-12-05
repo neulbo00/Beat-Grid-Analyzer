@@ -124,3 +124,13 @@
 - 영향 검토: 스타일시트만 변경하며 QTextEdit의 기본 컨텍스트 메뉴 생성 및 QAction 동작을 유지한다. 사용자 편집 내용, 클립보드, 단축키, 분석/박자 데이터에는 영향이 없어야 한다.
 - 검증 계획: 메뉴 스타일 상수의 색상/상태 규칙을 단위 테스트로 확인하고, GitHub 반영 후 관련 파일을 재조회한다. PySide6 Windows GUI에서 실제 우클릭 메뉴 렌더링은 별도 실기동 확인이 필요하다.
 
+
+
+## 2026-12-06 | 작업 시작 기록: 메인 파형 좌우 탐색 조작 보완
+
+- 요청: 사용자가 메인 검수창 파형의 좌우 스크롤이 작동하지 않는다고 보고했다. 기존 문서의 '수평 스크롤 구현' 표기와 실제 사용성이 일치하지 않는 문제를 해결한다.
+- 기준 브랜치: main. 확인 문서: PROJECT_SPEC, PROJECT_STATUS, AI_WORK_PROTOCOL, README, WORK_LOG, WAVEFORM_DESIGN_REVIEW. 확인 코드/테스트: `beatgrid/waveform_widget.py`, `beatgrid/gui.py`의 파형 패널 배치, `tests/test_waveform.py`, `tests/test_waveform_controls.py`.
+- 현재 구현 확인: 하단 QScrollBar는 연결되어 있으나 range가 고정 0..1000이고 pageStep이 지정되지 않는다. 파형 캔버스에는 클릭 탐색만 있고 드래그 이동/휠 수평 이동이 없다. 클릭 처리도 mousePress 시점에 즉시 실행되어 드래그 탐색을 단순 추가하면 박 선택과 충돌한다.
+- 변경 예정: `waveform_widget.py`에서 비례형 스크롤바 thumb/range를 적용하고, 캔버스 좌클릭은 클릭/드래그를 구분해 클릭은 기존 박 선택, 드래그는 수평 팬으로 처리한다. Shift+휠 또는 수평 휠도 이동 입력으로 지원한다. `tests/test_waveform_controls.py`에 스크롤 매핑/범위 계산 회귀 테스트를 추가한다. PROJECT_SPEC, PROJECT_STATUS, README, WAVEFORM_DESIGN_REVIEW, version.py, WORK_LOG를 동기화한다.
+- 비변경 범위: 파형 캐시, BPM/Offset/beat_times/첫 박, 박 선택 신호의 의미, 분석 및 TXT/SRT/CSV/프로젝트 데이터는 변경하지 않는다. 파형 이동은 표시 범위만 변경한다.
+- 위험/검증: Qt 이벤트의 클릭/드래그 경계, 좌우 끝 clamp, 줌/전체 보기와 스크롤바 thumb 동기화, 선택 박 클릭 회귀를 검토한다. 가능한 단위 테스트를 실행하고, PySide6 미설치 등으로 실행하지 못하면 미검증으로 기록한다. Windows GUI 실기동은 별도 사용자 확인 대상으로 남긴다.
