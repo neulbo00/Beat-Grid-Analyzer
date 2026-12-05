@@ -5,7 +5,7 @@ import tempfile
 from bisect import bisect_right
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QUrl, QRectF
+from PySide6.QtCore import QEvent, Qt, QUrl, QRectF
 from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPen
 from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer, QVideoFrame, QVideoSink
 from PySide6.QtWidgets import (
@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
 
 from .analyzer import export_analysis, load_analysis_project
 from .lyrics import LYRIC_FONT_FAMILY, lyrics_file_paths
+from .transport_shortcuts import handle_transport_shortcut
 
 
 _TIME = re.compile(r"^(\d{2}):(\d{2}):(\d{2}),(\d{3})$")
@@ -263,6 +264,7 @@ class PreviewDialog(QDialog):
 
         root = QVBoxLayout(self)
         self.video_widget = CompositeVideoWidget()
+        self.video_widget.setFocusPolicy(Qt.StrongFocus)
         root.addWidget(self.video_widget, 1)
 
         controls = QHBoxLayout()
@@ -306,8 +308,19 @@ class PreviewDialog(QDialog):
         self.seek_slider.sliderReleased.connect(self.finish_seek)
         self.seek_slider.valueChanged.connect(self.seek_from_slider)
 
+        # Keep keyboard transport scoped to video controls, not global dialog shortcuts.
+        for widget in (self.video_widget, self.play_button, self.seek_slider, self.time_label, self.status_label):
+            widget.installEventFilter(self)
+
         self.update_position(self.player.position())
         self.player.play()
+
+    def eventFilter(self, watched, event):
+        if event.type() == QEvent.KeyPress and handle_transport_shortcut(
+            event.key(), event.modifiers(), self.player, self.toggle_playback
+        ):
+            return True
+        return super().eventFilter(watched, event)
 
     def _active_text(self, cues, starts, position):
         cue_index = bisect_right(starts, position) - 1
