@@ -79,3 +79,47 @@
 - 비변경 범위: 분석 알고리즘, BPM/첫 박/Offset, 프로젝트 JSON, 수동 편집 데이터, 출력 형식, GUI 화면/분석 진행 동작, 의존성 버전은 변경하지 않는다.
 - 회귀 위험 및 대응: pythonw 경로 누락은 BAT에서 명시적으로 실패 처리한다. pip/런타임/가상환경 실패는 launcher.log에 남기고 팝업으로 알린다. GUI 시작 후 Python 예외와 Qt 메시지는 별도 application.log에 보존한다. VBS는 경로 공백을 처리하고 cmd.exe /c로 BAT를 호출한다. 직접 BAT 실행은 기존처럼 콘솔 진단 경로로 유지한다.
 - 검증 계획: Python 정적 컴파일 및 시작 로거 단위 테스트, BAT/VBS 문법·경로·실패 분기 정적 검사, 문서 링크/실행 절차 일치 확인. 이 실행 환경은 Windows가 아니므로 Windows 실기동, WScript/VBS 동작, pythonw/Qt 실기동은 미검증으로 남긴다. GitHub 반영 후 변경 파일을 다시 읽는다.
+
+
+## 2026-12-05 | 작업 완료 기록: Windows 무콘솔 실행 및 오류 로그
+
+- 완료 상태: 코드/실행 스크립트/문서/테스트 반영 완료. Windows 실기동은 미검증으로 유지한다.
+- 실패 가능성 재검증 및 설계 대응:
+  - BAT만 숨겨 실행하면 설치/의존성 오류가 사용자에게 보이지 않을 수 있음 → VBS가 BAT를 숨김 실행하되, BAT가 전체 준비 출력을 파일로 기록하고 실패 시 오류 대화상자를 띄우도록 했다.
+  - pythonw만 실행하면 GUI 모듈 import 전 예외가 콘솔 없이 유실될 수 있음 → main.py에서 GUI import보다 먼저 로그를 초기화하고, 로거 초기화 실패 자체도 별도 Windows 메시지 상자로 알린다.
+  - pythonw.exe가 가상환경에 없거나 Python 버전/비트수가 잘못된 경우 → BAT가 기존 Python 3.13 64-bit 검사를 유지하고 pythonw.exe 존재를 별도로 검사해 중단한다.
+  - LocalAppData 로그 폴더를 만들 수 없는 경우 → BAT는 TEMP 경로로 대체하고, 두 위치 모두 만들 수 없으면 실행을 중단하며 오류 창을 표시한다. Python 앱 로그도 LocalAppData 실패 시 사용자 홈 경로로 대체한다.
+  - 경로에 공백/특수문자가 있는 경우 → VBS에서 cmd.exe와 BAT 경로를 따옴표로 감싸고, PowerShell 오류 창에는 경로를 명령문에 직접 삽입하지 않고 환경 변수로 전달한다.
+  - GUI에서 기존에만 보이던 분석/번인 오류 및 메시지 → 기존 GUI 로그 위젯 동작은 유지하면서 application.log에도 기록하도록 연결했다.
+  - Windows Script Host 정책 차단, PowerShell 오류 대화상자 실행 실패, 네이티브 Qt 충돌/강제 종료, 디스크 장애 등은 현재 환경에서 재현할 수 없거나 Python 예외 처리 밖의 위험이다. BAT 직접 실행은 콘솔 진단 대안으로 유지하며, 강제 종료까지 로그가 보장된다고 주장하지 않는다.
+- 실제 변경 파일:
+  - 신규 beatgrid/startup.py: 사용자별 로그 디렉터리 결정, 2MB×3개 회전 로그, 최상위 Python/스레드/Qt 예외 기록, pythonw용 오류 메시지 상자.
+  - main.py: Qt GUI import 전에 로깅을 준비하고 시작/실행 오류를 로그와 메시지 상자로 안내. 로깅 초기화 실패도 별도 처리.
+  - beatgrid/gui.py: 기존 분석 로그와 번인 로그를 화면에 계속 표시하면서 파일 로그에도 기록하는 PersistentLogTextEdit 적용.
+  - run_windows.bat: 기존 Python 3.13 64-bit 검사와 가상환경/의존성 설치 흐름 유지, launcher.log 기록, pythonw.exe 실행, 실패 대화상자 및 TEMP 로그 fallback 추가.
+  - 신규 run_windows.vbs: 기본 무콘솔 실행 진입점. BAT 파일 누락 검사, 숨김 실행, 종료 대기.
+  - 신규 tests/test_startup.py, tests/__init__.py: LocalAppData 및 홈 경로 fallback 테스트.
+  - README, PROJECT_SPEC, PROJECT_STATUS: 실행 절차/로그 위치/실패 한계/Windows 후속 검증 순서 갱신.
+- 검증:
+  - 임시 격리 환경에서 python -m unittest -v test_startup: 2개 테스트 통과(LocalAppData 경로, 환경변수 누락 시 홈 fallback). 테스트 소스/핵심 모듈을 임시 환경에 복사해 실행했으며, 저장소 전체 테스트 스위트 실행과는 구분한다.
+  - Python AST 구문 검사: startup/main 코드 조각 통과.
+  - Windows 실행 스크립트 구조 검사: VBS의 파일 확인/숨김 실행/종료 대기, BAT의 pythonw/launcher.log 경로 확인 통과. 이는 실제 Windows Script Host/BAT 실행 검증이 아니다.
+  - GitHub 기본 브랜치에서 변경 파일을 다시 읽어 반영 내용을 확인했다.
+- 미검증 및 남은 위험:
+  - Windows 10/11에서 VBS 더블클릭 시 콘솔이 실제로 보이지 않는지, 경로 공백이 포함된 폴더에서 정상 실행되는지, WSH/PowerShell 정책과 권한별 오류 대화상자가 동작하는지 미검증.
+  - Python 3.13 64-bit의 실제 pythonw/Qt 초기화, 로그 회전, 스레드/Qt 예외 기록, 기존 분석·취소·파형·프로젝트 저장/복원·가사 편집·미리보기·번인 회귀 미검증.
+  - 저장소 전체 자동 테스트 및 실제 미디어 분석/번인 미실행.
+  - 로그에는 파일명, 경로 일부 및 오류 메시지가 포함될 수 있다. 로그는 사용자 PC의 로컬 폴더에만 기록하며 공유 시 개인정보/경로를 확인해야 한다.
+- 주요 GitHub 커밋:
+  - 작업 시작 기록: d5f3cb00fcc80b6d42b5471e115fb397a6570b60
+  - startup 로깅 모듈: c6b143042064c73118dde3f0ee5ebcea5508ffbb
+  - GUI 시작 예외 처리 보강: c8ab774dcce11448526f5a605ffe7063b71e09e9
+  - GUI 로그 파일 기록: b467a9cb4baa5dcb1fdac44e815fe4c73aaeeaa9
+  - 최종 BAT: e82bbf08fbca613ee7eac5121ee5da1c0740c891
+  - 최종 VBS: cff70c6b393439dce7966c35d6109a2137f5d73d
+  - 시작 테스트: 8c2167f66356739425b0153866c5e23a574ba1d2
+  - README: 640dbf721e7d30eddbc5d630c166886218e53a2c
+  - PROJECT_SPEC: 2187186fb663aa47ef3e8c6ca861123b8610ec83
+  - PROJECT_STATUS: 6318faf03467f89f712b7cce5637ebd73632dd34
+- 최종 재확인: main 브랜치에서 main.py, beatgrid/startup.py, beatgrid/gui.py, run_windows.bat, run_windows.vbs, tests/test_startup.py, tests/__init__.py, README.md, PROJECT_SPEC.md, PROJECT_STATUS.md, WORK_LOG.md를 다시 읽었다. VBS 경로 검사에서 발견한 이중 역슬래시도 단일 경로 구분자로 수정 후 재확인했다.
+- 다음 단계: Windows PC에서 run_windows.vbs를 더블클릭해 콘솔 비표시/로그 생성/정상 종료를 확인한다. 오류 재현은 Python Launcher 부재 또는 의존성 설치 실패 등 비파괴 조건으로 수행하고, 원본 프로젝트/미디어는 변경하지 않는다.
