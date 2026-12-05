@@ -34,7 +34,10 @@ If exitCode <> 0 Then
     End If
     logPath = localData & "\BeatGridAnalyzer\logs\launcher.log"
     errorText = "Program startup failed." & vbCrLf & vbCrLf
-    errorText = errorText & "Check the log file:" & vbCrLf & logPath
+    errorText = errorText & "Check one of these log files:" & vbCrLf
+    errorText = errorText & logPath & vbCrLf
+    errorText = errorText & shell.ExpandEnvironmentStrings("%TEMP%")
+    errorText = errorText & "\\BeatGridAnalyzer\\logs\\launcher.log"
     shell.Popup errorText, 0, "BGA Launch Error", 16
     WScript.Quit exitCode
 End If
