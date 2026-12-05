@@ -52,6 +52,7 @@
   - README: 60bf88a8776f40819044026478709b390689ae19
   - PROJECT_STATUS: 71ba97ac6301ae266b07a16334a51781c836d85a
   - 오류 로그 경로 안내 보강: 7f412ea0fef77404da34f1f812462d26d4b22892
+  - VBS 경로 구분자 최종 정리: 80cb87e83df2f91a0e6c8667247a502cd68e4e02
 - 최종 GitHub 재확인: 다음 파일을 기본 브랜치에서 다시 읽어 수정 내용을 확인한다: run_windows.vbs, tests/test_windows_launcher.py, docs/PROJECT_SPEC.md, docs/PROJECT_STATUS.md, README.md, docs/WORK_LOG.md.
 - 다음 단계: GitHub 동기화가 끝난 뒤 `run_windows.vbs`를 다시 더블클릭한다. 동일 오류가 재발하면 로컬 VBS의 1~15행을 텍스트로 공유해 GitHub 파일과 실제 동기화 상태를 대조한다.
 
