@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import sys
 from pathlib import Path
 from threading import Event
@@ -43,6 +44,14 @@ from .lyrics import LyricsEditorDialog
 from .preview import PreviewDialog
 from .version import VERSION
 from .waveform_widget import WaveformCacheWorker, WaveformPanel
+
+
+class PersistentLogTextEdit(QTextEdit):
+    """Keep the existing GUI log visible and mirror it to the rotating file log."""
+
+    def append(self, text: str):
+        super().append(text)
+        logging.getLogger("beatgrid.gui").info("%s", text)
 
 
 class Worker(QThread):
@@ -312,7 +321,7 @@ class BurnBatchDialog(QDialog):
         self.total_progress.setValue(0)
         layout.addWidget(self.total_progress)
 
-        self.log = QTextEdit()
+        self.log = PersistentLogTextEdit()
         self.log.setReadOnly(True)
         self.log.setMaximumHeight(105)
         layout.addWidget(self.log)
