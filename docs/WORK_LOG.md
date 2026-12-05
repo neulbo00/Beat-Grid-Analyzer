@@ -20,6 +20,38 @@
 
 ## 현재 진행 중인 작업
 
+## 2026-12-05 | 작업 완료 기록: 미리보기 탐색 바에 기존 분석 파형 표시
+
+- 완료 상태: beta.29 코드/테스트/명세/README/상태/파형 설계 검토/작업 기록을 GitHub main에 반영했다.
+- 구현:
+  - beatgrid/preview.py: 기존 QSlider 동작을 유지하는 WaveformSeekSlider를 추가했다. QSlider의 기존 positionChanged, sliderPressed/released, valueChanged 연결과 seek_slider 속성명을 그대로 사용한다.
+  - 미리보기 생성 시 waveform.load_waveform_cache(video_path)로 원본 파일 경로/크기/수정 시각/캐시 버전을 검증한 캐시만 읽는다. 캐시 생성이나 오디오 재디코딩은 하지 않는다.
+  - 파형 min/max envelope는 화면의 groove 픽셀 폭에 맞춰 축약해 그린다. 재생 위치는 기존 슬라이더 핸들이 나타내며 핸들 영역 위에는 파형을 그리지 않는다.
+  - 캐시가 없거나 무효/손상되었거나 읽기 실패 시 파형 레이어 없이 기존 탐색 바가 동작한다.
+  - tests/test_preview_waveform.py: 화면 픽셀 열과 파형 bin의 매핑, 빈 차원/범위 밖 열을 확인하는 테스트 3개를 추가했다.
+- 영향 재검증:
+  - QMediaPlayer, 재생/일시정지, slider drag/click 탐색, 현재/전체 시간 라벨, 기존 eventFilter/단축키 연결은 동일한 slider 객체와 신호를 사용하므로 연결 구조를 변경하지 않았다.
+  - 영상 프레임 QVideoSink/QPainter 합성, 박자·가사 SRT 큐와 표시, 분석 결과/BPM/Offset/beat_times/첫 박/보컬 판정, 프로젝트 JSON, DF/NDF 및 타임코드 계산, TXT/SRT/CSV 내보내기, FFmpeg 번인에는 코드 변경이 없다.
+  - 캐시를 읽기만 하므로 미리보기 진입 시 장시간 영상의 추가 FFmpeg 디코딩이나 캐시 생성으로 UI가 멈추는 경로를 새로 만들지 않는다. 렌더링은 슬라이더 폭 수준의 픽셀 열만 처리하며 전체 캐시 bin을 개별 QPainter 명령으로 그리지 않는다.
+  - 캐시 무효화/누락/손상은 기존 탐색 기능의 실패로 전파하지 않고 파형 없는 fallback으로 격리한다.
+- 버전: 1.2.0-beta.29.
+- GitHub 커밋:
+  - 작업 시작 기록: aa286f9dabd77f84393cd058d889b3ed67677809
+  - 미리보기 파형 탐색 바 구현: 690f9260597283eed8af026bf4ccbc91190f09e6
+  - 재생 핸들 가림 방지: 2638e8cdbf5814549a750f778b8bc02689d36f3b
+  - 매핑 회귀 테스트: 2def3e29891eaae288350358abe24d90524b236b
+  - PROJECT_SPEC: ed51850662c1053b03ccd6165deb36825bc4751d
+  - README: fa8f9a6cbdcce02f6500cc149b7e8bc8f5d8a3ef
+  - PROJECT_STATUS: eb9b8b472b13276ec29ce764cb61d2a19973caf5
+  - WAVEFORM_DESIGN_REVIEW: 45d708fe58fb8135266903c1389aae17c1cd7110
+  - version.py: 445869cf7e6700d65c6d330d611fff32932fbde6
+- 검증:
+  - GitHub 소스 정적 검토: 캐시 검증 함수 사용, 기존 QSlider 신호 연결 유지, 기존 video widget/overlay 경로 비변경, 캐시 fallback, 핸들 영역 제외 렌더링을 확인했다.
+  - 테스트 코드 3개를 추가했으나 이 세션에서 저장소를 체크아웃해 Python 테스트를 실행하지 못했다. 따라서 자동 테스트 결과는 미실행/미검증이다.
+  - Windows 10/11 Python 3.13/PySide6 GUI 실기동, 실제 영상의 캐시 표시, 재생 중 헤드 동기화, 드래그/클릭 탐색, 단축키, 고해상도/1시간급 영상 성능 및 전체 회귀는 미검증이다.
+- 최종 확인: 변경 파일을 GitHub main에서 다시 읽어 코드/테스트/명세/README/상태/설계 검토/버전/작업 기록의 반영 여부와 내용 일치를 확인한다. 사용자 PC의 실제 동작 확인은 다음 검증 단계로 남긴다.
+
+
 ## 2026-12-05 | 작업 시작 기록: 미리보기 탐색 바에 기존 분석 파형 표시
 
 - 요청: 미리보기 창 하단의 기존 재생 위치/탐색 바에 분석된 파형을 겹쳐 표시한다. 이미 구현된 영상 위 박자·가사 오버레이와 시간 표시는 유지한다.
