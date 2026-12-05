@@ -358,6 +358,54 @@ def _build_prebeat_times(
     ]
 
 
+def _detect_first_beat_at_bpm(
+    percussive_segment: np.ndarray,
+    sr: int,
+    bpm: float,
+    cancel_check=None,
+) -> float | None:
+    """Find the first beat at/after a segment boundary on the chosen BPM grid.
+
+    A one-period silent prefix gives the tracker pre-boundary context. Without
+    it, librosa may emit frame zero as a beat even when the file was cut between
+    beats. The tempo is fixed to the already selected analysis BPM so the phase
+    tracker cannot silently use a different tempo from the generated grid.
+    The returned time is relative to the original segment, not the padded data.
+    """
+    if (
+        sr <= 0
+        or not math.isfinite(bpm)
+        or bpm <= 0
+        or len(percussive_segment) < sr * 2
+    ):
+        return None
+
+    _check_cancel(cancel_check)
+    period = 60.0 / bpm
+    pad_samples = max(1, int(round(period * sr)))
+    segment = np.asarray(percussive_segment, dtype=np.float32)
+    padded = np.concatenate((
+        np.zeros(pad_samples, dtype=np.float32),
+        segment,
+    ))
+    _, beat_frames = librosa.beat.beat_track(
+        y=padded,
+        sr=sr,
+        hop_length=HOP,
+        bpm=float(bpm),
+        trim=False,
+    )
+    _check_cancel(cancel_check)
+
+    beat_times = librosa.frames_to_time(
+        beat_frames, sr=sr, hop_length=HOP
+    ) - (pad_samples / sr)
+    valid_times = beat_times[beat_times >= 0.0]
+    if len(valid_times) == 0:
+        return None
+    return float(valid_times[0])
+
+
 def _load_audio(path: Path, cancel_check=None) -> tuple[np.ndarray, int, Path | None]:
     _check_cancel(cancel_check)
     suffix = path.suffix.lower()
@@ -1128,16 +1176,11 @@ def analyze(
             music_segment_is_usable = len(music_segment) >= sr * 2
         if music_segment_is_usable:
             _check_cancel(cancel_check)
-            _, music_beat_frames = librosa.beat.beat_track(
-                y=music_segment, sr=sr, hop_length=HOP,
-                start_bpm=120, trim=False,
+            music_first_beat = _detect_first_beat_at_bpm(
+                music_segment, sr, final_bpm, cancel_check
             )
-            _check_cancel(cancel_check)
-            music_beat_times = librosa.frames_to_time(
-                music_beat_frames, sr=sr, hop_length=HOP
-            )
-            if len(music_beat_times):
-                detected_offset = music_start + float(music_beat_times[0])
+            if music_first_beat is not None:
+                detected_offset = music_start + music_first_beat
             else:
                 music_start = None
                 music_start_score = None
