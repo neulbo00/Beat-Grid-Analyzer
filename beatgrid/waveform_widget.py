@@ -172,11 +172,11 @@ class WaveformCanvas(QWidget):
             low = float(np.min(self.minimum[first:last]))
             high = float(np.max(self.maximum[first:last]))
             y_top = _amplitude_y(
-                high, baseline, amplitude_height,
+                max(0.0, high), baseline, amplitude_height,
                 self.amplitude_scale, self.amplitude_gain,
             )
             y_bottom = _amplitude_y(
-                low, baseline, amplitude_height,
+                min(0.0, low), baseline, amplitude_height,
                 self.amplitude_scale, self.amplitude_gain,
             )
             painter.drawLine(x, y_top, x, y_bottom)
