@@ -346,8 +346,8 @@ Beat-Grid-Analyzer/
 │  │  └─ WORK_LOG_2026-12-02_to_2026-12-05.md
 │  ├─ BPM_GROUND_TRUTH_EVALUATION.md
 │  ├─ BPM_VALIDATION_REVIEW.md
-│  ├─ PROJECT_SPEC.md
-│  └─ WORK_LOG.md
+│  ├─ WAVEFORM_DESIGN_REVIEW.md
+│  └─ VOCAL_DETECTION_REVIEW.md
 ├─ tests/
 │  ├─ test_bpm_evaluation.py
 │  ├─ test_bpm_validation.py
