@@ -14,6 +14,16 @@
 
 ## 현재 진행 중인 작업
 
+## 2026-12-05 | 작업 시작 기록: VBS 실행기 구문 오류 수정
+
+- 요청: 사용자가 run_windows.vbs 실행 중 Windows Script Host의 800A0409(9행 128번째 문자, Unterminated string constant) 컴파일 오류를 보고했다. 원인을 재확인하고 재발 가능성을 줄인 뒤 코드/문서/테스트/작업 기록을 정합화한다.
+- 사전 확인: GitHub main의 PROJECT_CHARTER, PROJECT_STATUS, PROJECT_SPEC, AI_WORK_PROTOCOL, WORK_LOG, README, run_windows.vbs, run_windows.bat를 확인했다. VBS 현재본에는 긴 한글 문자열과 여러 줄 문자열 연결이 있으며, Windows Script Host에서 실제 파싱되는지 Windows 환경에서 검증한 기록은 없다.
+- 사용자 증거: 오류는 BAT/Python/GUI 실행 전 VBScript 컴파일 단계에서 발생한다. 사용자의 로컬 파일은 GitHub 현재본과 동일한지 아직 확인할 수 없다.
+- 변경 예정: VBS 문자열을 ASCII 전용으로 단순화하고, 긴 문장/연속 줄 연결을 제거해 여러 짧은 할당문으로 구성한다. 실행 흐름과 BAT 호출/숨김 실행/종료 코드 전달은 유지한다. PROJECT_SPEC, PROJECT_STATUS, README 및 WORK_LOG에 원인과 검증 한계를 기록한다.
+- 영향 범위: 실행 진입점만 변경한다. BAT의 Python 3.13+ 검사, 가상환경/의존성 설치, pythonw GUI 실행, 분석 엔진/프로젝트/미디어 데이터는 변경하지 않는다.
+- 위험 및 검증: VBS 문자열/따옴표/행 길이 정적 검사를 수행한다. 현재 실행 환경에서 Windows Script Host를 실제 구동할 수 없으므로 WSH 컴파일/실기동은 미검증으로 남기며, 이를 통과로 표현하지 않는다. GitHub 반영 후 수정 파일을 다시 읽는다.
+
+
 ## 2026-12-05 | 작업 시작 기록: 프로젝트 절대 기준 및 작업 기록 체계 재설계
 
 - 요청: 기존에 제안한 PROJECT_STATUS/PROJECT_SPEC/WORK_LOG/archive 구조가 오류를 유발할 가능성을 검증하고, 작업 기록 기준을 재설계해 프로젝트 공통 절대 기준으로 공식화한다. 사용자 추가 승인 없이 진행한다.
