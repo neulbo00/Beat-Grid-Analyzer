@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Callable
 
 from .lyrics import LYRIC_FONT_FAMILY, lyrics_file_paths
+from .process_utils import no_console_kwargs
 
 VIDEO_EXTS = {
     ".mp4", ".mov", ".mkv", ".avi", ".m4v", ".mxf",
@@ -42,6 +43,7 @@ def _probe_duration(ffprobe: str, source: Path) -> float | None:
         completed = subprocess.run(
             command, capture_output=True, text=True, encoding="utf-8",
             errors="replace", check=False, timeout=30,
+            **no_console_kwargs(),
         )
         value = float(completed.stdout.strip())
         return value if completed.returncode == 0 and value > 0 else None
@@ -82,6 +84,7 @@ def _run_ffmpeg(
             encoding="utf-8",
             errors="replace",
             bufsize=1,
+            **no_console_kwargs(),
         )
         if process.stdout is not None:
             for line in process.stdout:
@@ -249,6 +252,7 @@ def burn_subtitles(
                 ],
                 capture_output=True, text=True, encoding="utf-8",
                 errors="replace", check=False, timeout=30,
+                **no_console_kwargs(),
             )
             if verify.returncode != 0 or not verify.stdout.strip():
                 raise RuntimeError(
