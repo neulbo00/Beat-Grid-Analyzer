@@ -14,6 +14,25 @@
 
 ## 현재 진행 중인 작업
 
+## 2026-12-05 | 작업 시작 기록: 두 영상 창의 재생 단축키 통일
+
+- 요청: 가사 입력/싱크 편집 창과 영상 미리보기 창에서 공통 재생/탐색 단축키를 사용할 수 있도록 한다. 구현 전 키 이벤트 충돌, 텍스트/시간 입력 간섭, 재생·탐색 동작 및 기존 가사 마커 단축키 영향을 검토하고 문제가 없으면 진행한다.
+- 사전 확인: GitHub 기본 브랜치의 PROJECT_CHARTER, PROJECT_STATUS, PROJECT_SPEC, AI_WORK_PROTOCOL, WORK_LOG, README 및 `beatgrid/lyrics.py`, `beatgrid/preview.py`를 확인했다.
+- 현재 동작:
+  - 가사 편집 창은 영상 위젯/재생·탐색 컨트롤/가사 테이블 등 일부 위젯에 eventFilter를 설치한다. Space, 좌우 1초, Shift+좌우 0.5초, I/O 시작·종료 지정이 구현되어 있다.
+  - 가사 원문 QTextEdit 및 시작/종료 시간 셀은 필터 설치 대상이 아니므로 입력 우선 구조다. 이 제외 동작을 유지한다.
+  - 별도 미리보기 창은 QMediaPlayer/QVideoSink 기반이며 키보드 단축키가 없다. 영상 위젯/재생 버튼/탐색 슬라이더/시간 표시/상태 표시에서 공통 단축키를 제공할 수 있다.
+  - 두 창의 재생은 각각 별도 QMediaPlayer 인스턴스이며 공통 상태를 공유하지 않는다. 단축키는 각 창의 현재 플레이어만 조작해야 한다.
+- 영향 검토 및 변경 방향:
+  - 공통 키 판정/실행을 작은 transport_shortcuts 모듈로 분리해 두 창의 키 의미와 경계 처리를 동일하게 한다.
+  - 공통: Space 재생/일시정지, 좌우 1,000ms 이동, Shift+좌우 500ms 이동. 이동은 0ms 미만 및 duration 초과를 방지한다. Ctrl/Alt/Meta 조합은 기존 텍스트/OS 단축키와 충돌하지 않도록 통과시킨다.
+  - I/O는 가사 편집 전용으로 유지하고 미리보기에는 추가하지 않는다.
+  - 가사 원문 QTextEdit 및 숫자 시간 편집 셀에는 eventFilter를 설치하지 않는다. Preview에는 편집 입력 필드가 없으므로 영상/전송 컨트롤 영역에만 설치한다.
+  - 분석/BPM/beat_times/Offset/첫 박/가사 싱크/프로젝트 JSON/SRT/번인/미디어 리소스 수명주기는 변경하지 않는다.
+- 검증 계획: 공통 단축키 helper의 재생 토글, 좌우 이동, Shift 이동, 0/duration 경계, 수정자 차단을 단위 테스트한다. 소스 정적 검사로 양쪽 창 적용과 가사 텍스트/시간 입력 위젯 제외를 확인한다. 실행 가능한 테스트를 실제 실행하고, Qt GUI/Windows/실제 영상 재생은 실행하지 못하면 미검증으로 기록한다.
+- 변경 예정: `beatgrid/transport_shortcuts.py`, `beatgrid/lyrics.py`, `beatgrid/preview.py`, 관련 테스트, `docs/PROJECT_SPEC.md`, `docs/PROJECT_STATUS.md`, README, WORK_LOG.
+
+
 ## 2026-12-05 | 작업 완료 기록: 분석 중 외부 콘솔 창 숨김
 
 - 완료 상태: 분석/번인 코드가 직접 실행하는 FFmpeg 및 FFprobe subprocess에 Windows 콘솔 숨김 옵션을 적용했고, 공통 헬퍼/회귀 테스트/명세/README/상태/작업 기록을 GitHub main에 반영했다.
