@@ -19,6 +19,8 @@ from PySide6.QtWidgets import (
     QTableWidgetItem, QTextEdit, QVBoxLayout, QWidget,
 )
 
+from .theme import CONTEXT_MENU_STYLESHEET
+
 
 LYRIC_FONT_FAMILY = "Meiryo"
 
@@ -306,10 +308,8 @@ class LyricsEditorDialog(QDialog):
             QScrollBar:vertical { background: #20242b; width: 12px; margin: 0; }
             QScrollBar::handle:vertical { background: #536174; min-height: 24px; border-radius: 5px; }
             QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
-            QMenu { background-color: #20242b; color: #f4f6fb; border: 1px solid #536174; }
-            QMenu::item:selected { background-color: #34577d; }
             QToolTip { background-color: #303946; color: #ffffff; border: 1px solid #718096; }
-        """)
+        """ + CONTEXT_MENU_STYLESHEET)
 
         root = QVBoxLayout(self)
         root.addWidget(QLabel(
