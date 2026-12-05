@@ -7,6 +7,8 @@
 
 ## 2026-12-05 | 작업 완료 기록: 가사 싱크 복원 및 번인 일시정지·중단
 
+- GitHub 반영 커밋(파일별): gui.py `0d410dc5042901bcf0081b01d46287bd027b9e5a`; subtitle_burner.py 최종 `ff203b50d8bf1cd28c81014a9a2b4bd53cd69025`; burn_control.py 최종 `c10f68dcf4372d3e06bab462ad3e0e076b24c90d`; lyrics.py 최종 `3b2ebd4f76904ad8da13df69a14db7c091bf1c66`; requirements.txt `6ec21632666bfb143cde35729ee8b29c17adaf93`; 테스트 `66489206b1fdb9b0daffc8bd62ce633f18024575`, `20694a4a83bdba2784bb5503b176c0c248909623`, `8e6d170aec741465d6881afb448e443847db8b95`, `7171fb544af514f4a8236c5221ad8c1043c337f2`; PROJECT_SPEC `ad677c473053324aea6760b991a98225000b2267`; PROJECT_STATUS `49969c095c4c946575412ccdaa72bf9bc40d37e6`; README `d4a1741c4790629eca00be66e30e9302a8cc1c7c`; version `49d79813cad390ea910703dc5e139336219bb635`. WORK_LOG의 완료/보완 기록도 별도 커밋으로 반영했다.
+
 - 완료 상태: beta.35 코드/테스트/명세/사용자 문서 반영 완료. 실행 검증은 미완료로 분리한다.
 - 가사 복원:
   - `beatgrid/lyrics.py`: TXT가 없으면 기존 가사 JSON의 `lines`로 원문 복원. TXT와 JSON lines가 다르면 잘못된 행에 시간이 적용되지 않도록 timings 자동 적용을 보류한다.
