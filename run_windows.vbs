@@ -5,7 +5,7 @@ Set fso = CreateObject("Scripting.FileSystemObject")
 scriptDir = fso.GetParentFolderName(WScript.ScriptFullName)
 comSpec = shell.ExpandEnvironmentStrings("%ComSpec%")
 If comSpec = "%ComSpec%" Or Len(comSpec) = 0 Then comSpec = "cmd.exe"
-If Not fso.FileExists(scriptDir & "\\run_windows.bat") Then
+If Not fso.FileExists(scriptDir & "\run_windows.bat") Then
     shell.Popup "run_windows.bat 파일을 찾을 수 없습니다. 프로그램 폴더의 파일 구성을 확인해 주세요.", 0, "Beat Grid Analyzer 실행 오류", 16
     WScript.Quit 1
 End If
