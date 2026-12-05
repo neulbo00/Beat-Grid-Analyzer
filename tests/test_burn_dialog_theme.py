@@ -39,7 +39,7 @@ class BurnDialogThemeTests(unittest.TestCase):
             self.assertGreaterEqual(ratio, minimum_ratio)
 
     def test_progress_and_list_controls_have_explicit_styles(self):
-        for selector in ("QListWidget", "QTextEdit", "QProgressBar", "QProgressBar::chunk", "QPushButton"):
+        for selector in ("QAbstractScrollArea::viewport", "QListWidget::viewport", "QTextEdit::viewport", "QListWidget::item", "QListWidget", "QTextEdit", "QProgressBar", "QProgressBar::chunk", "QPushButton"):
             self.assertIn(selector, BURN_DIALOG_STYLESHEET)
 
 
