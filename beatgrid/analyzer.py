@@ -16,6 +16,7 @@ import librosa
 import numpy as np
 
 from .waveform import save_waveform_cache
+from .process_utils import no_console_kwargs
 from .bpm_validation import BpmValidationCancelled, analyze_multiband_bpm_candidates
 
 SR = 22050
@@ -440,7 +441,8 @@ def _load_audio(path: Path, cancel_check=None) -> tuple[np.ndarray, int, Path | 
     try:
         with tempfile.TemporaryFile() as error_output:
             process = subprocess.Popen(
-                command, stdout=subprocess.DEVNULL, stderr=error_output
+                command, stdout=subprocess.DEVNULL, stderr=error_output,
+                **no_console_kwargs(),
             )
             while process.poll() is None:
                 if cancel_check is not None and cancel_check():
@@ -511,6 +513,7 @@ def probe_video_timing(path: Path, fallback_mode: str = "unknown") -> dict:
         completed = subprocess.run(
             command, capture_output=True, text=True, encoding="utf-8",
             errors="replace", timeout=30, check=True,
+            **no_console_kwargs(),
         )
         metadata = json.loads(completed.stdout)
     except (OSError, subprocess.SubprocessError, json.JSONDecodeError):
