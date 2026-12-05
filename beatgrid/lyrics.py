@@ -15,7 +15,7 @@ from .transport_shortcuts import handle_transport_shortcut
 
 from PySide6.QtWidgets import (
     QDialog, QDialogButtonBox, QHBoxLayout, QLabel, QMessageBox,
-    QCheckBox, QPushButton, QSlider, QSplitter, QTableWidget,
+    QCheckBox, QFileDialog, QPushButton, QSlider, QSplitter, QTableWidget,
     QTableWidgetItem, QTextEdit, QVBoxLayout, QWidget,
 )
 
@@ -382,6 +382,8 @@ class LyricsEditorDialog(QDialog):
         text_layout.addWidget(self.text, 1)
         self.refresh_btn = QPushButton("TXT 내용으로 가사 목록 갱신")
         text_layout.addWidget(self.refresh_btn)
+        self.import_lyrics_btn = QPushButton("기존 가사·싱크 불러오기")
+        text_layout.addWidget(self.import_lyrics_btn)
 
         top.addWidget(video_panel)
         top.addWidget(text_panel)
@@ -446,6 +448,7 @@ class LyricsEditorDialog(QDialog):
         self.seek_slider.sliderReleased.connect(self.finish_seek)
         self.seek_slider.valueChanged.connect(self.seek_from_slider)
         self.refresh_btn.clicked.connect(self.refresh_rows)
+        self.import_lyrics_btn.clicked.connect(self.import_existing_lyrics)
         self.set_start_btn.clicked.connect(lambda: self.set_current_time("start"))
         self.set_end_btn.clicked.connect(lambda: self.set_current_time("end"))
         self.seek_line_btn.clicked.connect(self.seek_to_selected_line)
@@ -490,6 +493,22 @@ class LyricsEditorDialog(QDialog):
 
         return super().eventFilter(watched, event)
 
+    @staticmethod
+    def _read_lyrics_json(path: str | Path):
+        source = Path(path)
+        payload = json.loads(source.read_text(encoding="utf-8-sig"))
+        if not isinstance(payload, dict) or payload.get("format") != "beat-grid-analyzer-lyrics":
+            raise ValueError("Beat Grid Analyzer 가사 싱크 JSON 형식이 아닙니다.")
+        lines = payload.get("lines")
+        timings = payload.get("timings", [])
+        if not isinstance(lines, list) or not all(isinstance(line, str) for line in lines):
+            raise ValueError("가사 JSON의 lines 항목이 올바르지 않습니다.")
+        if not isinstance(timings, list):
+            raise ValueError("가사 JSON의 timings 항목이 올바르지 않습니다.")
+        if len(timings) > len(lines) or not all(isinstance(item, dict) for item in timings):
+            raise ValueError("가사 JSON의 시간 데이터가 올바르지 않습니다.")
+        return payload, lines, timings
+
     def _load_existing(self):
         lines = []
         timings = []
@@ -497,18 +516,55 @@ class LyricsEditorDialog(QDialog):
             lines = self.files["txt"].read_text(encoding="utf-8-sig").splitlines()
         if self.files["json"].is_file():
             try:
-                payload = json.loads(self.files["json"].read_text(encoding="utf-8"))
-                if not isinstance(payload, dict) or payload.get("format") != "beat-grid-analyzer-lyrics":
-                    self.status.setText("가사 싱크 파일 형식이 올바르지 않습니다. TXT를 기준으로 다시 구성하세요.")
-                elif payload.get("media_path") and Path(payload["media_path"]).resolve() != self.analysis.path.resolve():
-                    self.status.setText("다른 원본 미디어에 연결된 싱크 파일입니다. 시간값은 불러오지 않습니다.")
+                payload, json_lines, candidate = self._read_lyrics_json(self.files["json"])
+                if not lines:
+                    lines = json_lines
+                if payload.get("media_path") and Path(payload["media_path"]).resolve() != self.analysis.path.resolve():
+                    self.status.setText("다른 원본 미디어에 연결된 싱크 파일입니다. 시간값은 자동 적용하지 않습니다.")
                 else:
-                    candidate = payload.get("timings", [])
-                    timings = candidate if isinstance(candidate, list) else []
+                    timings = candidate
             except (OSError, json.JSONDecodeError, TypeError, ValueError):
-                self.status.setText("기존 가사 싱크 파일을 읽지 못했습니다. TXT를 기준으로 다시 구성하세요.")
+                self.status.setText("기존 가사 싱크 파일을 읽지 못했습니다. TXT/JSON을 확인하세요.")
         self.text.setPlainText("\n".join(lines))
         self._set_rows(lines, timings)
+
+    def import_existing_lyrics(self):
+        path, _ = QFileDialog.getOpenFileName(
+            self, "기존 가사 싱크 JSON 선택", str(self.files["json"].parent),
+            "가사 싱크 JSON (*.json)",
+        )
+        if not path:
+            return
+        if self.text.toPlainText().strip() or any(
+            (self.table.item(row, column) and self.table.item(row, column).text().strip())
+            for row in range(self.table.rowCount()) for column in (1, 2)
+        ):
+            answer = QMessageBox.question(
+                self, "현재 편집 내용 교체",
+                "현재 가사 또는 싱크 입력 내용이 있습니다. 선택한 파일의 내용으로 교체할까요?",
+                QMessageBox.Yes | QMessageBox.No, QMessageBox.No,
+            )
+            if answer != QMessageBox.Yes:
+                return
+        try:
+            payload, lines, timings = self._read_lyrics_json(path)
+            source_media = payload.get("media_path")
+            if source_media and Path(source_media).expanduser().resolve() != self.analysis.path.expanduser().resolve():
+                answer = QMessageBox.warning(
+                    self, "원본 미디어 불일치",
+                    "선택한 싱크 파일은 현재 영상과 다른 원본 미디어에 연결되어 있습니다.\n"
+                    "시간값을 현재 영상에 적용하면 싱크가 어긋날 수 있습니다. 그래도 가져올까요?",
+                    QMessageBox.Yes | QMessageBox.No, QMessageBox.No,
+                )
+                if answer != QMessageBox.Yes:
+                    return
+            self.text.setPlainText("\n".join(lines))
+            self._set_rows(lines, timings)
+            self.status.setText(
+                f"불러오기 완료: {Path(path).name} / 가사 {len(lines)}줄. 저장 전까지 현재 프로젝트 파일은 변경되지 않습니다."
+            )
+        except (OSError, json.JSONDecodeError, TypeError, ValueError) as error:
+            QMessageBox.warning(self, "가사 싱크 불러오기 실패", str(error))
 
     def _set_rows(self, lines: list[str], timings: list[dict] | None = None):
         timings = timings or []
