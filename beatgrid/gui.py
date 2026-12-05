@@ -1246,7 +1246,7 @@ class MainWindow(QMainWindow):
         if saved_settings is not None:
             self.beats.setValue(saved_settings["beats_per_line"])
             self.group_beats.setCurrentIndex(
-                self.group_beats.findData(saved_settings.get("group_beats", 2))
+                self.group_beats.findData(saved_settings.get("group_beats", 4))
             )
             self.srt_time_basis.setCurrentIndex(
                 self.srt_time_basis.findData(saved_settings["srt_time_basis"])
