@@ -26,6 +26,22 @@ def _time_label(seconds: float) -> str:
     minutes, secs = divmod(remainder, 60)
     return f"{hours:02d}:{minutes:02d}:{secs:02d}" if hours else f"{minutes:02d}:{secs:02d}"
 
+def _scrollbar_state(duration: float, view_span: float, view_start: float) -> tuple[int, int, int]:
+    total = max(0.0, float(duration))
+    span = min(max(float(view_span), 0.0), total) if total else 0.0
+    max_start = max(0.0, total - span)
+    page_step = (
+        min(1000, max(1, int(round(1000 * span / total))))
+        if total > 0 else 1000
+    )
+    scroll_max = max(0, 1000 - page_step)
+    value = (
+        int(round(scroll_max * min(max(float(view_start), 0.0), max_start) / max_start))
+        if max_start > 0 and scroll_max > 0 else 0
+    )
+    return page_step, scroll_max, value
+
+
 def _amplitude_y(value: float, baseline: int, amplitude_height: int,
                  amplitude_scale: float, gain: float) -> int:
     scale = max(float(amplitude_scale), 1e-6)
@@ -455,22 +471,14 @@ class WaveformPanel(QWidget):
 
     def _sync_scrollbar(self):
         duration = self.canvas.duration
+        page_step, scroll_max, value = _scrollbar_state(
+            duration, self.canvas.view_span, self.canvas.view_start
+        )
         max_start = max(0.0, duration - self.canvas.view_span)
-        if duration > 0:
-            page_step = min(
-                1000,
-                max(1, int(round(1000 * self.canvas.view_span / duration))),
-            )
-        else:
-            page_step = 1000
-        scroll_max = max(0, 1000 - page_step)
         self.scroll.blockSignals(True)
         self.scroll.setPageStep(page_step)
         self.scroll.setRange(0, scroll_max)
         self.scroll.setSingleStep(max(1, page_step // 10))
-        self.scroll.setValue(
-            int(round(scroll_max * self.canvas.view_start / max_start))
-            if max_start > 0 and scroll_max > 0 else 0
-        )
+        self.scroll.setValue(value)
         self.scroll.setEnabled(max_start > 0)
         self.scroll.blockSignals(False)
