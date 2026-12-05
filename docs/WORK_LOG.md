@@ -1,3 +1,21 @@
+## 2026-12-05 | 작업 완료 기록: 가사 싱크 복원 및 번인 일시정지·중단
+
+- 완료 상태: beta.35 코드/테스트/명세/사용자 문서 반영 완료. 실행 검증은 미완료로 분리한다.
+- 가사 복원:
+  - `beatgrid/lyrics.py`: TXT가 없으면 기존 가사 JSON의 `lines`로 원문 복원. TXT와 JSON lines가 다르면 잘못된 행에 시간이 적용되지 않도록 timings 자동 적용을 보류한다.
+  - 가사 편집 창에 `기존 가사·싱크 불러오기` 버튼을 추가해 JSON을 직접 선택할 수 있다. 기존 편집 내용 교체 전 확인, 다른 미디어 경로일 때 경고/확인, JSON 형식/lines/timings 검증을 수행한다. 불러오기는 현재 메모리 편집기만 변경하고 저장 전까지 현재 프로젝트 파일은 수정하지 않는다.
+  - `tests/test_lyrics_restore.py`: JSON의 가사/수동·자동 연결 시간 보존과 잘못된 형식 거부 테스트 추가.
+- 번인 제어:
+  - `beatgrid/burn_control.py`: psutil 기반 자식 FFmpeg 프로세스 suspend/resume/terminate 및 batch pause 상태/stop 상태 제어 구현.
+  - `beatgrid/subtitle_burner.py`: `_run_ffmpeg`에 제어 객체를 전달하고 종료 시 process detach/terminate/kill 정리. 명시적 중단은 `BurnCancelled`로 분리해 오디오 copy 실패 시 AAC fallback이 실행되지 않도록 했다. 기존 partial/reservation cleanup 경로를 유지한다.
+  - `beatgrid/gui.py`: 번인 진행 창에 일시정지/재개, 중단 버튼과 확인 대화상자를 추가. 중단 후 현재 미완성 출력 정리 및 대기 파일 skip, 완료 파일 보존을 표시한다.
+  - `requirements.txt`: psutil>=5.9 추가.
+  - `tests/test_burn_control.py`, `tests/test_burn_cancellation.py`: 제어 상태 전이/중단 계약 테스트 추가.
+- 비변경 범위: 가사 JSON schema_version 1, media-relative 타임코드, SRT 생성 규칙, BPM/Offset/첫 박/beat_times/보컬 판정, FFmpeg 필터/품질/오디오 copy→AAC fallback 정책 및 출력 명명은 변경하지 않았다.
+- 문서: PROJECT_SPEC, PROJECT_STATUS, README, version.py 갱신. 버전 1.2.0-beta.35.
+- 검증 결과: GitHub에 변경 파일을 반영했다. 자동 테스트를 실행하지 않았고, psutil 의존성 설치, Windows Qt GUI, Windows 프로세스 suspend/resume, 실제 FFmpeg 취소/정리, 다중 파일 일괄 번인 및 실제 MP4 재생 검증은 미검증이다.
+- 남은 위험/확인: psutil suspend 권한/보안 제품 간섭, 프로세스 일시정지와 종료의 Windows 타이밍, 매우 짧은 인코딩에서 pause/stop 클릭 경쟁은 실기동 확인이 필요하다. 중단된 현재 파일의 미완성/예약 파일 제거와 완료 파일 보존을 실제 BURN 폴더에서 확인한다.
+
 ## 2026-12-05 | 작업 시작 기록: 가사 싱크 복원 및 번인 일시정지·중단
 
 - 요청: 가사 편집 창에서 이전에 저장한 가사/시작·종료 싱크를 안정적으로 복원하고, 번인 진행 창에서 현재 인코딩 일시정지/재개 및 전체 작업 중단을 제공한다.
