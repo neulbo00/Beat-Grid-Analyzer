@@ -283,3 +283,27 @@
 - 변경 예정: 전문 검토 문서의 S.B 항목을 사용자 확인 기반의 サビ로 수정하고, 권장 표준 의미는 Chorus/후렴으로 연결하되 Hook은 별도 기능 개념으로 구분한다. サビ의 역사적/문맥적 의미 차이와 S.B가 비표준 축약일 수 있음을 함께 기록한다. PROJECT_STATUS와 본 작업 일지를 갱신한다. 제품 코드와 PROJECT_SPEC은 기능 계약 변경이 없으므로 수정하지 않는다.
 - 영향 범위: 용어 문서와 상태/작업 기록만 변경한다. BPM, 첫 박, beat_times, Offset, 가사 싱크, 기존 .bga.json, 출력 및 분석 엔진에는 영향이 없다.
 - 검증 계획: 서로 성격이 다른 일본어 사전/교육/학술 자료를 교차 확인하고, Chorus·Hook·Refrain·Bridge를 같은 말로 뭉뚱그리지 않았는지 검토한다. 변경 후 GitHub main에서 수정 문서를 다시 읽는다. 제품 테스트는 실행하지 않으며, 원본 가사지의 S.B 표기 위치별 실제 구간을 재검토하지 못한 경우 그 한계를 남긴다.
+
+
+## 2026-12-05 | 작업 완료 기록: S.B 표기의 사비(サビ) 의미 재검증
+
+- 완료 상태: 사용자의 확인을 반영해 이 가사지 문맥의 `S.B`를 `サビ(사비)`로 정리하고, Chorus/Hook/Refrain/Bridge의 차이 및 문맥상 예외를 전문 검토 문서에 기록했다. 제품 코드는 변경하지 않았다.
+- 판단 근거:
+  - 小学館『デジタル大辞泉』은 サビ를 일본 가요곡/팝 등 대중음악의 곡에서 가장 들려주고 싶은 부분(聞かせどころ)으로 설명한다.
+  - 島村楽器의 DTM/작곡 교육 자료는 일반적인 현대 J-pop 구성에서 Aメロ=Verse, Bメロ=Pre-chorus, サビ=Chorus, Cメロ=Bridge로 설명한다. 동시에 명칭과 구분이 사람마다 달라질 수 있다고 명시한다.
+  - 2025년 認知科学 학술 논문은 일본 대중음악의 Aメロ/Bメロ/サビ 관행과 サビ를 C로 표기하는 사례를 설명한다.
+  - Yamaha Music Media 용어사전에는 サビ를 A+B+A'의 B 부분(bridge)으로 설명하는 별도 용례가 있다. 이를 현대 J-pop 현장의 일반적인 サビ=후렴 용법과 혼합하지 않고 역사적/형식적 예외로 기록했다.
+  - Hook은 청자의 귀에 남는 요소/짧은 프레이즈로서 Chorus 내부뿐 아니라 다른 구간에도 존재할 수 있다. Refrain은 반복되는 문구/선율로 Chorus 전체와 동일하지 않을 수 있다. Bridge는 반복 구조에 대비를 주는 별도 구간이다.
+- 정규화 결정:
+  - 해당 사용자 가사지의 `raw_label="S.B"`를 그대로 보존한다.
+  - 사용자 확인된 로컬 의미를 `local_term="サビ"`, 일반적인 J-pop 기능 대응을 `section_type="chorus"`, 표시명을 `사비(후렴)`로 기록한다.
+  - `S.B`가 업계 전체에서 통용되는 공식 약어라고 주장하지 않는다. 다른 제작자/문서의 S.B는 해당 문서의 범례와 작성 관행을 확인한다.
+  - Hook/Refrain/Bridge를 Chorus와 같은 라벨로 합치지 않는다. 落ちサビ/大サビ/ラスサビ는 우선 Chorus의 하위 변형/속성 후보로 두고 실제 샘플 검토 후 스키마를 결정한다.
+- 실제 변경 파일:
+  - `docs/LYRIC_DOCUMENT_AUTOMATION_REVIEW.md`: 13.5 S.B 항목 수정, 13.7 미확정 문구 정정, 13.8 S.B/サビ와 Chorus·Hook·Refrain 구분 및 정규화 권장안/출처 추가.
+  - `docs/PROJECT_STATUS.md`: S.B 미확정 상태를 사용자 확인 기반의 사비(サビ) 해석으로 수정.
+  - `docs/WORK_LOG.md`: 본 작업 시작/완료 기록 및 근거/한계 추가.
+  - `docs/PROJECT_SPEC.md`, README, 코드/테스트: 현행 제품 기능/사용법/코드 동작이 바뀌지 않아 수정하지 않았다.
+- 외부 근거: https://kotobank.jp/word/%E3%81%95%E3%81%B3-69542 ; https://www.shimamura.co.jp/update/dtm-recording/2025/10/dl-161911/ ; https://www.jstage.jst.go.jp/article/jcss/32/1/32_2024.059/_pdf ; https://www.ymm.co.jp/word/data.php?key=%E3%82%B5%E3%83%93+%5Bbridge%5D ; https://keionkyo.org/image/keiongakubu_Magazine_61_b.pdf ; https://www.singyourheart.com/article/chorus
+- 검증: 일본어 사전, 악기/작곡 교육 자료, 학술 논문, 음악 용어사전의 설명을 상호 대조했다. GitHub 문서 변경은 반영 후 다시 읽어 확인한다. 제품 테스트/오디오 분석은 실행하지 않았다. 원본 가사지의 S.B 표기 전체 위치와 각 위치의 실제 음악 구간을 이번 작업에서 재생 대조하지 않았으므로, 문서별 적용 위치의 구체적인 구간 경계는 미검증이다.
+- 회귀 영향: 문서의 용어 해석만 수정했다. BPM, 첫 박, Offset, beat_times, 기존 프로젝트 JSON, 가사 싱크, GUI 및 출력에는 영향이 없다.
