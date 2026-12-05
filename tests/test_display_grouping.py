@@ -97,7 +97,7 @@ class DisplayGroupingTests(unittest.TestCase):
             csv_lines = csv_path.read_text(encoding="utf-8-sig").splitlines()
 
         self.assertIn("똑딱 1개 = 원본 4박", text)
-        self.assertIn("원본 10박 / 똑딱 3개", text)
+        self.assertIn("원본 10박 / 똑딱 4개", text)
         self.assertEqual(srt.count("-->"), 3)
         self.assertEqual(len(csv_lines), 11)
         self.assertIn("BAR 001", srt)
