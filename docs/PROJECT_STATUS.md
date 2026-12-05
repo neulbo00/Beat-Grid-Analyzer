@@ -33,7 +33,7 @@ Windows 데스크톱 분석기에서 음원/영상의 BPM과 실제 박 시점�
 - 독립 실행형 EXE 패키징
 - tempo map/가변 템포를 위한 별도 모델과 검증 체계
 - reference annotation을 충분히 축적한 뒤 수행할 음악적 metrical-level 자동 추천/선택은 아직 확정 기능이 아니다.
-- DOCX 가사집→XLSX 가사 카드 변환 및 오디오 기반 음악 구조 구간 후보 분석은 docs/LYRIC_DOCUMENT_AUTOMATION_REVIEW.md에 설계/외부 도구 비교만 기록했으며, 제품 기능은 미구현이다. TrackSense(djay Pro 6), Soundverse Section Analysis, Audial Segmentation의 공식 기능과 Sonic Visualiser/Vamp Segmentino의 구조 분석 접근을 확인했다. 이는 기능 소개/기술 설명 확인이며, 한국어 아이돌·공연 음원에서의 정확도 비교나 외부 서비스 실행은 미검증이다. 후속 단계는 동일 음원의 사람 기준 정답을 만든 뒤 접근 가능한 외부 도구와 자체 후보를 비교하는 것이다. 음악 섹션 라벨은 자동 확정하지 않고 사용자 검수를 전제로 한다. 기존 별도 프로젝트 hangul2kata의 순수 JavaScript 변환 코어 재사용 방식도 Python GUI/배포 구조와 Node 런타임 의존성을 확인하기 전까지 미결정이다.
+- DOCX 가사집→XLSX 가사 카드 변환 및 오디오 기반 음악 구조 구간 후보 분석은 docs/LYRIC_DOCUMENT_AUTOMATION_REVIEW.md에 설계/외부 도구 비교와 음악 구성 용어집만 기록했으며, 제품 기능은 미구현이다. Beat/Bar/Phrase/Section/Form의 시간·구조 단위와 Verse/Pre-chorus/Chorus/Bridge 등 곡 구성 역할을 구분하고, RAP·보컬 태그·공연 큐를 별도 분류하도록 정리했다. S.B의 의미는 원본 범례 확인 전까지 미확정이다. TrackSense(djay Pro 6), Soundverse Section Analysis, Audial Segmentation의 공식 기능과 Sonic Visualiser/Vamp Segmentino의 구조 분석 접근을 확인했다. 이는 기능 소개/기술 설명 확인이며, 한국어 아이돌·공연 음원에서의 정확도 비교나 외부 서비스 실행은 미검증이다. 후속 단계는 동일 음원의 사람 기준 정답을 만든 뒤 접근 가능한 외부 도구와 자체 후보를 비교하는 것이다. 음악 섹션 라벨은 자동 확정하지 않고 사용자 검수를 전제로 한다. 기존 별도 프로젝트 hangul2kata의 순수 JavaScript 변환 코어 재사용 방식도 Python GUI/배포 구조와 Node 런타임 의존성을 확인하기 전까지 미결정이다.
 
 ## 3. 현재 미검증 및 주의 사항
 
