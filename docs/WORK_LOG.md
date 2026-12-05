@@ -14,6 +14,37 @@
 
 ## 현재 진행 중인 작업
 
+## 2026-12-05 | 작업 완료 기록: 분석 중 외부 콘솔 창 숨김
+
+- 완료 상태: 분석/번인 코드가 직접 실행하는 FFmpeg 및 FFprobe subprocess에 Windows 콘솔 숨김 옵션을 적용했고, 공통 헬퍼/회귀 테스트/명세/README/상태/작업 기록을 GitHub main에 반영했다.
+- 원인 확인: GUI는 `.venv\\Scripts\\pythonw.exe`로 실행되지만, 분석 및 번인 경로의 `subprocess.Popen`/`subprocess.run`에는 `CREATE_NO_WINDOW` 또는 동등한 시작 옵션이 없었다. Windows에서 콘솔 서브시스템 자식 프로세스가 별도 콘솔 창을 만들 수 있는 구조였다. 사용자 보고의 깜박임이 FFmpeg/FFprobe에서 비롯되었을 가능성이 코드상 높지만, 실제 Windows 프로세스 추적을 수행한 것은 아니다.
+- 구현:
+  - `beatgrid/process_utils.py`: Windows에서 `CREATE_NO_WINDOW` 플래그를 반환하는 공통 헬퍼 추가. 비 Windows에서는 빈 옵션을 반환해 기존 동작 유지.
+  - `beatgrid/analyzer.py`: AAC/영상 오디오 추출 FFmpeg Popen 및 영상 메타데이터 FFprobe run에 공통 옵션 적용.
+  - `beatgrid/subtitle_burner.py`: 영상 길이 조회/출력 검증 FFprobe run 및 번인 FFmpeg Popen에 공통 옵션 적용.
+  - `tests/test_process_launch.py`: 플랫폼별 옵션 및 관련 5개 subprocess 호출의 공통 옵션 사용 여부를 확인하는 테스트 2개 추가.
+  - `docs/PROJECT_SPEC.md`, README, PROJECT_STATUS, WORK_LOG 갱신.
+- 영향/회귀 검토:
+  - 분석 알고리즘, BPM/beat_times/Offset/첫 박 시간축, 프로젝트 저장 형식, FFmpeg 인코딩 명령/코덱/품질, 진행률 파이프, stdout/stderr 캡처, 취소/타임아웃, 로그 파일 경로는 변경하지 않았다.
+  - `CREATE_NO_WINDOW`는 콘솔 창 생성만 억제한다. FFmpeg의 stdout/stderr는 기존처럼 pipe 또는 로그 파일로 수집되므로 오류 메시지와 진행률 전달 경로를 유지한다.
+  - GUI가 실행하는 것으로 확인된 모든 미디어 관련 subprocess 호출 5곳에 적용했다. 저장소 내 다른 외부 프로세스 호출 여부는 소스 검색 범위에서 추가 확인이 필요할 수 있다.
+- 검증:
+  - GitHub 소스 정적 확인: analyzer 2곳, subtitle_burner 3곳에 `**no_console_kwargs()` 전달을 확인했다.
+  - 자동 테스트 파일 2개를 추가했으나 이 환경에서 GitHub 저장소 전체를 체크아웃해 테스트를 실행하지 않았다. 따라서 테스트 실행 결과는 미검증이다.
+  - Windows 10/11에서 FFmpeg/FFprobe 콘솔 창이 실제로 사라지는지, 분석 취소/번인/미디어 출력이 정상인지 실기동 미검증이다. 사용자의 재실행 결과가 필요하다.
+- 주요 커밋:
+  - 작업 시작 기록: a288f29cef044c21678f73dbdab5bba9e5913a61
+  - 공통 subprocess 옵션: 222ec2a590aef22aeb9469f0f287574056da6c88
+  - analyzer 적용: 75dccd6bd70d76dc89cc462d1357daa952afdddf
+  - subtitle burner 적용: fda19f7077d7fae7481faf48f94627f3530524f8
+  - 회귀 테스트: 2895a62f1f20afaf4bf2f9f7e2a3c424cde09a37
+  - PROJECT_SPEC: 886b7afd2d516bcd9fdf73a199f1877f5af4dc2c
+  - README: 12b15ea8203075bf79ebe754ce6b4bd148312f6d
+  - PROJECT_STATUS: f897eb697b31c6b39d16e8da6697192bdc37a318
+- 최종 확인: 수정한 소스/테스트/문서를 GitHub 기본 브랜치에서 다시 읽어 최종 상태를 확인한다.
+- 사용자 확인 단계: GitHub 동기화 후 `run_windows.vbs`로 실행해 음원 분석을 시작한다. 분석 중 창이 깜박이지 않는지 확인하고, 영상 분석 및 번인에서도 같은지 확인한다. 콘솔이 계속 나타나면 발생 시점과 대상 파일 형식을 구분해 추가 프로세스 경로를 추적한다.
+
+
 ## 2026-12-05 | 작업 시작 기록: 분석 중 외부 콘솔 창 숨김
 
 - 요청: VBS로 GUI를 실행할 때 초기 콘솔은 숨겨졌지만 곡 분석 중 터미널 창이 깜박이는 현상을 수정할 수 있는지 확인하고 개선한다.
