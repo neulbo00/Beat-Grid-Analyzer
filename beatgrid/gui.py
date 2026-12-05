@@ -82,8 +82,7 @@ class Worker(QThread):
             self.message.emit(f"[{index}/{total}] 분석 중: {Path(path).name}")
             self.message.emit(
                 "분석 설정 적용: "
-                f"최소 유지 {self.settings['min_run']}박 / "
-                f"표시 그룹 {self.settings['group_beats']}박 / "
+                f"묶음당 원본 {self.settings['group_beats']}박 / "
                 f"한 줄 {self.settings['beats_per_line']}개"
             )
             try:
@@ -512,7 +511,7 @@ class MainWindow(QMainWindow):
         self.group_beats.addItem("4박", 4)
         self.group_beats.setCurrentIndex(self.group_beats.findData(4))
         self.group_beats.setToolTip(
-            "원본 박 몇 개를 하나의 똑딱 표시 그룹으로 묶을지 결정합니다."
+            "원본 박 몇 개를 하나의 묶음으로 표시할지 결정합니다."
         )
         self.min_run = QSpinBox()
         self.min_run.setRange(1, 16)
@@ -536,8 +535,8 @@ class MainWindow(QMainWindow):
         settings_rows = [
             ("BPM (0=자동)", self.bpm, "첫 박 Offset 초 (자동)", self.offset),
             ("곡 시작 TC (초)", self.bpm_range_start, "곡 길이 (초, 0=파일 끝)", self.bpm_range_duration),
-            ("한 줄 표시 칸 수", self.beats, "한 그룹당 원본 박 수", self.group_beats),
-            ("보컬 민감도", self.sensitivity, "최소 유지 박 수", self.min_run),
+            ("한 줄 표시 칸 수", self.beats, "묶음당 원본 박 수", self.group_beats),
+            ("보컬 민감도", self.sensitivity, None, None),
             ("DF/NDF 판별 불가 시", self.tc_fallback, None, None),
         ]
         for row, (left_label, left_widget, right_label, right_widget) in enumerate(settings_rows):
