@@ -79,3 +79,32 @@ BURN_DIALOG_STYLESHEET = """
         border: 1px solid #718096;
     }
 """
+
+
+CONTEXT_MENU_STYLESHEET = """
+    QMenu {
+        background-color: #20242b;
+        color: #f4f6fb;
+        border: 1px solid #536174;
+        padding: 4px;
+    }
+    QMenu::item {
+        background-color: #20242b;
+        color: #f4f6fb;
+        padding: 6px 28px 6px 8px;
+        min-height: 20px;
+    }
+    QMenu::item:selected {
+        background-color: #34577d;
+        color: #ffffff;
+    }
+    QMenu::item:disabled {
+        background-color: #20242b;
+        color: #858d99;
+    }
+    QMenu::separator {
+        height: 1px;
+        background-color: #46515f;
+        margin: 4px 6px;
+    }
+"""
