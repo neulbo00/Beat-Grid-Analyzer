@@ -366,11 +366,13 @@ def _detect_first_beat_at_bpm(
 ) -> float | None:
     """Find the first beat at/after a segment boundary on the chosen BPM grid.
 
-    A one-period silent prefix gives the tracker pre-boundary context. Without
-    it, librosa may emit frame zero as a beat even when the file was cut between
-    beats. The tempo is fixed to the already selected analysis BPM so the phase
-    tracker cannot silently use a different tempo from the generated grid.
-    The returned time is relative to the original segment, not the padded data.
+    A one-period zero prefix on the onset envelope gives the tracker
+    pre-boundary context. Without it, librosa may emit frame zero as a beat even
+    when the file was cut between beats. The tempo is fixed to the already
+    selected analysis BPM so the phase tracker cannot silently use a different
+    tempo from the generated grid. Padding the compact envelope avoids copying
+    an entire long audio segment. The returned time is relative to the original
+    segment, not the padded envelope.
     """
     if (
         sr <= 0
@@ -382,14 +384,19 @@ def _detect_first_beat_at_bpm(
 
     _check_cancel(cancel_check)
     period = 60.0 / bpm
-    pad_samples = max(1, int(round(period * sr)))
-    segment = np.asarray(percussive_segment, dtype=np.float32)
-    padded = np.concatenate((
-        np.zeros(pad_samples, dtype=np.float32),
-        segment,
+    onset_envelope = librosa.onset.onset_strength(
+        y=np.asarray(percussive_segment, dtype=np.float32),
+        sr=sr,
+        hop_length=HOP,
+    )
+    _check_cancel(cancel_check)
+    pad_frames = max(1, int(round(period * sr / HOP)))
+    padded_envelope = np.concatenate((
+        np.zeros(pad_frames, dtype=np.float32),
+        np.asarray(onset_envelope, dtype=np.float32),
     ))
     _, beat_frames = librosa.beat.beat_track(
-        y=padded,
+        onset_envelope=padded_envelope,
         sr=sr,
         hop_length=HOP,
         bpm=float(bpm),
@@ -399,7 +406,7 @@ def _detect_first_beat_at_bpm(
 
     beat_times = librosa.frames_to_time(
         beat_frames, sr=sr, hop_length=HOP
-    ) - (pad_samples / sr)
+    ) - (pad_frames * HOP / sr)
     valid_times = beat_times[beat_times >= 0.0]
     if len(valid_times) == 0:
         return None
