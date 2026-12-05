@@ -40,7 +40,6 @@ from PySide6.QtWidgets import (
 
 from .analyzer import (
     AnalysisCancelled, SUPPORTED_EXTS, VIDEO_EXTS, analyze, export_analysis, read_overrides,
-    reanchor_analysis,
     analysis_project_path, load_analysis_project, save_analysis_project,
 )
 from .subtitle_burner import burn_subtitles, matching_project_path
@@ -250,23 +249,6 @@ class Worker(QThread):
         self.done.emit(results, cancelled)
 
 
-class FirstBeatReanchorWorker(QThread):
-    completed = Signal(object, object)
-
-    def __init__(self, analysis, first_beat_time: float):
-        super().__init__()
-        self.analysis = analysis
-        self.first_beat_time = first_beat_time
-
-    def run(self):
-        try:
-            self.completed.emit(
-                reanchor_analysis(self.analysis, self.first_beat_time), None
-            )
-        except Exception as error:
-            self.completed.emit(None, str(error))
-
-
 class BurnBatchWorker(QThread):
     progress = Signal(int, int)
     item_started = Signal(int)
@@ -449,8 +431,6 @@ class MainWindow(QMainWindow):
         self.waveform_worker = None
         self.waveform_worker_path = None
         self.waveform_worker_result = None
-        self.reanchor_worker = None
-        self.reanchor_context = None
 
         central = QWidget()
         self.setCentralWidget(central)
@@ -631,9 +611,6 @@ class MainWindow(QMainWindow):
         )
         self.set_first_beat_btn.setEnabled(False)
         right_layout.addWidget(self.set_first_beat_btn)
-        self.edit_first_beat_time_btn = QPushButton("현재 첫 박 타임코드 직접 수정")
-        self.edit_first_beat_time_btn.setEnabled(False)
-        right_layout.addWidget(self.edit_first_beat_time_btn)
 
         self.save_edits_btn = QPushButton(
             "수정한 박자 판정 저장 및 TXT/SRT/CSV 다시 출력"
@@ -668,7 +645,6 @@ class MainWindow(QMainWindow):
             self.select_beat_from_waveform
         )
         self.set_first_beat_btn.clicked.connect(self.set_selected_as_first_beat)
-        self.edit_first_beat_time_btn.clicked.connect(self.edit_first_beat_time)
 
         self.setStyleSheet("""
             QMainWindow { background: #20242b; }
@@ -1224,7 +1200,6 @@ class MainWindow(QMainWindow):
         self.beat_table.setRowCount(0)
         self.selected_first_beat_row = None
         self.set_first_beat_btn.setEnabled(False)
-        self.edit_first_beat_time_btn.setEnabled(0 <= index < len(successful))
         self.lyrics_btn.setEnabled(0 <= index < len(successful))
         if index < 0 or index >= len(successful):
             self.waveform_panel.clear("분석 결과를 선택하면 파형을 표시합니다.")
@@ -1416,140 +1391,6 @@ class MainWindow(QMainWindow):
             + ("\n" + project_warning if project_warning else ""),
         )
 
-
-    def edit_first_beat_time(self):
-        if self.worker is not None and self.worker.isRunning():
-            QMessageBox.information(self, "첫 박 수정", "현재 분석 작업이 끝난 뒤 수정할 수 있습니다.")
-            return
-        if self.burn_dialog is not None and self.burn_dialog.worker.isRunning():
-            QMessageBox.information(self, "첫 박 수정", "최종 영상 출력이 끝난 뒤 수정할 수 있습니다.")
-            return
-        if self.reanchor_worker is not None and self.reanchor_worker.isRunning():
-            return
-        analysis = self._current_selected_analysis()
-        if analysis is None:
-            return
-        anchor_index = analysis.first_beat_index
-        if not 0 <= anchor_index < len(analysis.beat_times):
-            QMessageBox.warning(self, "첫 박 수정", "현재 첫 박 기준 데이터가 올바르지 않습니다.")
-            return
-        current_time = analysis.beat_times[anchor_index]
-        new_time, accepted = QInputDialog.getDouble(
-            self, "첫 박 타임코드 수정",
-            "현재 첫 박의 미디어 시작 기준 시간(초):",
-            current_time, 0.0, max(0.0, analysis.duration - 0.001), 3,
-        )
-        if not accepted or abs(new_time - current_time) < 0.0005:
-            return
-
-        self.reanchor_context = (analysis, current_time, new_time)
-        self.edit_first_beat_time_btn.setEnabled(False)
-        self.set_first_beat_btn.setEnabled(False)
-        self.save_edits_btn.setEnabled(False)
-        self.result_select.setEnabled(False)
-        self.progress.setRange(0, 0)
-        self.progress.setFormat("첫 박 기준으로 박자 격자 재계산 중...")
-        self.progress.show()
-        self.reanchor_worker = FirstBeatReanchorWorker(analysis, new_time)
-        self.reanchor_worker.completed.connect(self._finish_first_beat_reanchor)
-        self.reanchor_worker.start()
-
-    def _finish_first_beat_reanchor(self, rebuilt, error_text):
-        self.progress.hide()
-        self.result_select.setEnabled(True)
-        context = self.reanchor_context
-        self.reanchor_context = None
-        if context is None:
-            return
-        analysis, current_time, new_time = context
-        if error_text:
-            self.log.append(f"첫 박 시간 수정 실패: {error_text}")
-            QMessageBox.critical(
-                self, "첫 박 수정 실패",
-                f"박자 격자를 다시 계산하지 못했습니다. 기존 분석 결과는 유지했습니다.\n{error_text}"
-            )
-            self.edit_first_beat_time_btn.setEnabled(True)
-            self.save_edits_btn.setEnabled(True)
-            return
-
-        try:
-            output_dir = self._output_dir_for(analysis)
-            output_dir.mkdir(parents=True, exist_ok=True)
-            settings = self._current_output_settings()
-            project_file = analysis_project_path(rebuilt, output_dir)
-            with tempfile.TemporaryDirectory(
-                prefix=".bga-firstbeat-", dir=str(output_dir)
-            ) as staging_name:
-                staging_dir = Path(staging_name)
-                staged_outputs = export_analysis(
-                    rebuilt, staging_dir, settings["beats_per_line"],
-                    settings["srt_time_basis"],
-                )
-                staged_project = save_analysis_project(
-                    rebuilt, analysis_project_path(rebuilt, staging_dir), settings
-                )
-                staged_files = list(staged_outputs) + [staged_project]
-                backup_dir = staging_dir / "backup"
-                backup_dir.mkdir()
-                backups = {}
-                committed = []
-                try:
-                    for staged_file in staged_files:
-                        destination = output_dir / staged_file.name
-                        if destination.exists():
-                            backup = backup_dir / staged_file.name
-                            os.replace(destination, backup)
-                            backups[destination] = backup
-                        os.replace(staged_file, destination)
-                        committed.append(destination)
-                except Exception:
-                    for destination in reversed(committed):
-                        destination.unlink(missing_ok=True)
-                    for destination, backup in backups.items():
-                        if backup.exists():
-                            os.replace(backup, destination)
-                    raise
-            outputs = [output_dir / item.name for item in staged_outputs]
-            outputs.append(project_file)
-            self.analysis_project_files[id(rebuilt)] = project_file
-            project_warning = None
-            self.last_results = [
-                (rebuilt, outputs, item[2]) if item[0] is analysis else item
-                for item in self.last_results
-            ]
-            self.analysis_output_settings[id(rebuilt)] = self.analysis_output_settings.get(
-                id(analysis), settings
-            )
-            self.log.append(
-                f"첫 박 시간 수정 완료: {analysis.path.name} / "
-                f"{current_time:.3f}s → {new_time:.3f}s / "
-                f"자동 검출 원본 {rebuilt.detected_first_beat:.3f}s 보존"
-            )
-            self.show_selected_result(self.result_select.currentIndex())
-            QMessageBox.information(
-                self, "첫 박 수정 완료",
-                "첫 박 시간과 전체 박자 격자를 다시 계산하고 결과를 저장했습니다.\n"
-                "자동 검출 원본값과 영상 원본 TC 정보는 보존했습니다."
-                + (f"\n{project_warning}" if project_warning else "")
-            )
-        except Exception as error:
-            self.log.append(f"첫 박 수정 결과 저장 실패: {error}")
-            QMessageBox.critical(
-                self, "결과 저장 실패",
-                f"격자 재계산은 완료했지만 결과 저장에 실패했습니다.\n{error}"
-            )
-        finally:
-            self.edit_first_beat_time_btn.setEnabled(
-                self._current_selected_analysis() is not None
-            )
-            self.save_edits_btn.setEnabled(self._current_selected_analysis() is not None)
-
-    def closeEvent(self, event):
-        if self.reanchor_worker is not None and self.reanchor_worker.isRunning():
-            event.ignore()
-            self.log.append("첫 박 격자 재계산이 끝난 뒤 프로그램을 종료할 수 있습니다.")
-            return
-        super().closeEvent(event)
 
     def save_manual_edits(self):
         successful = self._successful()
