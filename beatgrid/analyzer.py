@@ -345,33 +345,23 @@ def fold_bpm(bpm: float) -> float:
     return bpm
 
 
-def _build_prebeat_times(
-    first_beat: float,
-    bpm: float,
-    reference_start: float,
-) -> list[float]:
-    """Build review-only beat candidates before the detected anchor.
+def _build_prebeat_times(first_beat: float, bpm: float) -> list[float]:
+    """Build phase-aligned review candidates from media time zero to the anchor.
 
-    Candidates preserve the anchor's BPM phase and never extend before media
-    time zero. The review window reaches one beat period before the detected
-    music/range start so a late onset estimate does not hide the pickup beat.
+    These are theoretical BPM-grid candidates, not independent acoustic
+    detections. Keeping the full pre-anchor grid lets the user inspect earlier
+    beats and choose the correct first beat. Candidates never precede media 0.
     """
     if (
         not math.isfinite(first_beat)
         or not math.isfinite(bpm)
-        or not math.isfinite(reference_start)
         or first_beat <= 0
         or bpm <= 0
     ):
         return []
 
     period = 60.0 / bpm
-    earliest = max(0.0, reference_start - period)
-    available = first_beat - earliest
-    if available <= 0:
-        return []
-
-    count = int(math.floor((available + 1e-9) / period))
+    count = int(math.floor((first_beat + 1e-9) / period))
     if count <= 0:
         return []
 
@@ -1342,12 +1332,10 @@ def analyze(
             [value >= threshold for value in energies], min_run
         )
 
-        # Add phase-aligned review candidates before the automatic anchor.
-        # Existing forward energies/flags keep their exact prior calculation.
-        reference_start = music_start if music_start is not None else range_start
-        prebeat_times = _build_prebeat_times(
-            first_beat, final_bpm, reference_start
-        )
+        # Add the complete phase-aligned review grid before the automatic
+        # anchor, back to media time zero. These are candidates for user review,
+        # not independent acoustic beat detections.
+        prebeat_times = _build_prebeat_times(first_beat, final_bpm)
         prebeat_energies = []
         for index, beat_time in enumerate(prebeat_times):
             if index % 64 == 0:
@@ -1415,55 +1403,6 @@ def analyze(
         if temporary_path:
             temporary_path.unlink(missing_ok=True)
 
-
-
-def _preserve_manual_vocal_flags(original: Analysis, rebuilt: Analysis) -> int:
-    """Carry explicit vocal edits across a grid rebuild by beat number."""
-    old_by_number = {
-        index - original.first_beat_index: index
-        for index in range(len(original.beat_times))
-    }
-    preserved = 0
-    for new_index in range(len(rebuilt.beat_times)):
-        beat_number = new_index - rebuilt.first_beat_index
-        old_index = old_by_number.get(beat_number)
-        if old_index is not None:
-            if original.vocal_flags[old_index] != original.auto_vocal_flags[old_index]:
-                rebuilt.vocal_flags[new_index] = original.vocal_flags[old_index]
-                preserved += 1
-    return preserved
-
-
-def reanchor_analysis(result: Analysis, first_beat_time: float) -> Analysis:
-    """Rebuild the beat grid at a corrected anchor using the original media."""
-    if isinstance(first_beat_time, bool) or not isinstance(first_beat_time, (int, float)):
-        raise ValueError("첫 박 시간은 숫자여야 합니다.")
-    first_beat_time = float(first_beat_time)
-    if not math.isfinite(first_beat_time) or not 0.0 <= first_beat_time < result.duration:
-        raise ValueError("첫 박 시간은 미디어 길이 안의 0초 이상 값이어야 합니다.")
-
-    rebuilt = analyze(
-        result.path, bpm=result.bpm, offset=first_beat_time,
-        sensitivity=result.sensitivity, min_run=result.min_run,
-        bpm_range_start=result.bpm_range_start,
-        bpm_range_duration=result.bpm_range_duration,
-        tc_fallback_mode="unknown",
-    )
-
-    # Preserve the original automatic detection evidence and clip timecode facts.
-    for name in (
-        "raw_bpm", "detected_first_beat", "music_start", "music_start_score",
-        "bpm_diagnostics", "first_beat_diagnostics", "video_fps",
-        "timecode_mode", "timecode_source", "source_start_timecode",
-        "source_start_seconds",
-    ):
-        setattr(rebuilt, name, getattr(result, name))
-
-    # Preserve explicit decisions by beat number relative to the current
-    # first-beat anchor, not by absolute timestamp (which is being corrected).
-    _preserve_manual_vocal_flags(result, rebuilt)
-    rebuilt.srt_export_warning = result.srt_export_warning
-    return rebuilt
 
 
 def export_analysis(
