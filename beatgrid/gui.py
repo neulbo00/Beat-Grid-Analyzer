@@ -248,6 +248,23 @@ class Worker(QThread):
         self.done.emit(results, cancelled)
 
 
+class FirstBeatReanchorWorker(QThread):
+    completed = Signal(object, object)
+
+    def __init__(self, analysis, first_beat_time: float):
+        super().__init__()
+        self.analysis = analysis
+        self.first_beat_time = first_beat_time
+
+    def run(self):
+        try:
+            self.completed.emit(
+                reanchor_analysis(self.analysis, self.first_beat_time), None
+            )
+        except Exception as error:
+            self.completed.emit(None, str(error))
+
+
 class BurnBatchWorker(QThread):
     progress = Signal(int, int)
     item_started = Signal(int)
@@ -430,6 +447,8 @@ class MainWindow(QMainWindow):
         self.waveform_worker = None
         self.waveform_worker_path = None
         self.waveform_worker_result = None
+        self.reanchor_worker = None
+        self.reanchor_context = None
 
         central = QWidget()
         self.setCentralWidget(central)
@@ -1413,18 +1432,49 @@ class MainWindow(QMainWindow):
         if not accepted or abs(new_time - current_time) < 0.0005:
             return
 
+        self.reanchor_context = (analysis, current_time, new_time)
         self.edit_first_beat_time_btn.setEnabled(False)
         self.set_first_beat_btn.setEnabled(False)
-        QApplication.setOverrideCursor(Qt.WaitCursor)
+        self.save_edits_btn.setEnabled(False)
+        self.result_select.setEnabled(False)
+        self.progress.setRange(0, 0)
+        self.progress.setFormat("첫 박 기준으로 박자 격자 재계산 중...")
+        self.progress.show()
+        self.reanchor_worker = FirstBeatReanchorWorker(analysis, new_time)
+        self.reanchor_worker.completed.connect(self._finish_first_beat_reanchor)
+        self.reanchor_worker.start()
+
+    def _finish_first_beat_reanchor(self, rebuilt, error_text):
+        self.progress.hide()
+        self.result_select.setEnabled(True)
+        context = self.reanchor_context
+        self.reanchor_context = None
+        if context is None:
+            return
+        analysis, current_time, new_time = context
+        if error_text:
+            self.log.append(f"첫 박 시간 수정 실패: {error_text}")
+            QMessageBox.critical(
+                self, "첫 박 수정 실패",
+                f"박자 격자를 다시 계산하지 못했습니다. 기존 분석 결과는 유지했습니다.\\n{error_text}"
+            )
+            self.edit_first_beat_time_btn.setEnabled(True)
+            self.save_edits_btn.setEnabled(True)
+            return
+
         try:
-            rebuilt = reanchor_analysis(analysis, new_time)
             output_dir = self._output_dir_for(analysis)
             settings = self._current_output_settings()
             outputs = export_analysis(
                 rebuilt, output_dir, settings["beats_per_line"],
                 settings["srt_time_basis"],
             )
-            outputs.append(self._persist_project(rebuilt, output_dir))
+            project_warning = None
+            try:
+                outputs.append(self._persist_project(rebuilt, output_dir))
+            except Exception as error:
+                project_warning = f"결과 출력은 완료했지만 프로젝트 저장 실패: {error}"
+                self.log.append(f"경고: {project_warning}")
             self.last_results = [
                 (rebuilt, outputs, item[2]) if item[0] is analysis else item
                 for item in self.last_results
@@ -1437,20 +1487,21 @@ class MainWindow(QMainWindow):
             self.show_selected_result(self.result_select.currentIndex())
             QMessageBox.information(
                 self, "첫 박 수정 완료",
-                "첫 박 시간과 전체 박자 격자를 다시 계산하고 저장했습니다.\n"
+                "첫 박 시간과 전체 박자 격자를 다시 계산하고 결과를 저장했습니다.\\n"
                 "자동 검출 원본값과 영상 원본 TC 정보는 보존했습니다."
+                + (f"\\n{project_warning}" if project_warning else "")
             )
         except Exception as error:
-            self.log.append(f"첫 박 시간 수정 실패: {error}")
+            self.log.append(f"첫 박 수정 결과 저장 실패: {error}")
             QMessageBox.critical(
-                self, "첫 박 수정 실패",
-                f"박자 격자를 다시 계산하지 못했습니다. 기존 분석 결과는 유지했습니다.\n{error}"
+                self, "결과 저장 실패",
+                f"격자 재계산은 완료했지만 결과 저장에 실패했습니다.\\n{error}"
             )
         finally:
-            QApplication.restoreOverrideCursor()
             self.edit_first_beat_time_btn.setEnabled(
                 self._current_selected_analysis() is not None
             )
+            self.save_edits_btn.setEnabled(self._current_selected_analysis() is not None)
 
     def save_manual_edits(self):
         successful = self._successful()
