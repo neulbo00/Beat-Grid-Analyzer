@@ -1,0 +1,64 @@
+"""Shared high-contrast styling for progress and utility dialogs."""
+
+BURN_DIALOG_STYLESHEET = """
+    QDialog, QWidget {
+        background-color: #20242b;
+        color: #e8eaf0;
+        font-size: 10pt;
+    }
+    QLabel {
+        color: #e8eaf0;
+        background: transparent;
+    }
+    QListWidget, QTextEdit {
+        background-color: #15191f;
+        color: #f4f6fb;
+        border: 1px solid #4b5563;
+        selection-background-color: #34577d;
+        selection-color: #ffffff;
+        padding: 5px;
+    }
+    QProgressBar {
+        background-color: #15191f;
+        color: #f4f6fb;
+        border: 1px solid #4b5563;
+        border-radius: 4px;
+        min-height: 18px;
+        text-align: center;
+    }
+    QProgressBar::chunk {
+        background-color: #6d9bc8;
+        border-radius: 3px;
+    }
+    QPushButton {
+        background-color: #344256;
+        color: #f4f6fb;
+        border: 1px solid #53657d;
+        border-radius: 5px;
+        padding: 7px 11px;
+    }
+    QPushButton:hover { background-color: #40536c; }
+    QPushButton:pressed { background-color: #26384c; }
+    QPushButton:disabled {
+        color: #858d99;
+        background-color: #292f38;
+    }
+    QScrollBar:vertical {
+        background-color: #20242b;
+        width: 12px;
+        margin: 0;
+    }
+    QScrollBar::handle:vertical {
+        background-color: #536174;
+        min-height: 24px;
+        border-radius: 5px;
+    }
+    QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {
+        height: 0;
+    }
+    QToolTip {
+        background-color: #303946;
+        color: #ffffff;
+        border: 1px solid #718096;
+    }
+"""
