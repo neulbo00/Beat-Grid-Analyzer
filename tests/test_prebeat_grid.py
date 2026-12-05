@@ -59,8 +59,17 @@ class PrebeatGridTests(unittest.TestCase):
         # These clips share the same constant-tempo music but have different
         # extraction in-points. Their media-relative first beat must translate
         # back to the same source-time beat grid.
-        for clip_start in (0.0, 4.8, 8.2, 12.0, 25.0):
-            segment = audio[int(round(clip_start * sr)):]
+        clip_ranges = (
+            (0.0, 90.0),
+            (4.8, 82.0),
+            (8.2, 68.0),
+            (12.0, 75.0),
+            (25.0, 60.0),
+        )
+        for clip_start, clip_end in clip_ranges:
+            segment = audio[
+                int(round(clip_start * sr)):int(round(clip_end * sr))
+            ]
             local_first = _detect_first_beat_at_bpm(segment, sr, bpm)
             self.assertIsNotNone(local_first)
             self.assertGreater(local_first, 0.0)
