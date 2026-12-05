@@ -307,7 +307,7 @@
   - beatgrid/analyzer.py: reanchor_analysis()를 추가했다. 입력 시간을 검증한 뒤 기존 최종 BPM 및 저장된 분석 설정으로 원본 미디어를 다시 분석해 전체 beat_times, 박별 energies, 자동 판정을 재계산한다. 원본 자동 검출 detected_first_beat, music_start/score, BPM 진단, 영상 FPS/TC 메타데이터는 기존 결과값으로 보존한다.
   - beatgrid/analyzer.py: 기존 수동 보컬 판정은 현재 첫 박 기준의 박 번호가 같은 새 행에 유지한다. 새로 추가된 박은 새 자동 판정을 사용한다. 타임코드 변화량에 따른 단순 행 이동이나 에너지/판정 배열의 불일치가 생기지 않도록 전체 배열을 함께 재생성한다.
   - beatgrid/gui.py: 검수 영역에 '현재 첫 박 타임코드 직접 수정' 버튼을 추가했다. 미디어 시작 기준 초 단위로 값을 입력하고, 재계산은 FirstBeatReanchorWorker 백그라운드 스레드에서 실행한다. 재계산 중 결과 선택/수정 저장을 잠시 비활성화하고 진행 표시를 제공한다.
-  - beatgrid/gui.py: TXT/SRT/CSV와 분석 프로젝트를 같은 출력 폴더의 임시 staging 폴더에 먼저 생성한 뒤 교체한다. 파일 교체 중 실패하면 기존 파일 백업을 복원하도록 처리해 재계산/출력 실패가 기존 결과를 부분적으로 덮어쓰는 위험을 줄였다.
+  - beatgrid/gui.py: TXT/SRT/CSV와 분석 프로젝트를 같은 출력 폴더의 임시 staging 폴더에 먼저 생성한 뒤 교체한다. 파일 교체 중 실패하면 기존 파일 백업을 복원하도록 처리해 재계산/출력 실패가 기존 결과를 부분적으로 덮어쓰는 위험을 줄였다. 재계산 worker 실행 중 창을 닫지 못하도록 종료를 지연한다.
   - tests/test_prebeat_grid.py: 잘못된 첫 박 시간의 조기 거부와, 첫 박 기준 박 번호에 따른 수동 보컬 판정 보존 테스트를 추가했다.
   - docs/PROJECT_SPEC.md: 사후 첫 박 시간 수정, 원본 검출값/영상 TC 보존, 재계산 및 실패 보호, 과거 프로젝트 기본값 호환을 현행 요구사항으로 기록했다. BPM 변경 편집은 여전히 미구현으로 구분했다.
   - docs/PROJECT_STATUS.md, README.md, beatgrid/version.py: 기능/미검증 상태 및 사용법을 반영하고 버전을 1.2.0-beta.26으로 갱신했다.
@@ -326,11 +326,12 @@
   - 분석 중 원본 미디어가 바뀌었는지 해시로 대조하는 기능은 이번 범위에 추가하지 않았다. 원본 경로의 미디어가 교체된 상태에서 사용자가 수정을 실행하면 현재 경로의 파일을 다시 분석할 수 있으므로, 파일 변경 경고/해시 대조는 후속 안전 개선 항목이다.
 - 주요 GitHub 커밋:
   - 작업 시작 기록: 3cf38826f5b9999b4ef2fc39f0b85a3d9c7e2b7b
+  - 설계 보정: 초기 검토에는 수동 판정을 시간상 가장 가까운 박에 매핑하는 안을 적었으나, 첫 박 위상 자체를 변경하는 작업에서 절대 시간 근접 매핑은 박 번호 의미를 바꿀 수 있어 최종 구현은 현재 첫 박 기준의 동일한 박 번호를 기준으로 보존하도록 바꿨다.
   - analyzer 재계산/설정 저장: a8de07f31f1ff2ae4705bafcffc0e0a8cdbf1387; 수동 판정 매핑 보완: 49c31ef4cd11ce0900190d0e7cb85451331068ab, a5a1f842f6fe1f30d6fa10d9de7acba4393c305a; 프로젝트 설정 검증: 91d8feb375bf58a6b266010c148f674db22cdd6b
-  - GUI 입력/worker/설정 보존/문구: c6928c4b2bf80b135bcc4cca6f120866838bc798, 614f45413521fc13ddc43072b980d19b03048b61, d7f338f77eb3818cfbd782399ebbdbf38254fad4, 8e691731c439da88558f57a3bb5e3201dc216001; staging/rollback: 523e1f472bfd17493b3a43e9bf3b72b29c340c2c
+  - GUI 입력/worker/설정 보존/문구: c6928c4b2bf80b135bcc4cca6f120866838bc798, 614f45413521fc13ddc43072b980d19b03048b61, d7f338f77eb3818cfbd782399ebbdbf38254fad4, 8e691731c439da88558f57a3bb5e3201dc216001; staging/rollback: 523e1f472bfd17493b3a43e9bf3b72b29c340c2c; 재계산 중 창 닫기 방지: 9c717232e0ed20843e349b0826992df4640bea26
   - 테스트: 94c687ce68ea590b0e501ba36d464293e6661c8d, 9cf7e232f67df9d5329723b2b4bb8840b241c2d9
   - PROJECT_SPEC: 67e870e6bde733bd3dc0ccb175d31e8271cd7f9d, e1241504081df90198078ed95e92f7392ffedecd
   - PROJECT_STATUS: d7c18d20c23e69c18d0153d64145f3bbe7a449be, 69efa95d25f7c02247c01a45f8ce31ada5464631
-  - README: fde24e1f5955ec624cb86c7354a06f420538be42, 83983314be3a95f602f5f2d9b32efb31dc7523c9; version: 9eb8fbeb057b3551ef8802d97bdc90b6a617e9e6
+  - README: fde24e1f5955ec624cb86c7354a06f420538be42, 83983314be3a95f602f5f2d9b32efb31dc7523c9, 24c5a1399784addb340b012ff48dbc853534e96b; version: 9eb8fbeb057b3551ef8802d97bdc90b6a617e9e6
   - 초기 작업 단위 아카이브: 52dc4070c5d9a84eb2cbb7e25a525585fe372ac9; 현재 WORK_LOG 정리: d9e02944230563a0a0ab167a3b29963ed660df1c
 - 다음 검증 단계: (1) Python 3.13에서 새 테스트와 저장소 전체 테스트 실행, (2) 과거 .bga.json 로드 후 사후 수정 및 새 필드 저장/복원, (3) 첫 박을 앞/뒤/0초 근처로 수정해 번호/박 간격/배열 길이 확인, (4) 수동 보컬 판정이 같은 박 번호에 유지되는지 확인, (5) 실제 영상의 임베디드 TC/FPS와 SRT/미리보기/번인 싱크를 확인한다. 원본 파일 변경 감지/확인 절차는 별도 후속 개선으로 남긴다.
