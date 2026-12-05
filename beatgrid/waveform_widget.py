@@ -159,15 +159,6 @@ class WaveformCanvas(QWidget):
         if self.duration > 0:
             self.set_view(0.0, self.duration)
 
-    def pan_pixels(self, delta_x: float):
-        if self.duration <= self.view_span or self.width() <= 0:
-            return
-        seconds_per_pixel = self.view_span / self.width()
-        self.set_view(
-            self.view_start - float(delta_x) * seconds_per_pixel,
-            self.view_span,
-        )
-
     def wheelEvent(self, event):
         if self.minimum is None or self.duration <= self.view_span:
             event.ignore()
