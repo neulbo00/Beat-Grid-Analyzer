@@ -4,7 +4,10 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from beatgrid.analyzer import Analysis, build_display_groups, export_analysis
+from beatgrid.analyzer import (
+    Analysis, build_display_groups, export_analysis,
+    load_analysis_project, save_analysis_project,
+)
 
 
 class DisplayGroupingTests(unittest.TestCase):
@@ -19,6 +22,53 @@ class DisplayGroupingTests(unittest.TestCase):
             build_display_groups(10, 0, 4),
             [(0, 4), (4, 8), (8, 10)],
         )
+
+    def test_project_round_trip_persists_group_size(self):
+        analysis = Analysis(
+            path=Path("missing-source.wav"),
+            bpm=120.0,
+            raw_bpm=120.0,
+            offset=0.0,
+            duration=4.0,
+            beat_times=[index * 0.5 for index in range(8)],
+            vocal_flags=[False] * 8,
+            energies=[0.0] * 8,
+            auto_vocal_flags=[False] * 8,
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            project_path = Path(directory) / "sample.bga.json"
+            save_analysis_project(
+                analysis, project_path,
+                {"beats_per_line": 8, "group_beats": 4, "srt_time_basis": "media"},
+            )
+            _loaded, settings, _warning = load_analysis_project(project_path)
+        self.assertEqual(settings["group_beats"], 4)
+
+    def test_legacy_project_without_group_size_keeps_two_beat_groups(self):
+        import json
+
+        analysis = Analysis(
+            path=Path("missing-source.wav"),
+            bpm=120.0,
+            raw_bpm=120.0,
+            offset=0.0,
+            duration=4.0,
+            beat_times=[index * 0.5 for index in range(8)],
+            vocal_flags=[False] * 8,
+            energies=[0.0] * 8,
+            auto_vocal_flags=[False] * 8,
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            project_path = Path(directory) / "legacy.bga.json"
+            save_analysis_project(
+                analysis, project_path,
+                {"beats_per_line": 8, "srt_time_basis": "media"},
+            )
+            payload = json.loads(project_path.read_text(encoding="utf-8"))
+            payload["output_settings"].pop("group_beats")
+            project_path.write_text(json.dumps(payload), encoding="utf-8")
+            _loaded, settings, _warning = load_analysis_project(project_path)
+        self.assertEqual(settings["group_beats"], 2)
 
     def test_export_uses_four_beats_per_display_group_but_csv_keeps_each_beat(self):
         beat_times = [index * 0.5 for index in range(10)]
