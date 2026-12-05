@@ -1,0 +1,63 @@
+# 프로젝트 현재 상태 (PROJECT STATUS)
+
+기준일: 2026-12-05  
+기준 브랜치: GitHub 기본 브랜치 main  
+목적: 새 대화/작업에서 전체 이력을 다시 읽지 않고 현재 상태와 다음 검증을 빠르게 파악하기 위한 요약이다.
+
+> 이 문서는 상태 스냅샷이며 제품 요구사항의 원본이 아니다. 원칙은 [PROJECT_CHARTER.md](PROJECT_CHARTER.md), 현행 동작/요구사항은 [PROJECT_SPEC.md](PROJECT_SPEC.md), 작업 절차는 [AI_WORK_PROTOCOL.md](AI_WORK_PROTOCOL.md)를 따른다. 상세 과거 이력은 [WORK_LOG 아카이브](archive/WORK_LOG_2026-12-02_to_2026-12-05.md)에 보존되어 있다.
+
+## 1. 프로젝트 목표
+
+Windows 데스크톱 분석기에서 음원/영상의 BPM과 실제 박 시점을 계산하고, 첫 박 및 박별 보컬 판정을 사람이 검수·수정한 뒤 가사 싱크, 미리보기, 최종 MP4 번인까지 완료한다.
+
+## 2. 현재 구현 상태
+
+아래 상태는 2026-12-05 시점의 PROJECT_SPEC 및 WORK_LOG에 기록된 구현 상태를 요약한 것이다. 이번 문서 정리 작업에서 제품 코드를 다시 실행한 결과가 아니다.
+
+### 구현되어 있다고 기록된 기능
+
+- Windows용 PySide6 GUI, WAV/일반 오디오 및 영상 오디오 추출 분석, 다중 파일 처리
+- librosa 기반 BPM 분석, raw/final BPM 별도 보존, BPM 수동 지정
+- 음악 시작 감지와 첫 박 추정 분리, 수동 Offset 우선, 첫 박 이전 박 후보의 음수/0 번호 보존
+- ACF 및 다중 주파수 대역/박 위계 보조 진단. 운영 BPM/beat grid를 자동 변경하지 않는 shadow 경로
+- 정답 평가 CLI: accepted BPM, raw/final BPM, beat timestamp 및 선택적 downbeat 평가
+- 파형 sidecar cache 및 메인 검수 패널, 기존 박자선 표시와 검수표 선택 연동
+- 분석 프로젝트 저장/복원, 여러 프로젝트 로드, 수동 판정 및 첫 박 재지정 후 재출력
+- 가사 TXT 편집, 줄별 싱크 JSON/SRT, 영상 미리보기, 가사/박자 동시 번인
+- FFmpeg 기반 최종 MP4 출력 및 별도 BURN 출력 경로
+
+### 아직 구현 전 또는 후속으로 기록된 항목
+
+- 보컬/반주 판정의 현재 휴리스틱을 대체할 Singing Voice Detection 엔진
+- 독립 실행형 EXE 패키징
+- tempo map/가변 템포를 위한 별도 모델과 검증 체계
+- reference annotation을 충분히 축적한 뒤 수행할 음악적 metrical-level 자동 추천/선택은 아직 확정 기능이 아니다.
+
+## 3. 현재 미검증 및 주의 사항
+
+- Python 3.13 환경의 저장소 전체 테스트를 이번 작업에서 실행하지 않았다.
+- Windows에서 run_windows.bat, GUI, FFmpeg 미리보기/번인 전체 경로의 현재 상태를 이번 작업에서 재실행하지 않았다.
+- 파형 패널의 Windows GUI 실기동, 1시간급 미디어 성능 및 캐시 복구 동작은 사용자 환경 검증이 필요하다.
+- M01/M05 실제 미디어 정렬/BPM 비교 수치는 과거 WORK_LOG에 기록된 측정이다. 이번 작업에서 원본 파일을 재측정하지 않았으므로 독립 재현 완료로 취급하지 않는다.
+- 실제 사용자 reference set을 이용한 raw/final BPM 및 beat-time 정확도 평가는 정답 annotation 축적이 필요하다.
+- 저장소의 테스트 코드 존재는 테스트 통과를 의미하지 않는다. 각 작업 완료 기록에서 실제 실행 결과를 확인한다.
+
+## 4. 다음 검증 순서
+
+1. Python 3.13 64-bit 환경에서 전체 자동 테스트를 실행하고 실패를 분류한다.
+2. Windows에서 run_windows.bat으로 GUI를 실행하고 분석/저장/불러오기/첫 박 재지정/내보내기를 확인한다.
+3. 사용자 미디어로 파형 GUI, 장시간 파일 처리, 미리보기 및 최종 번인 결과를 확인한다.
+4. 사람이 검수한 reference annotation을 축적하고 raw/final BPM, beat timestamp, 필요 시 downbeat를 평가한다.
+5. 실제 정답 평가 결과가 누적되기 전에는 fold 정책 또는 운영 BPM 엔진을 임의 변경하지 않는다.
+
+## 5. 핵심 문서 빠른 이동
+
+- [프로젝트 절대 기준](PROJECT_CHARTER.md)
+- [현행 제품 요구사항](PROJECT_SPEC.md)
+- [AI 작업 절차](AI_WORK_PROTOCOL.md)
+- [현재 작업 일지](WORK_LOG.md)
+- [전체 과거 작업 일지](archive/WORK_LOG_2026-12-02_to_2026-12-05.md)
+- [BPM 정답 데이터 및 평가 도구](BPM_GROUND_TRUTH_EVALUATION.md)
+- [BPM 검증 설계/구현 이력](BPM_VALIDATION_REVIEW.md)
+- [파형 검수 설계](WAVEFORM_DESIGN_REVIEW.md)
+- [보컬 판정 개선 설계](VOCAL_DETECTION_REVIEW.md)
