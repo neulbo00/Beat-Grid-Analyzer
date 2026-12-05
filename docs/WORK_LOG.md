@@ -162,3 +162,13 @@
 - 검증: 첨부 DOCX/XLSX를 Python으로 읽어 구조/시트/표/병합/이미지 수와 실제 섹션 라벨을 확인했다. GitHub 기존 Charter/Status/Spec/Protocol/README/WORK_LOG와 lyrics.py/analyzer.py/waveform.py/test_waveform.py를 확인했다. 제품 테스트, 자동 구간 분류, DOCX→XLSX 실제 변환, Windows Excel 시각 검수는 실행하지 않았다(미검증).
 - GitHub 반영: 신규 검토 문서 커밋 fca20fb778f971e9e6ff28b375348b55c0343660. 작업 시작 기록은 2cfdb0bad13be9765d71dda3d05a97ebf10b570c. README/PROJECT_STATUS/WORK_LOG 갱신은 이번 완료 커밋 후 기본 브랜치에서 재확인한다.
 - 다음 단계: 다양한 실제 가사집 샘플을 대상으로 표준 데이터 모델을 확정하고, DOCX 1곡 추출 → 검수용 JSON/CSV → XLSX 1곡 템플릿 출력 순서로 검증한다. 음악 구간 분석은 별도 fixture와 수동 annotation이 마련된 뒤 경계 후보 검출부터 평가한다.
+
+
+## 2026-12-05 | 기존 hangul2kata 웹앱 연계 검토
+
+- 사용자 제공 자산: https://neulbo00.github.io/hangul2kata/ 및 소스 저장소 https://github.com/neulbo00/hangul2kata.
+- 소스 확인: README.md, AGENTS.md, package.json, src/ 및 tests/ 디렉터리 구조를 확인했다. 순수 JavaScript 코어가 브라우저/Node 공용으로 분리되어 있고, 음운 처리와 가타카나 변환이 분리되어 있다. 브라우저 로컬 처리, 비한글 문자 보존, 사용자 사전(localStorage 및 JSON 교환), Node 내장 테스트 구조를 확인했다.
+- 통합 판단: 기존 웹앱 URL을 호출하는 방식보다는 src/의 변환 코어를 재사용하는 것이 우선 후보. 다만 Beat Grid Analyzer의 Python GUI/배포 구조와 Node 런타임 보장 여부를 확인하지 않고 직접 의존성을 추가하면 설치/실행 실패 위험이 있다. 초기에는 원문과 가타카나를 별도 필드로 보존하고 TXT/JSON 교환으로 검증한 뒤, JS 코어 재사용/이식/WebView 중 하나를 선택한다.
+- 데이터 보호: 원문 가사와 사용자 사전은 기존 hangul2kata 저장소의 정책대로 공개 저장소에 업로드하지 않는다. 원문 lyric_text와 katakana_text를 분리하고, 수동 발음 수정 및 싱크를 자동 변환이 덮어쓰지 않도록 한다.
+- 변경: docs/LYRIC_DOCUMENT_AUTOMATION_REVIEW.md에 11절 추가, docs/PROJECT_STATUS.md에 기존 변환기 연계 검토 상태 추가, docs/WORK_LOG.md 기록 추가.
+- 제한: 웹앱 UI는 브라우저 도구에서 직접 열리지 않아 실시간 사용 검증은 하지 못했다. 소스 구조를 읽었으나 hangul2kata 테스트 실행/Beat Grid Analyzer와의 통합 테스트는 미실행, 미검증. hangul2kata 저장소의 AGENTS.md가 Notion 작업 기록을 공식 원천으로 지정하므로 그 저장소는 수정하지 않았다.
