@@ -60,7 +60,7 @@ class Analysis:
     bpm_diagnostics: dict | None = None
     first_beat_diagnostics: dict | None = None
     sensitivity: float = 0.85
-    min_run: int = 4
+    min_run: int = 2
     bpm_range_start: float = 0.0
     bpm_range_duration: float = 0.0
 
@@ -124,6 +124,7 @@ def save_analysis_project(
         },
         "output_settings": {
             "beats_per_line": int((output_settings or {}).get("beats_per_line", 8)),
+            "group_beats": int((output_settings or {}).get("group_beats", 4)),
             "srt_time_basis": (output_settings or {}).get("srt_time_basis", "media"),
         },
     }
@@ -285,13 +286,21 @@ def load_analysis_project(
     if not isinstance(settings, dict):
         raise ValueError("프로젝트 출력 설정이 올바르지 않습니다.")
     beats_per_line = settings.get("beats_per_line", 8)
+    group_beats = settings.get("group_beats", 2)
     srt_time_basis = settings.get("srt_time_basis", "media")
     if isinstance(beats_per_line, bool) or not isinstance(beats_per_line, int):
         raise ValueError("프로젝트 한 줄 표시 그룹 수가 올바르지 않습니다.")
-    if not 1 <= beats_per_line <= 32 or srt_time_basis not in {"media", "source"}:
+    if isinstance(group_beats, bool) or not isinstance(group_beats, int):
+        raise ValueError("프로젝트 표시 그룹당 원본 박 수가 올바르지 않습니다.")
+    if (
+        not 1 <= beats_per_line <= 32
+        or not 1 <= group_beats <= 16
+        or srt_time_basis not in {"media", "source"}
+    ):
         raise ValueError("프로젝트 출력 설정 값이 지원 범위를 벗어났습니다.")
     output_settings = {
         "beats_per_line": beats_per_line,
+        "group_beats": group_beats,
         "srt_time_basis": srt_time_basis,
     }
 
@@ -1139,7 +1148,7 @@ def analyze(
     bpm: float | None = None,
     offset: float | None = None,
     sensitivity: float = 0.85,
-    min_run: int = 4,
+    min_run: int = 2,
     bpm_range_start: float = 0.0,
     bpm_range_duration: float = 0.0,
     cancel_check=None,
@@ -1405,11 +1414,33 @@ def analyze(
 
 
 
+def build_display_groups(
+    beat_count: int, anchor: int, group_beats: int
+) -> list[tuple[int, int]]:
+    """Group original beat indices around the selected first-beat anchor."""
+    if beat_count < 0 or not 0 <= anchor <= beat_count:
+        raise ValueError("박 개수 또는 첫 박 기준 인덱스가 올바르지 않습니다.")
+    if not 1 <= group_beats <= 16:
+        raise ValueError("표시 그룹당 원본 박 수는 1~16 사이여야 합니다.")
+
+    groups: list[tuple[int, int]] = []
+    prefix_end = anchor
+    while prefix_end > 0:
+        prefix_start = max(0, prefix_end - group_beats)
+        groups.append((prefix_start, prefix_end))
+        prefix_end = prefix_start
+    groups.reverse()
+    for start in range(anchor, beat_count, group_beats):
+        groups.append((start, min(start + group_beats, beat_count)))
+    return groups
+
+
 def export_analysis(
     result: Analysis,
     output_dir: str | Path,
     beats_per_line: int = 8,
     srt_time_basis: str = "media",
+    group_beats: int = 4,
 ) -> list[Path]:
     """Export beat data and an SRT using media-relative or source-TC time."""
     result.srt_export_warning = None
@@ -1441,20 +1472,10 @@ def export_analysis(
     csv_path = output / f"{tag}_박자데이터.csv"
 
     beat_count = len(result.vocal_flags)
-    group_size = 2
+    if not 1 <= group_beats <= 16:
+        raise ValueError("표시 그룹당 원본 박 수는 1~16 사이여야 합니다.")
     anchor = min(max(int(result.first_beat_index), 0), beat_count)
-
-    # Make every two-beat display group start from the selected first beat.
-    # The short remainder before the anchor is kept at the beginning.
-    display_groups: list[tuple[int, int]] = []
-    prefix_end = anchor
-    while prefix_end > 0:
-        prefix_start = max(0, prefix_end - group_size)
-        display_groups.append((prefix_start, prefix_end))
-        prefix_end = prefix_start
-    display_groups.reverse()
-    for start in range(anchor, beat_count, group_size):
-        display_groups.append((start, min(start + group_size, beat_count)))
+    display_groups = build_display_groups(beat_count, anchor, group_beats)
 
     group_count = len(display_groups)
     line_count = math.ceil(group_count / beats_per_line)
@@ -1468,8 +1489,8 @@ def export_analysis(
             f" | 원본 {beat_count}박 / 똑딱 {group_count}개 / {line_count}줄\n"
         )
         handle.write(
-            "● 보컬  ○ 반주  · 빈 그룹  |  똑딱 1개 = 원본 2박"
-            f" | 한 줄 {beats_per_line}개\n" + "=" * 65 + "\n"
+            "● 보컬  ○ 반주  · 빈 그룹  |  똑딱 1개 = 원본 "
+            f"{group_beats}박 | 한 줄 {beats_per_line}개\n" + "=" * 65 + "\n"
         )
         for line in range(line_count):
             group_start = line * beats_per_line
@@ -1490,7 +1511,7 @@ def export_analysis(
                 f" | {' '.join(cells)}\n"
             )
 
-    # SRT progress display: one circle represents two original beats.
+    # SRT progress display uses the same original-beat group size as TXT.
     # Each cue follows the same anchor-aligned groups as the TXT export.
     srt_circles_per_line = 8
 
@@ -1525,7 +1546,7 @@ def export_analysis(
                     continue
                 # Use plain text rather than font colors: subtitle players may
                 # ignore or override inline SRT color tags. The arrow advances
-                # once per two-beat group; circles show the eight display slots.
+                # once per display group; circles show the eight display slots.
                 slots = [
                     "▶" if index == circle_index else "○"
                     for index in range(srt_circles_per_line)
