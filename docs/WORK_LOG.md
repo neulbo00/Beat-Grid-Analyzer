@@ -1,3 +1,14 @@
+## 2026-12-05 | 작업 시작 기록: 가사 싱크 복원 및 번인 일시정지·중단
+
+- 요청: 가사 편집 창에서 이전에 저장한 가사/시작·종료 싱크를 안정적으로 복원하고, 번인 진행 창에서 현재 인코딩 일시정지/재개 및 전체 작업 중단을 제공한다.
+- 사전 확인: PROJECT_CHARTER, PROJECT_STATUS, PROJECT_SPEC, AI_WORK_PROTOCOL, WORK_LOG, README, lyrics.py, subtitle_burner.py, gui.py, theme.py, process_utils.py, requirements.txt 및 기존 테스트 디렉터리 목록을 확인했다.
+- 현행 가사 동작/결함: `_load_existing()`은 TXT에서만 가사 원문을 읽고 JSON에서는 timings만 읽는다. TXT가 없고 JSON에 lines가 남아 있어도 가사 원문은 복원되지 않는다. 미디어 경로가 다르면 JSON의 timings 전체를 건너뛴다. 외부 싱크 파일을 직접 선택해 가져오는 UI도 없다. 저장 JSON은 format/schema_version/media_path/lines/timings를 이미 보유하므로 포맷 마이그레이션 없이 복원·가져오기가 가능하다.
+- 현행 번인 동작/위험: BurnBatchWorker는 순차 실행, BurnBatchDialog는 진행률/닫기만 제공한다. `_run_ffmpeg()`는 Popen stdout의 progress line을 읽고 `wait()`한다. 작업 스레드만 pause하면 자식 FFmpeg는 계속 동작하므로 실제 프로세스 일시정지가 필요하다. FFmpeg 오디오 copy 실패 시 AAC 재시도를 하므로 중단 요청은 첫 시도/재시도 모두에 전달되어야 하며 중단을 인코딩 실패로 오인해 AAC 재시도를 해서는 안 된다. 출력은 임시 `.partial.mp4` 후 검증/원자 교체하며 실패 시 예약 파일/임시 파일을 제거한다. 일괄 중단 시 이미 완료된 출력은 보존하고 현재 출력의 partial/reservation을 제거하며 대기 작업은 실행하지 않는다.
+- 설계: 가사는 TXT가 없으면 JSON `lines`를 fallback으로 사용한다. `기존 가사·싱크 불러오기` 버튼으로 JSON을 선택하고, 미저장 편집 내용 덮어쓰기 확인, 다른 미디어 경로 경고/확인, 선택 JSON의 lines/timings 검증 후 현재 편집기에 가져온다. 원본 JSON은 읽기만 하며 자동 수정/삭제하지 않는다. 저장 시 현재 프로젝트의 TXT/JSON/SRT 경로에 정상 저장한다.
+- 번인은 psutil을 명시 의존성으로 추가하고 현재 FFmpeg PID를 suspend/resume한다. 중단은 현재 FFmpeg 프로세스를 terminate하고 필요 시 kill, BurnCancelled로 분리해 AAC fallback을 막는다. pause/resume/stop 상태는 batch control object가 관리하며 pause 상태는 다음 FFmpeg 실행 전에도 유지한다. 중단 시 대기 작업은 건너뛰고 완료 출력은 보존한다. 진행 창에 일시정지/재개 및 번인 중단 버튼을 추가한다.
+- 영향/비변경 범위: 가사 JSON schema, media-relative 시간축, 가사 SRT 포맷, beat grid/BPM/Offset/첫 박/보컬 판정은 변경하지 않는다. FFmpeg 필터/인코딩 품질/오디오 copy→AAC fallback/출력 명명 및 원자 검증 경로는 변경하지 않는다. psutil suspend/resume 실패 시 작업을 정상인 것처럼 계속하지 않고 사용자에게 제어 실패를 알린다.
+- 검증 계획: JSON fallback/import 파싱, 미디어 경로 경고/확인, timing preservation, BurnCancelled가 AAC fallback을 막는지, pause/resume/stop 제어와 batch pending skip, partial/reservation cleanup을 단위 테스트한다. GitHub 재조회로 변경 내용을 확인한다. 실제 FFmpeg 프로세스 pause/resume 및 Windows GUI/실제 MP4는 Windows 실기동이 필요하며 실행하지 못하면 미검증으로 기록한다.
+
 ## 2026-12-05 | 작업 완료 기록: 가사 편집 컨텍스트 메뉴 다크 테마 보강
 
 - 완료 상태: beta.34로 갱신하고 가사 편집 창의 Copy / Select All 컨텍스트 메뉴를 기존 다크 UI 팔레트로 통일했다.
