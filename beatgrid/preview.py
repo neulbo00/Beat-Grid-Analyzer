@@ -9,12 +9,14 @@ from PySide6.QtCore import QEvent, Qt, QUrl, QRectF
 from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPen
 from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer, QVideoFrame, QVideoSink
 from PySide6.QtWidgets import (
-    QDialog, QHBoxLayout, QLabel, QPushButton, QSlider, QVBoxLayout, QWidget,
+    QDialog, QHBoxLayout, QLabel, QPushButton, QSlider, QStyle, QStyleOptionSlider,
+    QVBoxLayout, QWidget,
 )
 
 from .analyzer import export_analysis, load_analysis_project
 from .lyrics import LYRIC_FONT_FAMILY, lyrics_file_paths
 from .transport_shortcuts import handle_transport_shortcut
+from .waveform import load_waveform_cache
 
 
 _TIME = re.compile(r"^(\d{2}):(\d{2}):(\d{2}),(\d{3})$")
@@ -68,6 +70,96 @@ def _format_time(milliseconds: int) -> str:
     minutes, seconds = divmod(total_seconds, 60)
     hours, minutes = divmod(minutes, 60)
     return f"{hours:02d}:{minutes:02d}:{seconds:02d}.{ms:03d}"
+
+
+
+def _waveform_column_range(bin_count: int, pixel_width: int, column: int) -> tuple[int, int]:
+    """Map one visible pixel column to a non-empty range of waveform bins."""
+    if bin_count <= 0 or pixel_width <= 0 or not 0 <= column < pixel_width:
+        return (0, 0)
+    start = (column * bin_count) // pixel_width
+    end = ((column + 1) * bin_count) // pixel_width
+    return start, max(start + 1, end)
+
+
+class WaveformSeekSlider(QSlider):
+    """Keep QSlider transport behavior while painting cached audio behind its handle."""
+
+    def __init__(self, orientation=Qt.Horizontal, parent=None):
+        super().__init__(orientation, parent)
+        self._waveform_minimum = None
+        self._waveform_maximum = None
+        self._waveform_scale = 1.0
+        self.setStyleSheet("""
+            QSlider::groove:horizontal {
+                height: 28px; background: #303a46; border: 1px solid #46515f;
+                border-radius: 4px;
+            }
+            QSlider::sub-page:horizontal { background: transparent; }
+            QSlider::add-page:horizontal { background: transparent; }
+            QSlider::handle:horizontal {
+                background: #e4edf7; width: 13px; margin: -3px 0;
+                border: 1px solid #8fa6bd; border-radius: 6px;
+            }
+        """)
+
+    def set_waveform_cache(self, cache: dict | None):
+        self._waveform_minimum = None
+        self._waveform_maximum = None
+        self._waveform_scale = 1.0
+        if cache is not None:
+            minimum = cache.get("minimum")
+            maximum = cache.get("maximum")
+            if (
+                minimum is not None and maximum is not None
+                and len(minimum) > 0 and len(minimum) == len(maximum)
+            ):
+                self._waveform_minimum = minimum
+                self._waveform_maximum = maximum
+                self._waveform_scale = max(
+                    float(max(abs(float(minimum.min())), abs(float(maximum.max())))),
+                    1e-6,
+                )
+        self.update()
+
+    def paintEvent(self, event):
+        super().paintEvent(event)
+        minimum = self._waveform_minimum
+        maximum = self._waveform_maximum
+        if minimum is None or maximum is None:
+            return
+
+        option = QStyleOptionSlider()
+        self.initStyleOption(option)
+        groove = self.style().subControlRect(
+            QStyle.ComplexControl.CC_Slider,
+            option,
+            QStyle.SubControl.SC_SliderGroove,
+            self,
+        ).adjusted(5, 3, -5, -3)
+        width = groove.width()
+        if width <= 0 or groove.height() <= 4:
+            return
+
+        painter = QPainter(self)
+        painter.setClipRect(groove)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, False)
+        painter.setPen(QPen(QColor(105, 194, 164, 210), 1))
+        center = groove.center().y()
+        amplitude = max(2, int(groove.height() * 0.43))
+        scale = amplitude / self._waveform_scale
+        bin_count = len(minimum)
+        for column in range(width):
+            start, end = _waveform_column_range(bin_count, width, column)
+            if start >= bin_count:
+                break
+            end = min(bin_count, end)
+            low = min(float(value) for value in minimum[start:end])
+            high = max(float(value) for value in maximum[start:end])
+            y_top = int(round(center - high * scale))
+            y_bottom = int(round(center - low * scale))
+            painter.drawLine(groove.left() + column, y_top, groove.left() + column, y_bottom)
+        painter.end()
 
 
 class CompositeVideoWidget(QWidget):
@@ -269,8 +361,13 @@ class PreviewDialog(QDialog):
 
         controls = QHBoxLayout()
         self.play_button = QPushButton("재생")
-        self.seek_slider = QSlider(Qt.Horizontal)
+        self.seek_slider = WaveformSeekSlider(Qt.Horizontal)
         self.seek_slider.setRange(0, 0)
+        # Reuse only a valid existing cache. Preview must never trigger audio decoding.
+        try:
+            self.seek_slider.set_waveform_cache(load_waveform_cache(self.video_path))
+        except Exception:
+            self.seek_slider.set_waveform_cache(None)
         self.time_label = QLabel("00:00:00.000 / 00:00:00.000")
         self.time_label.setMinimumWidth(205)
         controls.addWidget(self.play_button)
