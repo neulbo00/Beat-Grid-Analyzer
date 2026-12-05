@@ -46,7 +46,7 @@ evaluate_bpm_windows.bat --reference labels.jsonl --prediction "D:\project\song0
 각 줄에 `id`, `bpm`, 선택적으로 `beat_times_sec`, `downbeat_times_sec`를 넣는다.
 
 ```json
-{"id":"song01.wav","bpm":140.0,"beat_times_sec":[0.42,0.849,1.278,1.706],"downbeat_times_sec":[0.42,2.134]}
+{"id":"song01.wav","bpm":140.0,"raw_bpm":70.0,"beat_times_sec":[0.42,0.849,1.278,1.706],"downbeat_times_sec":[0.42,2.134]}
 ```
 
 ```powershell
@@ -57,6 +57,7 @@ python tools/evaluate_bpm.py --reference labels.jsonl --prediction predictions.j
 
 - `tempo_match_2pct`: accepted BPM 중 하나와 2% 이내로 일치한 비율. 음악적 기준 BPM의 정답성 평가에 우선 참고한다.
 - `octave_equivalent_match_2pct`: accepted BPM의 0.5배/1배/2배 중 하나와 2% 이내로 일치한 비율. octave ambiguity를 별도로 본다.
+- prediction에 선택 필드 `raw_bpm`이 있으면 `raw_*` 지표와 dataset summary의 `raw_*` 지표를 추가로 산출한다. 저장 프로젝트는 보정 전 `raw_bpm`과 최종 `bpm`을 나란히 평가한다. raw 값이 없는 과거 JSONL도 기존 방식으로 평가한다.
 - `beat_precision`, `beat_recall`, `beat_f1`: 지정한 허용 오차 안에서 1:1 대응되는 박 시각의 정확도. 기본 허용 오차는 70ms다.
 - `downbeat_precision`, `downbeat_recall`, `downbeat_f1`: 마디 첫 박 시각의 별도 정확도.
 - `median_absolute_*_error_sec`: 일치한 타임코드의 중앙 절대 오차. 일치가 없으면 null이다.
