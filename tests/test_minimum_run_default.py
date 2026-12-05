@@ -48,8 +48,9 @@ class MinimumRunDefaultTests(unittest.TestCase):
         source = (ROOT / "beatgrid" / "gui.py").read_text(encoding="utf-8")
         self.assertIn('self.group_beats.addItem("4박", 4)', source)
         self.assertIn("self.group_beats.findData(4)", source)
-        self.assertIn('("한 줄 표시 칸 수", self.beats, "한 그룹당 원본 박 수", self.group_beats)', source)
-        self.assertIn('("보컬 민감도", self.sensitivity, "최소 유지 박 수", self.min_run)', source)
+        self.assertIn('("한 줄 표시 칸 수", self.beats, "묶음당 원본 박 수", self.group_beats)', source)
+        self.assertIn('("보컬 민감도", self.sensitivity, None, None)', source)
+        self.assertNotIn('"최소 유지 박 수", self.min_run', source)
         self.assertIn('self.settings["group_beats"]', source)
 
     def test_group_size_reaches_preview_lyrics_and_final_burn_in(self):
