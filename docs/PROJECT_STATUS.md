@@ -25,6 +25,7 @@ Windows 데스크톱 분석기에서 음원/영상의 BPM과 실제 박 시점�
 - 분석 프로젝트 저장/복원, 여러 프로젝트 로드, 수동 판정 및 첫 박 재지정 후 재출력
 - 가사 TXT 편집, 줄별 싱크 JSON/SRT, 영상 미리보기, 가사/박자 동시 번인
 - FFmpeg 기반 최종 MP4 출력 및 별도 BURN 출력 경로
+- Windows 무콘솔 실행 진입점(VBS), pythonw GUI 실행, LocalAppData 실행/응용 로그 및 Python/스레드/Qt 예외 기록 코드 추가. GitHub 소스 확인 상태이며 Windows 실기동은 미검증
 
 ### 아직 구현 전 또는 후속으로 기록된 항목
 
@@ -33,7 +34,7 @@ Windows 데스크톱 분석기에서 음원/영상의 BPM과 실제 박 시점�
 - tempo map/가변 템포를 위한 별도 모델과 검증 체계
 - reference annotation을 충분히 축적한 뒤 수행할 음악적 metrical-level 자동 추천/선택은 아직 확정 기능이 아니다.
 
-- Windows 무콘솔 실행 진입점(VBS), pythonw 실행, LocalAppData 실행/응용 로그 및 예외 기록 코드는 추가됨. GitHub 소스 확인 상태이며 Windows 실기동은 아직 검증하지 않음.\n\n## 3. 현재 미검증 및 주의 사항
+## 3. 현재 미검증 및 주의 사항
 
 - Python 3.13 환경의 저장소 전체 테스트를 이번 작업에서 실행하지 않았다. 이번 시작 로깅의 제한된 단위 테스트/정적 검사는 별도 실행 기록을 참조한다.
 - Windows에서 run_windows.bat, GUI, FFmpeg 미리보기/번인 전체 경로의 현재 상태를 이번 작업에서 재실행하지 않았다.
