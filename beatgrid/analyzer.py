@@ -243,6 +243,17 @@ def load_analysis_project(
     if source_start_timecode is not None and not isinstance(source_start_timecode, str):
         raise ValueError("프로젝트 원본 시작 TC가 올바르지 않습니다.")
 
+    sensitivity_value = optional_number("sensitivity") if data.get("sensitivity") is not None else 0.85
+    min_run_value = data.get("min_run", 2)
+    bpm_range_start_value = optional_number("bpm_range_start") if data.get("bpm_range_start") is not None else 0.0
+    bpm_range_duration_value = optional_number("bpm_range_duration") if data.get("bpm_range_duration") is not None else 0.0
+    if not 0.3 <= sensitivity_value <= 1.5:
+        raise ValueError("프로젝트 보컬 민감도 설정이 범위를 벗어났습니다.")
+    if isinstance(min_run_value, bool) or not isinstance(min_run_value, int) or not 1 <= min_run_value <= 16:
+        raise ValueError("프로젝트 최소 유지 박 수 설정이 올바르지 않습니다.")
+    if bpm_range_start_value < 0 or bpm_range_duration_value < 0:
+        raise ValueError("프로젝트 BPM 분석 구간 설정이 올바르지 않습니다.")
+
     analysis = Analysis(
         path=Path(source_path),
         bpm=required_number("bpm"),
@@ -264,10 +275,10 @@ def load_analysis_project(
         detected_first_beat=optional_number("detected_first_beat"),
         bpm_diagnostics=(data.get("bpm_diagnostics") if isinstance(data.get("bpm_diagnostics"), dict) else None),
         first_beat_diagnostics=(data.get("first_beat_diagnostics") if isinstance(data.get("first_beat_diagnostics"), dict) else None),
-        sensitivity=optional_number("sensitivity") if data.get("sensitivity") is not None else 0.85,
-        min_run=int(data.get("min_run", 2)),
-        bpm_range_start=optional_number("bpm_range_start") if data.get("bpm_range_start") is not None else 0.0,
-        bpm_range_duration=optional_number("bpm_range_duration") if data.get("bpm_range_duration") is not None else 0.0,
+        sensitivity=sensitivity_value,
+        min_run=min_run_value,
+        bpm_range_start=bpm_range_start_value,
+        bpm_range_duration=bpm_range_duration_value,
     )
 
     settings = payload.get("output_settings", {})
