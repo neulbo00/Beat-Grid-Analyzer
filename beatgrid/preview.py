@@ -140,6 +140,12 @@ class WaveformSeekSlider(QSlider):
         width = groove.width()
         if width <= 0 or groove.height() <= 4:
             return
+        handle = self.style().subControlRect(
+            QStyle.ComplexControl.CC_Slider,
+            option,
+            QStyle.SubControl.SC_SliderHandle,
+            self,
+        )
 
         painter = QPainter(self)
         painter.setClipRect(groove)
@@ -150,6 +156,9 @@ class WaveformSeekSlider(QSlider):
         scale = amplitude / self._waveform_scale
         bin_count = len(minimum)
         for column in range(width):
+            x = groove.left() + column
+            if handle.left() - 1 <= x <= handle.right() + 1:
+                continue
             start, end = _waveform_column_range(bin_count, width, column)
             if start >= bin_count:
                 break
@@ -158,7 +167,7 @@ class WaveformSeekSlider(QSlider):
             high = max(float(value) for value in maximum[start:end])
             y_top = int(round(center - high * scale))
             y_bottom = int(round(center - low * scale))
-            painter.drawLine(groove.left() + column, y_top, groove.left() + column, y_bottom)
+            painter.drawLine(x, y_top, x, y_bottom)
         painter.end()
 
 
