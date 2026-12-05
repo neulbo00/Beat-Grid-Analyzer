@@ -1418,6 +1418,14 @@ class MainWindow(QMainWindow):
 
 
     def edit_first_beat_time(self):
+        if self.worker is not None and self.worker.isRunning():
+            QMessageBox.information(self, "첫 박 수정", "현재 분석 작업이 끝난 뒤 수정할 수 있습니다.")
+            return
+        if self.burn_dialog is not None and self.burn_dialog.worker.isRunning():
+            QMessageBox.information(self, "첫 박 수정", "최종 영상 출력이 끝난 뒤 수정할 수 있습니다.")
+            return
+        if self.reanchor_worker is not None and self.reanchor_worker.isRunning():
+            return
         analysis = self._current_selected_analysis()
         if analysis is None:
             return
