@@ -43,11 +43,14 @@ def _read_predictions(path: Path) -> list[dict]:
                 or not isinstance(analysis.get("beat_times"), list)
             ):
                 raise ValueError(f"Analysis project is missing valid path/BPM/beat_times: {project_path}")
-            records.append({
+            record = {
                 "id": Path(analysis.get("path", project_path.stem)).name,
                 "bpm": analysis["bpm"],
                 "beat_times_sec": analysis["beat_times"],
-            })
+            }
+            if analysis.get("raw_bpm") is not None:
+                record["raw_bpm"] = analysis["raw_bpm"]
+            records.append(record)
         return records
     if path.name.lower().endswith(".bga.json"):
         payload = json.loads(path.read_text(encoding="utf-8"))
@@ -61,11 +64,14 @@ def _read_predictions(path: Path) -> list[dict]:
             or not isinstance(analysis.get("beat_times"), list)
         ):
             raise ValueError(f"Analysis project is missing valid path/BPM/beat_times: {path}")
-        return [{
+        record = {
             "id": Path(analysis.get("path", path.stem)).name,
             "bpm": analysis["bpm"],
             "beat_times_sec": analysis["beat_times"],
-        }]
+        }
+        if analysis.get("raw_bpm") is not None:
+            record["raw_bpm"] = analysis["raw_bpm"]
+        return [record]
     return _read_jsonl(path)
 
 
