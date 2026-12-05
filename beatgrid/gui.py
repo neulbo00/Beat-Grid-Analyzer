@@ -8,7 +8,7 @@ import tempfile
 from pathlib import Path
 from threading import Event
 
-from PySide6.QtCore import Qt, QThread, Signal
+from PySide6.QtCore import Qt, QThread, Signal, QSettings
 from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
@@ -49,6 +49,10 @@ from .preview import PreviewDialog
 from .version import VERSION
 from .theme import BURN_DIALOG_STYLESHEET
 from .waveform_widget import WaveformCacheWorker, WaveformPanel
+from .user_settings import (
+    DEFAULT_USER_SETTINGS, SETTINGS_ORGANIZATION, SETTINGS_APPLICATION,
+    load_user_settings, save_user_settings,
+)
 
 
 class PersistentLogTextEdit(QTextEdit):
@@ -629,6 +633,14 @@ class MainWindow(QMainWindow):
             "현재 BPM/Offset/분석 구간을 파일 폴더의 bpm.json에 저장"
         )
         settings_layout.addWidget(self.save_settings)
+        environment_row = QHBoxLayout()
+        self.environment_status = QLabel(
+            "환경 설정은 이 PC 사용자 계정에 자동 저장됩니다."
+        )
+        self.reset_environment_btn = QPushButton("환경 기본값 복원")
+        environment_row.addWidget(self.environment_status, 1)
+        environment_row.addWidget(self.reset_environment_btn)
+        settings_layout.addLayout(environment_row)
 
         right_layout.addWidget(self.settings_toggle)
         right_layout.addWidget(self.settings_container)
@@ -792,6 +804,165 @@ class MainWindow(QMainWindow):
                 background-color: #40536c;
             }
         """)
+
+        self._settings_store = QSettings(
+            SETTINGS_ORGANIZATION, SETTINGS_APPLICATION
+        )
+        self._restore_environment_settings()
+        self._connect_environment_autosave()
+        self.reset_environment_btn.clicked.connect(
+            self._reset_environment_settings
+        )
+
+    def _environment_values_from_widgets(self) -> dict:
+        return {
+            "bpm": self.bpm.value(),
+            "offset": self.offset.value(),
+            "bpm_range_start": self.bpm_range_start.value(),
+            "bpm_range_duration": self.bpm_range_duration.value(),
+            "sensitivity": self.sensitivity.value(),
+            "beats_per_line": self.beats.value(),
+            "group_beats": int(self.group_beats.currentData()),
+            "tc_fallback_mode": self.tc_fallback.currentData(),
+            "srt_time_basis": self.srt_time_basis.currentData(),
+            "waveform_gain": self.waveform_panel.gain_control.value(),
+        }
+
+    def _restore_environment_settings(self):
+        values = load_user_settings(self._settings_store)
+        self.bpm.setValue(values["bpm"])
+        self.offset.setValue(values["offset"])
+        self.bpm_range_start.setValue(values["bpm_range_start"])
+        self.bpm_range_duration.setValue(values["bpm_range_duration"])
+        self.sensitivity.setValue(values["sensitivity"])
+        self.beats.setValue(values["beats_per_line"])
+        self.group_beats.setCurrentIndex(
+            self.group_beats.findData(values["group_beats"])
+        )
+        self.tc_fallback.setCurrentIndex(
+            self.tc_fallback.findData(values["tc_fallback_mode"])
+        )
+        self.srt_time_basis.setCurrentIndex(
+            self.srt_time_basis.findData(values["srt_time_basis"])
+        )
+        self.waveform_panel.gain_control.setValue(values["waveform_gain"])
+        self.save_settings.setChecked(
+            self._settings_store.value("ui/save_bpm_json", False, type=bool)
+        )
+        geometry = self._settings_store.value("ui/window_geometry")
+        if geometry:
+            self.restoreGeometry(geometry)
+        splitter_state = self._settings_store.value("ui/main_splitter")
+        if splitter_state:
+            self.findChild(QSplitter).restoreState(splitter_state)
+        review_state = self._settings_store.value("ui/review_splitter")
+        if review_state:
+            self.review_splitter.restoreState(review_state)
+        expanded = self._settings_store.value(
+            "ui/analysis_settings_expanded", False, type=bool
+        )
+        self.settings_toggle.setChecked(expanded)
+        self.beats_per_line = values["beats_per_line"]
+
+    def _connect_environment_autosave(self):
+        for widget in (
+            self.bpm, self.offset, self.bpm_range_start,
+            self.bpm_range_duration, self.sensitivity, self.beats,
+        ):
+            widget.valueChanged.connect(self._save_environment_settings)
+        for widget in (self.group_beats, self.tc_fallback, self.srt_time_basis):
+            widget.currentIndexChanged.connect(self._save_environment_settings)
+        self.waveform_panel.gain_control.valueChanged.connect(
+            self._save_environment_settings
+        )
+        self.save_settings.toggled.connect(
+            lambda checked: self._settings_store.setValue(
+                "ui/save_bpm_json", checked
+            )
+        )
+        self.settings_toggle.toggled.connect(
+            lambda expanded: self._settings_store.setValue(
+                "ui/analysis_settings_expanded", expanded
+            )
+        )
+
+    def _save_environment_settings(self, *_args):
+        save_user_settings(
+            self._environment_values_from_widgets(), self._settings_store
+        )
+        self.beats_per_line = self.beats.value()
+        self.environment_status.setText("환경 설정 저장됨")
+
+    def _apply_project_output_settings(self, values: dict):
+        widgets = (self.beats, self.group_beats, self.srt_time_basis)
+        previous = [widget.blockSignals(True) for widget in widgets]
+        try:
+            self.beats.setValue(int(values.get("beats_per_line", 8)))
+            self.group_beats.setCurrentIndex(
+                self.group_beats.findData(int(values.get("group_beats", 4)))
+            )
+            self.srt_time_basis.setCurrentIndex(
+                self.srt_time_basis.findData(
+                    values.get("srt_time_basis", "media")
+                )
+            )
+        finally:
+            for widget, was_blocked in zip(widgets, previous):
+                widget.blockSignals(was_blocked)
+        self.beats_per_line = self.beats.value()
+
+    def _reset_environment_settings(self):
+        answer = QMessageBox.question(
+            self, "환경 기본값 복원",
+            "분석 환경 설정을 기본값으로 되돌릴까요?\n"
+            "개별 분석 프로젝트와 폴더별 bpm.json은 변경하지 않습니다.",
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        widgets = (
+            self.bpm, self.offset, self.bpm_range_start,
+            self.bpm_range_duration, self.sensitivity, self.beats,
+            self.group_beats, self.tc_fallback, self.srt_time_basis,
+            self.waveform_panel.gain_control,
+        )
+        previous = [widget.blockSignals(True) for widget in widgets]
+        try:
+            defaults = DEFAULT_USER_SETTINGS
+            self.bpm.setValue(defaults["bpm"])
+            self.offset.setValue(defaults["offset"])
+            self.bpm_range_start.setValue(defaults["bpm_range_start"])
+            self.bpm_range_duration.setValue(defaults["bpm_range_duration"])
+            self.sensitivity.setValue(defaults["sensitivity"])
+            self.beats.setValue(defaults["beats_per_line"])
+            self.group_beats.setCurrentIndex(
+                self.group_beats.findData(defaults["group_beats"])
+            )
+            self.tc_fallback.setCurrentIndex(
+                self.tc_fallback.findData(defaults["tc_fallback_mode"])
+            )
+            self.srt_time_basis.setCurrentIndex(
+                self.srt_time_basis.findData(defaults["srt_time_basis"])
+            )
+            self.waveform_panel.gain_control.setValue(defaults["waveform_gain"])
+        finally:
+            for widget, was_blocked in zip(widgets, previous):
+                widget.blockSignals(was_blocked)
+        self._save_environment_settings()
+        self.log.append(
+            "환경 기본값을 복원했습니다. 프로젝트 설정과 bpm.json은 유지됩니다."
+        )
+
+    def _save_window_state(self):
+        self._settings_store.setValue("ui/window_geometry", self.saveGeometry())
+        splitters = self.findChildren(QSplitter)
+        if splitters:
+            self._settings_store.setValue(
+                "ui/main_splitter", splitters[0].saveState()
+            )
+        self._settings_store.setValue(
+            "ui/review_splitter", self.review_splitter.saveState()
+        )
+        self._settings_store.sync()
 
     def edit_selected_lyrics(self):
         selected = self.file_list.selectedItems()
@@ -1048,6 +1219,7 @@ class MainWindow(QMainWindow):
             )
             event.ignore()
             return
+        self._save_window_state()
         super().closeEvent(event)
 
     def add_paths(self, values: list[str]):
@@ -1096,6 +1268,7 @@ class MainWindow(QMainWindow):
             )
             return
 
+        self._save_environment_settings()
         settings = {
             "bpm": self.bpm.value() or None,
             "offset": (
@@ -1283,20 +1456,13 @@ class MainWindow(QMainWindow):
             if analysis.path.exists():
                 self.add_paths([str(analysis.path)])
 
-            self.beats.setValue(output_settings["beats_per_line"])
-            self.group_beats.setCurrentIndex(
-                self.group_beats.findData(output_settings["group_beats"])
-            )
-            self.srt_time_basis.setCurrentIndex(
-                self.srt_time_basis.findData(output_settings["srt_time_basis"])
-            )
+            self._apply_project_output_settings(output_settings)
             self.log.append(f"프로젝트 불러오기 완료: {Path(project_file).name}")
             if warning:
                 self.log.append(f"주의: {warning}")
             loaded += 1
 
         if loaded:
-            self.beats_per_line = self.beats.value()
             self.save_edits_btn.setEnabled(True)
             selected_index = self.result_select.count() - 1
             self.result_select.setCurrentIndex(selected_index)
@@ -1323,14 +1489,7 @@ class MainWindow(QMainWindow):
         self._load_waveform_for_analysis(analysis)
         saved_settings = self.analysis_output_settings.get(id(analysis))
         if saved_settings is not None:
-            self.beats.setValue(saved_settings["beats_per_line"])
-            self.group_beats.setCurrentIndex(
-                self.group_beats.findData(saved_settings.get("group_beats", 4))
-            )
-            self.srt_time_basis.setCurrentIndex(
-                self.srt_time_basis.findData(saved_settings["srt_time_basis"])
-            )
-            self.beats_per_line = saved_settings["beats_per_line"]
+            self._apply_project_output_settings(saved_settings)
         self.beat_table.setRowCount(len(analysis.vocal_flags))
 
         for row, (time_sec, auto_flag, current_flag) in enumerate(zip(
