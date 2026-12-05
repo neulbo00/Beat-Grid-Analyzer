@@ -384,6 +384,8 @@ class LyricsEditorDialog(QDialog):
         text_layout.addWidget(self.refresh_btn)
         self.import_lyrics_btn = QPushButton("기존 가사·싱크 불러오기")
         text_layout.addWidget(self.import_lyrics_btn)
+        self.import_lyrics_btn = QPushButton("기존 가사·싱크 불러오기")
+        text_layout.addWidget(self.import_lyrics_btn)
 
         top.addWidget(video_panel)
         top.addWidget(text_panel)
@@ -464,7 +466,7 @@ class LyricsEditorDialog(QDialog):
             self.time_label, self.video_status, self.tc_monitor_btn,
             self.table, self.auto_link_checkbox, self.seek_line_btn,
             self.set_start_btn, self.set_end_btn, self.refresh_btn,
-            self.status,
+            self.import_lyrics_btn, self.status,
         ):
             widget.installEventFilter(self)
 
@@ -519,7 +521,9 @@ class LyricsEditorDialog(QDialog):
                 payload, json_lines, candidate = self._read_lyrics_json(self.files["json"])
                 if not lines:
                     lines = json_lines
-                if payload.get("media_path") and Path(payload["media_path"]).resolve() != self.analysis.path.resolve():
+                if lines != json_lines:
+                    self.status.setText("가사 TXT와 JSON의 줄 내용이 달라 싱크 시간은 적용하지 않았습니다. 기존 가사 파일을 확인하세요.")
+                elif payload.get("media_path") and Path(payload["media_path"]).resolve() != self.analysis.path.resolve():
                     self.status.setText("다른 원본 미디어에 연결된 싱크 파일입니다. 시간값은 자동 적용하지 않습니다.")
                 else:
                     timings = candidate
