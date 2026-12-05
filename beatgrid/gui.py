@@ -532,13 +532,14 @@ class MainWindow(QMainWindow):
             ("곡 시작 TC (초)", self.bpm_range_start, "곡 길이 (초, 0=파일 끝)", self.bpm_range_duration),
             ("한 줄 표시 칸 수", self.beats, "한 그룹당 원본 박 수", self.group_beats),
             ("보컬 민감도", self.sensitivity, "최소 유지 박 수", self.min_run),
-            ("DF/NDF 판별 불가 시", self.tc_fallback, "", QWidget()),
+            ("DF/NDF 판별 불가 시", self.tc_fallback, None, None),
         ]
         for row, (left_label, left_widget, right_label, right_widget) in enumerate(settings_rows):
             form.addWidget(QLabel(left_label), row, 0)
             form.addWidget(left_widget, row, 1)
-            form.addWidget(QLabel(right_label), row, 2)
-            form.addWidget(right_widget, row, 3)
+            if right_label is not None:
+                form.addWidget(QLabel(right_label), row, 2)
+                form.addWidget(right_widget, row, 3)
         form.setColumnStretch(1, 1)
         form.setColumnStretch(3, 1)
         form.addWidget(QLabel("SRT 시간 기준"), 5, 0)
