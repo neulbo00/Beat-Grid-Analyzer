@@ -123,3 +123,15 @@
   - PROJECT_STATUS: 6318faf03467f89f712b7cce5637ebd73632dd34
 - 최종 재확인: main 브랜치에서 main.py, beatgrid/startup.py, beatgrid/gui.py, run_windows.bat, run_windows.vbs, tests/test_startup.py, tests/__init__.py, README.md, PROJECT_SPEC.md, PROJECT_STATUS.md, WORK_LOG.md를 다시 읽었다. VBS 경로 검사에서 발견한 이중 역슬래시도 단일 경로 구분자로 수정 후 재확인했다.
 - 다음 단계: Windows PC에서 run_windows.vbs를 더블클릭해 콘솔 비표시/로그 생성/정상 종료를 확인한다. 오류 재현은 Python Launcher 부재 또는 의존성 설치 실패 등 비파괴 조건으로 수행하고, 원본 프로젝트/미디어는 변경하지 않는다.
+
+
+## 2026-12-05 | 작업 시작 기록: 가사지 문서 자동화 및 음악 구조 구간 분석 실현 가능성 검토
+
+- 요청: 현재 비트 분석기를 장기적으로 가사지 변환/제작 자동화 도구로 발전시키는 방향을 검토한다. DOCX 가사집을 XLSX로 변환하는 자동화와, 파형/오디오 분석을 통해 INTRO·VERSE·PRE·CHORUS·RAP·BRIDGE·OUTRO 등 음악 구간을 구분하는 기능의 실현 가능성을 확인하고 근거와 설계를 기록한다.
+- 사전 확인: GitHub main의 PROJECT_CHARTER, PROJECT_STATUS, PROJECT_SPEC, AI_WORK_PROTOCOL, WORK_LOG, README 및 관련 beatgrid/lyrics.py, analyzer.py, waveform.py, tests/test_waveform.py를 확인했다. 기존 기능은 박자/BPM 분석, 파형 검수, 가사 TXT/JSON/SRT 싱크 및 영상 번인을 포함한다. 현재 분석 프로젝트 JSON은 BPM/beat_times/보컬 판정/진단/출력 설정을 저장하며 음악 구조 구간 및 가사집 문서 구조는 아직 데이터 계약으로 정의되어 있지 않다.
+- 입력 자료 확인: 제공된 DOCX는 23페이지, 828개 문단, 75개 표로 구성된다. 곡별 가사, INTRO/V1/V2/PRE/S.B/BRG/RAP/OUTRO 등의 섹션, 멤버 파트, 박자표/진행 메모 및 표 형태의 박자 배치가 혼재한다. 제공된 XLSX는 15개 시트이며, 곡별 시트/행 구조, 병합 셀 및 이미지가 포함되어 있다. 두 파일은 텍스트만 단순 복사하는 동일 포맷이 아니므로 변환 규칙/대응 관계를 먼저 정의해야 한다.
+- 핵심 가설 및 제한: 오디오의 반복성·에너지·음색·자기유사도 분석으로 구간 경계 후보와 반복 구조를 제안할 수 있다. 그러나 파형 진폭만으로 구간 이름(VERSE/CHORUS 등)의 의미를 확정할 수 없다. 반복 후렴 후보와 실제 후렴의 의미 라벨은 구분하고, 자동 결과는 검수 가능한 제안으로 취급한다.
+- 설계 방향: 기존 BPM/첫 박/beat_times/Offset/수동 판정/가사 싱크 및 기존 .bga.json 호환을 유지한다. 음악 구조 분석은 별도 모듈·선택적 프로젝트 데이터로 격리하고, 구간은 미디어 시작 기준 초 단위 start/end와 label/source/confidence/review 상태를 갖는 구조를 검토한다. 문서 변환은 DOCX/XLSX 원본을 덮어쓰지 않고 내부 표준 데이터 모델을 거쳐 별도 출력하는 방향을 검토한다.
+- 변경 예정: 우선 검토 문서 docs/LYRIC_DOCUMENT_AUTOMATION_REVIEW.md 신규 작성, PROJECT_STATUS의 후속 로드맵 반영 여부 검토, WORK_LOG 완료 기록. 제품 코드/기존 프로젝트 JSON/출력 포맷은 이번 실현 가능성 검토에서 변경하지 않는다.
+- 위험/회귀 고려: DOCX의 표·병합·텍스트 상자·이미지·페이지 배치, XLSX의 병합 셀/이미지/행 높이/열 너비/인쇄 레이아웃은 변환 손실 위험이 있다. 자동 구간 라벨 오판은 가사 배치 및 후속 편집에 전파될 수 있다. 원본 보존, 변환 미리보기, 불일치 보고, 사용자 확정 단계가 필요하다.
+- 검증 계획: 두 첨부 파일의 구조와 실제 셀/문단 내용을 확인하고, 기존 프로젝트 명세 및 구현과 충돌하는지 검토한다. 이번 작업은 타당성/설계 문서 작성이므로 음악 구조 분류 정확도나 DOCX→XLSX 변환 품질의 제품 테스트는 실행하지 않는다. GitHub 반영 후 신규 문서와 작업 일지를 다시 읽어 확인한다.
