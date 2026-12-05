@@ -15,7 +15,7 @@ Windows용 음원·동영상 BPM 분석 및 가사지 박자표 제작 도구입
 - 사람이 작성한 reference annotation(JSONL)을 이용해 exact BPM 오차와 0.5/1/2배 해석을 분리 평가
 - 박 타임코드와 downbeat 타임코드를 별도로 비교해 precision/recall/F1 및 median absolute error 산출
 - 단일 분석 프로젝트 또는 프로젝트 폴더를 평가하는 별도 CLI 및 Windows 실행 BAT 제공
-- 저장 프로젝트 평가는 현재 최종 `bpm` 기준이며, 원시 `raw_bpm`과 70~180 BPM 보정 전후의 정확도를 따로 비교하는 기능은 아직 없음
+- 저장 프로젝트에 `raw_bpm`이 있으면 최종 `bpm`과 보정 전 `raw_bpm`의 exact/octave-equivalent 정확도를 별도로 평가
 - 2/3/4/8박 묶음의 시작 악센트 대비를 후보별 참고 근거로 표시
 - 평가 도구와 박 위계 값은 진단/오프라인 비교용이며 기존 BPM, 첫 박, 박자 격자 및 출력 데이터를 자동 변경하지 않음
 - 현재 검증은 합성 데이터 중심. 실제 검수 음원 annotation 데이터셋을 이용한 정확도 평가는 후속 작업
