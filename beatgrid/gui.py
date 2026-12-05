@@ -536,6 +536,7 @@ class MainWindow(QMainWindow):
         root.addLayout(toolbar)
 
         splitter = QSplitter(Qt.Horizontal)
+        self.main_splitter = splitter
         self.file_list = QListWidget()
         self.file_list.setSelectionMode(QListWidget.ExtendedSelection)
         splitter.addWidget(self.file_list)
@@ -854,7 +855,7 @@ class MainWindow(QMainWindow):
             self.restoreGeometry(geometry)
         splitter_state = self._settings_store.value("ui/main_splitter")
         if splitter_state:
-            self.findChild(QSplitter).restoreState(splitter_state)
+            self.main_splitter.restoreState(splitter_state)
         review_state = self._settings_store.value("ui/review_splitter")
         if review_state:
             self.review_splitter.restoreState(review_state)
@@ -954,11 +955,9 @@ class MainWindow(QMainWindow):
 
     def _save_window_state(self):
         self._settings_store.setValue("ui/window_geometry", self.saveGeometry())
-        splitters = self.findChildren(QSplitter)
-        if splitters:
-            self._settings_store.setValue(
-                "ui/main_splitter", splitters[0].saveState()
-            )
+        self._settings_store.setValue(
+            "ui/main_splitter", self.main_splitter.saveState()
+        )
         self._settings_store.setValue(
             "ui/review_splitter", self.review_splitter.saveState()
         )
