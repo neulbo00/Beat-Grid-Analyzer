@@ -297,3 +297,40 @@
 - 호환성/회귀 위험: 박자 수와 이전 후보 수가 바뀔 수 있으므로 배열 길이/인덱스/판정 매핑을 함께 갱신해야 한다. 저장 프로젝트에는 기존 필드가 유지되고 새 설정 필드는 선택적으로 읽혀야 한다. 이전 .bga.json은 기본값으로 로드한다. TXT/CSV/SRT, 미리보기, 번인은 갱신된 beat_times/first_beat_index를 통해 재생성되어야 한다. 재계산 중 원본 미디어/프로젝트 파일을 덮어쓰지 않고, 실패 시 기존 Analysis 객체와 출력 파일을 유지해야 한다.
 - 변경 예정: beatgrid/analyzer.py, beatgrid/gui.py, 관련 tests, docs/PROJECT_SPEC.md, docs/PROJECT_STATUS.md, README.md, docs/WORK_LOG.md. 프로젝트 스키마 버전은 불필요한 breaking change 없이 선택 필드로 확장한다.
 - 검증 계획: 기존 프로젝트 구버전 로드, 새 필드 저장/복원, 첫 박 앞/뒤/0초/미디어 길이 경계, BPM 격자 간격, 이전 박자 0/음수 번호, 배열 길이 일치, 수동 판정 보존/새 박 기본 판정, 원본 detected_first_beat 및 영상 TC 불변, TXT/CSV/SRT 기준점 및 프로젝트 재저장 경로를 자동 테스트/정적 검사로 확인한다. Windows GUI 실기동과 실제 영상·음원 분석은 해당 환경이 없어 미검증일 수 있으며 실행 여부를 별도 기록한다.
+
+
+## 2026-12-05 | 작업 완료 기록: 자동 첫 박 타임코드 사후 수정 및 박자 격자 재계산
+
+- 완료 상태: 분석 후 현재 첫 박 시간 직접 수정 UI, 원본 오디오 기반 전체 격자 재계산, 프로젝트 설정 보존, 수동 보컬 판정 매핑, 결과 파일 교체 보호를 코드/테스트/명세/README/상태 문서에 반영했다. GitHub main 재조회로 반영을 확인했다. Python 자동 테스트와 Windows/실제 미디어 검증은 실행하지 못해 미검증이다.
+- 구현 내용:
+  - beatgrid/analyzer.py: Analysis에 sensitivity, min_run, bpm_range_start, bpm_range_duration을 추가하고 프로젝트 JSON에 선택 필드로 저장/복원한다. 과거 프로젝트는 기본값으로 읽으며, 새 설정 값은 범위를 검사한다. 프로젝트 schema_version은 변경하지 않았다.
+  - beatgrid/analyzer.py: reanchor_analysis()를 추가했다. 입력 시간을 검증한 뒤 기존 최종 BPM 및 저장된 분석 설정으로 원본 미디어를 다시 분석해 전체 beat_times, 박별 energies, 자동 판정을 재계산한다. 원본 자동 검출 detected_first_beat, music_start/score, BPM 진단, 영상 FPS/TC 메타데이터는 기존 결과값으로 보존한다.
+  - beatgrid/analyzer.py: 기존 수동 보컬 판정은 현재 첫 박 기준의 박 번호가 같은 새 행에 유지한다. 새로 추가된 박은 새 자동 판정을 사용한다. 타임코드 변화량에 따른 단순 행 이동이나 에너지/판정 배열의 불일치가 생기지 않도록 전체 배열을 함께 재생성한다.
+  - beatgrid/gui.py: 검수 영역에 '현재 첫 박 타임코드 직접 수정' 버튼을 추가했다. 미디어 시작 기준 초 단위로 값을 입력하고, 재계산은 FirstBeatReanchorWorker 백그라운드 스레드에서 실행한다. 재계산 중 결과 선택/수정 저장을 잠시 비활성화하고 진행 표시를 제공한다.
+  - beatgrid/gui.py: TXT/SRT/CSV와 분석 프로젝트를 같은 출력 폴더의 임시 staging 폴더에 먼저 생성한 뒤 교체한다. 파일 교체 중 실패하면 기존 파일 백업을 복원하도록 처리해 재계산/출력 실패가 기존 결과를 부분적으로 덮어쓰는 위험을 줄였다.
+  - tests/test_prebeat_grid.py: 잘못된 첫 박 시간의 조기 거부와, 첫 박 기준 박 번호에 따른 수동 보컬 판정 보존 테스트를 추가했다.
+  - docs/PROJECT_SPEC.md: 사후 첫 박 시간 수정, 원본 검출값/영상 TC 보존, 재계산 및 실패 보호, 과거 프로젝트 기본값 호환을 현행 요구사항으로 기록했다. BPM 변경 편집은 여전히 미구현으로 구분했다.
+  - docs/PROJECT_STATUS.md, README.md, beatgrid/version.py: 기능/미검증 상태 및 사용법을 반영하고 버전을 1.2.0-beta.26으로 갱신했다.
+- 영향 재검증:
+  - 미디어 상대 시간축은 계속 0초 기준이며, 영상 임베디드 TC/DF-NDF는 분석 격자와 별도 메타데이터로 보존한다. 원본 TC를 박자 시간에 더하거나 미디어 시간축을 이동하지 않는다.
+  - 음악 시작 감지값과 자동 검출 첫 박 원본은 수정값으로 덮어쓰지 않는다. 현재 적용 첫 박은 offset/first_beat_index 및 새 beat_times로 표현한다.
+  - BPM 숫자와 raw_bpm 및 진단 결과는 변경하지 않는다. 재계산은 현재 최종 BPM을 고정 사용한다. BPM 자체를 변경하는 기능은 이번 범위에 포함하지 않았다.
+  - 박자 수/이전 후보 수가 바뀔 수 있으므로 beat_times, energies, auto_vocal_flags, vocal_flags를 같은 새 격자 기준으로 다시 만든다. 기존 수동 판정은 같은 박 번호 기준으로 매핑한다.
+  - 기존 .bga.json schema_version과 필수 필드는 유지하고 네 개 분석 설정을 선택 필드로 추가했다. 이전 프로젝트에는 기본값을 적용한다. 원본 미디어를 읽을 수 없으면 재계산을 거부하고 기존 Analysis 객체를 교체하지 않는다.
+  - 출력은 임시 폴더에 모두 준비한 뒤 교체하고, 교체 실패 시 백업을 복원한다. 미리보기/번인은 기존 프로젝트의 beat_times/first_beat_index를 소비하므로 저장된 새 프로젝트를 기준으로 동작하도록 연결했다.
+- 정적 GitHub 확인: 설정 저장/복원 및 과거 프로젝트 기본값, 원본 detected_first_beat/TC 메타데이터 보존, 고정 BPM 재계산, 수동 판정 번호 매핑, GUI 백그라운드 worker, 출력 staging/rollback, 테스트 코드 연결, Spec/Status/README/버전 일치를 소스 문자열로 확인했다. 이 검사는 Python 실행이나 Qt 실행을 대체하지 않는다.
+- 테스트 및 미검증:
+  - 테스트 2개(잘못된 시간값 거부, 수동 판정 번호 매핑)를 추가했으나 이 환경에서 저장소를 체크아웃하거나 Python unittest/pytest를 실행하지 못했다. 새 테스트와 기존 테스트 전체는 미검증이다.
+  - Python 3.13에서 analyzer/gui 구문 컴파일, 프로젝트 JSON 구버전/신버전 왕복, 재계산 성공/실패, 출력 rollback 실행은 미검증이다.
+  - Windows Qt GUI에서 버튼/입력창/백그라운드 worker, 실제 WAV/AAC/영상 재분석, 실제 TC/FPS/DF-NDF 보존, 가사 싱크/미리보기/번인 및 장시간 파일 성능은 미검증이다.
+  - 분석 중 원본 미디어가 바뀌었는지 해시로 대조하는 기능은 이번 범위에 추가하지 않았다. 원본 경로의 미디어가 교체된 상태에서 사용자가 수정을 실행하면 현재 경로의 파일을 다시 분석할 수 있으므로, 파일 변경 경고/해시 대조는 후속 안전 개선 항목이다.
+- 주요 GitHub 커밋:
+  - 작업 시작 기록: 3cf38826f5b9999b4ef2fc39f0b85a3d9c7e2b7b
+  - analyzer 재계산/설정 저장: a8de07f31f1ff2ae4705bafcffc0e0a8cdbf1387; 수동 판정 매핑 보완: 49c31ef4cd11ce0900190d0e7cb85451331068ab, a5a1f842f6fe1f30d6fa10d9de7acba4393c305a; 프로젝트 설정 검증: 91d8feb375bf58a6b266010c148f674db22cdd6b
+  - GUI 입력/worker/설정 보존/문구: c6928c4b2bf80b135bcc4cca6f120866838bc798, 614f45413521fc13ddc43072b980d19b03048b61, d7f338f77eb3818cfbd782399ebbdbf38254fad4, 8e691731c439da88558f57a3bb5e3201dc216001; staging/rollback: 523e1f472bfd17493b3a43e9bf3b72b29c340c2c
+  - 테스트: 94c687ce68ea590b0e501ba36d464293e6661c8d, 9cf7e232f67df9d5329723b2b4bb8840b241c2d9
+  - PROJECT_SPEC: 67e870e6bde733bd3dc0ccb175d31e8271cd7f9d, e1241504081df90198078ed95e92f7392ffedecd
+  - PROJECT_STATUS: d7c18d20c23e69c18d0153d64145f3bbe7a449be, 69efa95d25f7c02247c01a45f8ce31ada5464631
+  - README: fde24e1f5955ec624cb86c7354a06f420538be42, 83983314be3a95f602f5f2d9b32efb31dc7523c9; version: 9eb8fbeb057b3551ef8802d97bdc90b6a617e9e6
+  - 초기 작업 단위 아카이브: 52dc4070c5d9a84eb2cbb7e25a525585fe372ac9; 현재 WORK_LOG 정리: d9e02944230563a0a0ab167a3b29963ed660df1c
+- 다음 검증 단계: (1) Python 3.13에서 새 테스트와 저장소 전체 테스트 실행, (2) 과거 .bga.json 로드 후 사후 수정 및 새 필드 저장/복원, (3) 첫 박을 앞/뒤/0초 근처로 수정해 번호/박 간격/배열 길이 확인, (4) 수동 보컬 판정이 같은 박 번호에 유지되는지 확인, (5) 실제 영상의 임베디드 TC/FPS와 SRT/미리보기/번인 싱크를 확인한다. 원본 파일 변경 감지/확인 절차는 별도 후속 개선으로 남긴다.
