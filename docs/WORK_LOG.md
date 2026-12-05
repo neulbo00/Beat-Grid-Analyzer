@@ -37,6 +37,39 @@
 - 영향 및 검증 계획: 신규 분석의 최소 유지 박 수만 4로 기본화한다. 명시적으로 다른 값을 선택하면 해당 값이 그대로 전달된다. GUI 테마는 번인 진행 창의 표시 계층에 한정한다. 관련 회귀 테스트를 추가하고 정적 구문/대비 검사를 수행한다. Windows Qt 실기동과 실제 번인 화면은 이 환경에서 실행하지 못하면 미검증으로 남긴다.
 
 
+## 2026-12-05 | 작업 완료 기록: 최소 유지 박 수 기본값 및 번인 창 가독성 재보완
+
+- 완료 상태: 신규 분석의 최소 유지 박 수 기본값을 4박으로 변경하고, 번인 진행 창의 내부 스크롤 표시 영역까지 다크 테마 대비를 명시했다. beta.31 및 관련 코드/테스트/명세/README/상태/작업 기록을 GitHub main에 반영했다.
+- 변경:
+  - `beatgrid/gui.py`: 최소 유지 박 수 SpinBox 초기값을 4로 변경.
+  - `beatgrid/analyzer.py`: `Analysis.min_run` 및 `analyze()` 기본 인자를 4로 변경해 GUI 외부 호출도 동일한 신규 기본값을 사용.
+  - `load_analysis_project()`에서 `min_run` 필드가 누락된 구형 프로젝트의 대체값 2는 유지. 기존 저장 데이터의 의미를 조용히 바꾸지 않기 위한 하위 호환 처리다.
+  - `beatgrid/theme.py`: 번인 진행 창의 QAbstractScrollArea 및 QListWidget/QTextEdit viewport, 목록 항목에 배경 #15191f와 밝은 글자 #f4f6fb를 명시하고 선택 항목 대비도 지정.
+  - `tests/test_minimum_run_default.py` 신규 추가: GUI/Analysis/analyze() 신규 기본값이 4인지 AST 기반 회귀 검사.
+  - `tests/test_burn_dialog_theme.py`: 내부 viewport 및 목록 항목 스타일 적용 여부 검사 추가.
+  - `docs/PROJECT_SPEC.md`, README, PROJECT_STATUS, 버전을 beta.31로 갱신.
+- 영향/회귀 검토:
+  - 신규 분석에서만 기본 최소 유지 박 수가 2→4로 변경된다. 사용자가 GUI에서 직접 다른 값을 고르면 기존처럼 Worker를 통해 해당 값이 분석 엔진에 전달된다.
+  - 과거 .bga.json에 저장된 min_run 값과 필드 누락 구 프로젝트의 기본 대체값 2는 유지한다. 프로젝트 로드/재출력에서 과거 데이터가 새 기본값으로 변형되지 않는다.
+  - 최소 유지 박 수는 보컬/반주 연속 구간의 smoothing에 사용된다. 4로 높이면 1~3박 길이의 짧은 구간이 더 많이 정리될 수 있으므로, 보컬 판정 결과의 실제 변화는 사용자 음원으로 검수해야 한다. BPM/beat_times/Offset/첫 박 및 타임코드 계산은 변경하지 않았다.
+  - 번인 창 변경은 Qt 표시 스타일만 다루며 QThread, 작업 큐, 진행률 신호, FFmpeg 명령, SRT/ASS 자막 렌더링 및 출력 데이터에는 영향이 없다.
+- 검증:
+  - GitHub main에서 관련 소스와 기존 테마 적용 경로를 정적으로 확인했다. BurnBatchDialog가 BURN_DIALOG_STYLESHEET를 직접 적용하는 구조는 유지하고, viewport 스타일 선언을 추가했다.
+  - 회귀 테스트를 추가/수정했으나 이 세션에서 저장소 체크아웃 및 Python/pytest 실행을 하지 않았다. 따라서 자동 테스트는 미실행/미검증이다.
+  - Windows 10/11 Qt GUI의 실제 번인 진행 창 표시, OS/DPI별 viewport 스타일 적용, 실제 음원에서 최소 유지 4박의 보컬 판정 영향 및 최종 번인 출력은 미검증이다.
+- 주요 커밋:
+  - 작업 시작 기록: 1697a2e51f0119489d8eb2a44d76a148e66c8d37
+  - GUI 기본값: f1bbe84ad8ac43e98afa6236c626d63a010245e1
+  - 분석 모델/엔진 기본값: f629d6c670e76a8c002bfb823991bb771237ddde
+  - 번인 viewport 테마: 0bb88975124bd084fefdd2d24755d3b139eef6a7
+  - 버전 beta.31: d297f95274d082f098c81650dcdd157a7fa84f24
+  - 테마 회귀 테스트: 6d002df34ac9f56f526fbacab22fc1ac4c7e40e1
+  - 최소 유지 박 수 회귀 테스트: 39633e87a9d82df136fa6ac8da6e8f975ed36baa
+  - PROJECT_SPEC: 42aa2700d49768063b631b8205d51bac5953a246
+  - README: a6995513b5a5d5e9ac7ce91e4a309a164b7cd0ab
+  - PROJECT_STATUS: 458836b5e183d8511913fed1e52c0f7b5b32dc52
+- 최종 확인: 수정 파일을 GitHub main에서 다시 읽어 코드/테스트/명세/README/상태/버전/작업 기록의 반영 여부를 확인한다. 사용자 PC의 Windows GUI 및 미디어 실기동 확인은 다음 단계다.
+
 ## 2026-12-05 | 작업 완료 기록: 번인 진행 창 가독성 테마 통일
 
 - 완료 상태: 복수 파일 번인 진행 창에 다른 편집·미리보기 창과 같은 다크 테마를 적용하고, 목록/로그/진행률 막대/버튼의 색상을 명시했다. 코드/테스트/명세/README/상태/작업 기록을 GitHub main에 반영했다.
