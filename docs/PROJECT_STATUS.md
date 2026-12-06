@@ -127,3 +127,5 @@ Windows 데스크톱 분석기에서 음원/영상의 BPM과 실제 박 시점�
 - 개인정보 최소화: 원본 경로/파일명/미디어 내용은 기록하지 않는다. source_key는 로컬 경로+파일 메타데이터 해시이며 콘텐츠 해시가 아니므로 파일 이동/복사 시 동일 파일을 확정 식별하지 못한다.
 - 테스트 코드: tests/test_review_dataset.py 추가. 실행 여부: 미실행. Python 3.13 전체 테스트 및 Windows GUI 실기동도 미검증.
 - 범위 제한: 현재는 correction event 수집 기반만 반영. 자동 reference 승격/평가 연결/관리 UI/라이브 전체 파일 청크 분석/음악 구간 탐지/tempo map은 미구현.
+
+- beta.38 최종 코드/테스트/문서 커밋은 WORK_LOG의 2026-12-07 완료 기록에 파일별 SHA로 기록했다. 이번 재조회 시점의 main HEAD: 1557787f7aeca6a601ebee1defc6b6143f6764c3.
