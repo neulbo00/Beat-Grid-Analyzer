@@ -132,6 +132,8 @@ def record_vocal_changes(
     final_flags = list(analysis.vocal_flags)
     if len(previous_flags) != len(final_flags):
         raise ValueError("previous and final vocal label counts do not match")
+    if len(analysis.auto_vocal_flags) != len(final_flags):
+        raise ValueError("automatic and final vocal label counts do not match")
     changes = [
         {
             "beat_index": index,
@@ -145,8 +147,6 @@ def record_vocal_changes(
     ]
     if not changes:
         return None
-    if len(analysis.auto_vocal_flags) != len(final_flags):
-        raise ValueError("automatic and final vocal label counts do not match")
     event = _base_event(analysis, "vocal_labels_changed", app_version)
     event["corrections"] = changes
     return append_review_event(event, dataset_path)
