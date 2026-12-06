@@ -404,7 +404,8 @@ Beat-Grid-Analyzer/
 │  ├─ BPM_GROUND_TRUTH_EVALUATION.md
 │  ├─ BPM_VALIDATION_REVIEW.md
 │  ├─ WAVEFORM_DESIGN_REVIEW.md
-│  └─ VOCAL_DETECTION_REVIEW.md
+│  ├─ VOCAL_DETECTION_REVIEW.md
+│  └─ LIVE_AUDIO_AND_LEARNING_DESIGN.md
 ├─ tests/
 │  ├─ test_bpm_evaluation.py
 │  ├─ test_review_dataset.py
@@ -428,8 +429,8 @@ Beat-Grid-Analyzer/
 
 현재 구현 기능과 구분되는 장기 확장 설계로 다음 항목을 검토·설계하고 있습니다.
 
-- 평소 분석 및 첫 박/박별 결과를 수정하는 과정에서 검수 데이터를 로컬에 자동 축적하고, 분석 결과를 반복 평가하는 기능
+- 첫 박 재지정/박별 보컬 수정 이벤트를 로컬에 자동 축적하는 기반은 beta.38에 반영했다. 축적 데이터의 자동 평가 연결과 파라미터 최적화는 후속 기능이다.
 - 1~3시간 라이브 파일을 청크 단위로 분석해 음악 구간 후보를 목록화하고 각 구간을 개별 검수하는 기능
 - 한 곡 안의 템포 변화 후보와 구간별 BPM(tempo map)을 분석하는 기능
 
-위 기능은 아직 구현 완료된 기능이 아닙니다. 사용자 작업을 늘리지 않고 기존 단일 곡 분석/출력과 호환되도록 단계적으로 개발할 계획입니다. 상세 기준은 [라이브 전체 분석 및 자동 개선 데이터 설계](docs/LIVE_AUDIO_AND_LEARNING_DESIGN.md)를 참고하세요.
+라이브 전체 구간 탐지와 tempo map, 자동 평가/개선은 아직 구현되지 않았습니다. beta.38의 검수 이벤트 수집 코드도 자동 테스트 실행 및 Windows 실기동 검증이 남아 있습니다. 사용자 작업을 늘리지 않고 기존 단일 곡 분석/출력과 호환되도록 단계적으로 개발합니다. 상세 기준은 [라이브 전체 분석 및 자동 개선 데이터 설계](docs/LIVE_AUDIO_AND_LEARNING_DESIGN.md)를 참고하세요.
