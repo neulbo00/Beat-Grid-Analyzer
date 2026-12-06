@@ -38,7 +38,7 @@ def source_key_for_path(source_path: str | Path) -> tuple[str, dict]:
     path = Path(source_path).expanduser()
     try:
         resolved = str(path.resolve())
-    except OSError:
+    except (OSError, RuntimeError):
         resolved = str(path.absolute())
     metadata = {"size_bytes": None, "mtime_ns": None}
     try:
@@ -134,6 +134,8 @@ def record_vocal_changes(
         raise ValueError("previous and final vocal label counts do not match")
     if len(analysis.auto_vocal_flags) != len(final_flags):
         raise ValueError("automatic and final vocal label counts do not match")
+    if len(analysis.beat_times) != len(final_flags):
+        raise ValueError("beat-time and vocal label counts do not match")
     changes = [
         {
             "beat_index": index,
