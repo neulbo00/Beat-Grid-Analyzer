@@ -53,6 +53,7 @@ from .user_settings import (
     DEFAULT_USER_SETTINGS, SETTINGS_ORGANIZATION, SETTINGS_APPLICATION,
     load_user_settings, save_user_settings,
 )
+from .review_dataset import record_first_beat_change, record_vocal_changes
 
 
 class PersistentLogTextEdit(QTextEdit):
@@ -1637,12 +1638,25 @@ class MainWindow(QMainWindow):
 
         # Keep every original beat and its analysis arrays.
         # Only move the numbering anchor; preceding beats become negative/zero.
+        previous_vocal_flags = list(analysis.vocal_flags)
         for table_row in range(self.beat_table.rowCount()):
             choice = self.beat_table.cellWidget(table_row, 3)
             if choice is not None:
                 analysis.vocal_flags[table_row] = choice.currentIndex() == 1
 
         selected_beat_time = analysis.beat_times[row]
+        previous_first_beat_index = analysis.first_beat_index
+        if previous_first_beat_index != row:
+            try:
+                record_first_beat_change(
+                    analysis, previous_first_beat_index, row, VERSION
+                )
+            except Exception as error:
+                self.log.append(f"검수 데이터 기록 경고(첫 박): {error}")
+        try:
+            record_vocal_changes(analysis, previous_vocal_flags, VERSION)
+        except Exception as error:
+            self.log.append(f"검수 데이터 기록 경고(보컬): {error}")
         analysis.first_beat_index = row
 
         output_dir = self._output_dir_for(analysis)
@@ -1693,9 +1707,15 @@ class MainWindow(QMainWindow):
             return
 
         analysis = successful[index][0]
+        previous_vocal_flags = list(analysis.vocal_flags)
         for row in range(self.beat_table.rowCount()):
             choice = self.beat_table.cellWidget(row, 3)
             analysis.vocal_flags[row] = choice.currentIndex() == 1
+
+        try:
+            record_vocal_changes(analysis, previous_vocal_flags, VERSION)
+        except Exception as error:
+            self.log.append(f"검수 데이터 기록 경고(보컬): {error}")
 
         output_dir = self._output_dir_for(analysis)
         output_settings = self._current_output_settings()
