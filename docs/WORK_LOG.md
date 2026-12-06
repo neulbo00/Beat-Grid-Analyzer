@@ -151,3 +151,23 @@
 - 영향/남은 위험: BPM, Offset, beat_times, 첫 박, 파형 캐시, 프로젝트 JSON, TXT/SRT/CSV에는 변경을 가하지 않는다. 실제 Windows 환경에서 드래그 임계값(6px)과 휠 방향/감도를 확인할 필요가 있다.
 - 주요 커밋: waveform_widget.py 최종 `cb0ac79438e1a0c04b4f7eea4372efea22f4fd72`; tests/test_waveform_controls.py `d93563511862b6aa6d7d3c875abab47208d7d7bc`; PROJECT_SPEC `576da1cc1d2c44d1575b9736ed4748f47c869a87`; PROJECT_STATUS 최종 `a89ac36457913f931d7a2da23f73506e1003a2a2`; README `e117cdeb9783e3dacd660db9cbaff2da7a9fb026`; WAVEFORM_DESIGN_REVIEW 최종 `efc7d8ac27921ff0f063ef35ba93618314a69e6a`; version.py `10ff2c52c140041291a0abbbd3f7e0009d5ba029`.
 - 다음 단계: 사용자의 Windows 환경에서 beta.37을 동기화해 확대 후 (1) 하단 스크롤바 드래그, (2) 파형 좌클릭 드래그, (3) Shift+휠/수평 휠, (4) 짧은 클릭 박 선택을 각각 확인한다. 하나라도 반응하지 않으면 application.log와 함께 이벤트 경로를 재검토한다.
+
+## 2026-12-07 | 작업 시작 및 설계 반영: 자동 검수 데이터·라이브 전체 분석 확장
+
+- 요청: 기존 첫 박 수동 수정 결과를 자동으로 축적해 분석기 개선에 활용하고, 개별 클립이 아닌 장시간 라이브 전체 파일에서 음악 구간을 찾아 각 구간의 비트를 분석하며 곡 내부 템포 변화도 탐지할 수 있도록 설계하고 진행한다. 사용자가 별도 데이터 파일을 만들거나 매번 자료를 전달하는 흐름은 허용하지 않는다.
+- 사전 확인: GitHub 기본 브랜치 main의 docs/PROJECT_CHARTER.md, docs/PROJECT_SPEC.md, docs/PROJECT_STATUS.md, docs/WORK_LOG.md, docs/AI_WORK_PROTOCOL.md, README.md, beatgrid/analyzer.py, beatgrid/gui.py, beatgrid/bpm_evaluation.py, tests/test_bpm_evaluation.py 및 저장소 트리를 확인했다.
+- 현재 저장 구조 확인:
+  - Analysis 및 .bga.json은 raw_bpm/bpm, music_start, detected_first_beat, first_beat_index, beat_times, vocal_flags, auto_vocal_flags 등을 보존한다.
+  - 최초 자동 첫 박과 현재 최종 첫 박은 일부 비교 가능하나, 여러 차례 수정한 이벤트 이력은 저장하지 않는다.
+  - 기존 평가 모듈은 BPM/beat/downbeat reference 비교 기반이 있으나 사용자 수정 이벤트를 자동 수집하는 저장소와 연결되어 있지 않다.
+  - 현재 분석 오디오 로딩은 파일 전체를 읽는 경로이므로 3시간 라이브 분석에는 청크 디코딩/특징 처리 구조가 선행되어야 한다.
+  - 음악 시작 후보 감지는 있으나 라이브 전체 다중 구간, 곡 경계 후보 및 tempo map 관리 기능은 없다.
+- 설계 결정:
+  - 사용자 작업 흐름은 기존처럼 분석·검수·저장으로 유지하고 검수 데이터는 로컬에서 자동 수집한다. 원본 미디어는 자동 업로드하지 않는다.
+  - 최초 자동값, 최종 사용자 값, 중간 수정 이벤트를 분리한다. 데이터셋 기록 실패는 기존 프로젝트 저장/출력 실패로 전파하지 않는다.
+  - 음악 존재 구간과 곡 경계, 곡 내부 템포 변화는 별도 계층으로 탐지한다. 연속 메들리/무음 없는 전환은 음악 감지만으로 곡 경계를 확정할 수 없으므로 후보 및 사용자 검수 방식으로 설계한다.
+  - 라이브 세션은 기존 단일 곡 .bga.json과 별도 프로젝트 모델을 사용하며 모든 beat timestamp는 원본 미디어 시작 기준 상대시간을 유지한다.
+  - 곡 내부 템포 변화는 우선 구간별 BPM tempo map 후보로 분석하고, 기존 운영 grid/수동 수정은 shadow 검증 및 사용자 확인 없이 변경하지 않는다.
+- 상세 설계: docs/LIVE_AUDIO_AND_LEARNING_DESIGN.md 신규 작성. PROJECT_SPEC, PROJECT_STATUS, README에 향후 확장 범위와 미구현 상태를 기록했다. Charter 원칙과 충돌하지 않으므로 Charter 자체는 변경하지 않았다.
+- 이번 단계의 완료 범위: GitHub 문서 설계 반영. 기능 코드, 자동 테스트, 실제 3시간 파일, 음악 경계/tempo map, Windows GUI 검증은 아직 수행하지 않았다.
+- 다음 단계: 첫 박 재지정과 박별 보컬 수정 경로를 추적해 사용자 작업을 늘리지 않는 로컬 검수 이벤트 수집을 구현한다. 저장소는 append-safe/중복 방지/복구 가능/개인정보 최소화로 설계하고, 기존 .bga.json 하위 호환과 데이터 저장 실패 격리를 우선 테스트한다.
