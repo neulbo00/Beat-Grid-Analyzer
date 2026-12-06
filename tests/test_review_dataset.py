@@ -82,7 +82,7 @@ class ReviewDatasetTests(unittest.TestCase):
         self.assertEqual(events[0]["event_type"], "vocal_labels_changed")
         self.assertEqual(
             [item["beat_index"] for item in events[0]["corrections"]],
-            [3],
+            [1, 3],
         )
         self.assertFalse(events[0]["corrections"][0]["previous"])
         self.assertTrue(events[0]["corrections"][0]["final"])
