@@ -184,3 +184,5 @@
 - 검증: GitHub에 코드/테스트/문서를 반영하고 관련 파일을 재조회했다. Python 자동 테스트는 실행하지 않았다. 따라서 테스트 통과가 아니다. Python 3.13 환경, Windows GUI, LocalAppData 실제 쓰기 권한/경로, 연속 수정 후 JSONL 복원, 기존 프로젝트/출력 회귀는 미검증이다.
 - 한계: source_key는 경로와 파일 크기/수정시각의 해시이며 실제 미디어 콘텐츠 해시가 아니다. 미디어 이동/복사 시 새 key가 생성될 수 있다. 데이터셋을 평가 CLI와 연결하거나 자동으로 정답 데이터로 승격하는 기능은 아직 없다.
 - 다음 단계: 로컬 데이터셋 읽기/검증/복구 및 기존 .bga.json과의 매칭을 구현하고, 최초 자동값/최종값과 수정 이벤트를 평가용 레코드로 만드는 절차를 추가한다. 이후 별도 브랜치/모듈로 장시간 청크 처리 기반을 구축한다.
+
+- GitHub 반영 파일별 최종 커밋: review_dataset.py 1557787f7aeca6a601ebee1defc6b6143f6764c3; gui.py 3eda1ce87d63b7c5722a65ac143cbfab0af8156c; tests/test_review_dataset.py 059cc26e5ae06cc405b7b8e24d96122637f2f255; version.py 3ccd0f816d83a50262dde5c5f4d81a305a27f0ae; README.md 1e55c111586fa8c368dbccb810558bb5f4380ad6; LIVE_AUDIO_AND_LEARNING_DESIGN.md cc075a867d4301bb551b2ff3791c3e91a160ab99; PROJECT_SPEC.md 2bff7e48f9a36111579cb3e6f74cb593bfa53673; PROJECT_STATUS.md a16f40cd275f5555acd985490a2d4526eeb8886a. WORK_LOG 최종 반영 후 main 재조회로 확인한다.
