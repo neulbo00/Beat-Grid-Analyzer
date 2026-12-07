@@ -1,3 +1,41 @@
+## 2026-12-07 | 작업 완료 기록: FFmpeg/FFprobe 경로 자동 탐색 개선
+
+- 완료 상태: 공통 실행 파일 탐색기와 분석/번인 연결, 테스트 코드 및 문서 반영을 GitHub main에 완료했다.
+- 원인 확인: 사용자 PC의 `where.exe ffmpeg` / `where.exe ffprobe`는 미발견이었고, 일반 경로에도 없었다. 실제 실행 파일은 `%USERPROFILE%\\OneDrive\\Documents\\MediaConverter\\ffmpeg-2026-11-02-git-b034eb5e7e-full_build\\bin`에 있었으며 사용자 제공 버전 출력으로 ffmpeg와 ffprobe 모두 정상 실행(FFmpeg 종료 코드 0)을 확인했다. PATH 미등록이 기존 탐색 실패의 직접 원인이었다.
+- 변경 파일:
+  - `beatgrid/ffmpeg_utils.py` 신규: 명시 환경 변수 경로 → PATH → 제한된 일반 경로/OneDrive Documents MediaConverter의 버전별 FFmpeg 폴더 탐색.
+  - `beatgrid/analyzer.py`: AAC/영상 오디오 추출 및 ffprobe 메타데이터 판독에 공통 resolver 적용, 미발견 안내 보강.
+  - `beatgrid/subtitle_burner.py`: FFmpeg 번인 및 FFprobe duration/출력 검증에 공통 resolver 적용.
+  - `tests/test_ffmpeg_utils.py` 신규: 경로 우선순위, 파일/폴더 환경 변수, OneDrive 버전 폴더, 미발견, 잘못된 이름 테스트.
+  - `docs/PROJECT_SPEC.md`, `docs/PROJECT_STATUS.md`, `README.md`에 탐색 정책 및 사용법 반영.
+- 비변경 범위: BPM/beat_times/첫 박/보컬 판정, 미디어 시간축, FFmpeg 변환/인코딩 옵션, 취소·타임아웃·무콘솔 처리, 출력 포맷은 변경하지 않았다.
+- 검증:
+  - GitHub 파일을 사전 조회해 기존 설계와 관련 구현을 확인했다.
+  - 사용자 제공 PowerShell 결과로 설치 파일 존재 및 ffmpeg/ffprobe 실행을 확인했다.
+  - resolver 테스트 코드를 추가했으나 자동 테스트는 이 작업 환경에서 실행하지 않았다. 따라서 테스트 결과는 미검증이다.
+  - Windows GUI 실행, OneDrive 경로 자동 탐색의 실제 실행, DAY2_M04_RUDE.mp4 분석, 실제 MP4 번인은 미검증이며 사용자 PC에서 확인이 필요하다.
+- 남은 확인: GitHub main에서 모든 변경 파일을 재조회하고 커밋 반영을 확인한다. 사용자는 동기화 후 분석기를 재실행해 DAY2_M04_RUDE.mp4 분석을 확인한다.
+- GitHub 커밋: 시작 기록 `81f9ddd582abeb144a9caf8cbc8a313c00f17793`; resolver `c12fde2299c05138b18d045274d26ab0a79194c1`; 테스트 `b5866822c0f59ee42999073c2eb5801aa5eddcf0`; analyzer `ec385189e9d19d8259cc9dad2a1e47eb0ac3291d`; subtitle burner `e20c55145c1fc91d674f7e22d77bc55df9d7d25a`.
+
+## 2026-12-07 | 작업 완료 기록: FFmpeg/FFprobe 경로 자동 탐색 개선
+
+- 완료 상태: 공통 실행 파일 탐색기와 분석/번인 연결, 테스트 코드 및 문서 반영을 GitHub main에 완료했다.
+- 원인 확인: 사용자 PC의 `where.exe ffmpeg` / `where.exe ffprobe`는 미발견이었고, 일반 경로에도 없었다. 실제 실행 파일은 `%USERPROFILE%\\OneDrive\\Documents\\MediaConverter\\ffmpeg-2026-11-02-git-b034eb5e7e-full_build\\bin`에 있었으며 사용자 제공 버전 출력으로 ffmpeg와 ffprobe 모두 정상 실행(FFmpeg 종료 코드 0)을 확인했다. PATH 미등록이 기존 탐색 실패의 직접 원인이었다.
+- 변경 파일:
+  - `beatgrid/ffmpeg_utils.py` 신규: 명시 환경 변수 경로 → PATH → 제한된 일반 경로/OneDrive Documents MediaConverter의 버전별 FFmpeg 폴더 탐색.
+  - `beatgrid/analyzer.py`: AAC/영상 오디오 추출 및 ffprobe 메타데이터 판독에 공통 resolver 적용, 미발견 안내 보강.
+  - `beatgrid/subtitle_burner.py`: FFmpeg 번인 및 FFprobe duration/출력 검증에 공통 resolver 적용.
+  - `tests/test_ffmpeg_utils.py` 신규: 경로 우선순위, 파일/폴더 환경 변수, OneDrive 버전 폴더, 미발견, 잘못된 이름 테스트.
+  - `docs/PROJECT_SPEC.md`, `docs/PROJECT_STATUS.md`, `README.md`에 탐색 정책 및 사용법 반영.
+- 비변경 범위: BPM/beat_times/첫 박/보컬 판정, 미디어 시간축, FFmpeg 변환/인코딩 옵션, 취소·타임아웃·무콘솔 처리, 출력 포맷은 변경하지 않았다.
+- 검증:
+  - GitHub 파일을 사전 조회해 기존 설계와 관련 구현을 확인했다.
+  - 사용자 제공 PowerShell 결과로 설치 파일 존재 및 ffmpeg/ffprobe 실행을 확인했다.
+  - resolver 테스트 코드를 추가했으나 자동 테스트는 이 작업 환경에서 실행하지 않았다. 따라서 테스트 결과는 미검증이다.
+  - Windows GUI 실행, OneDrive 경로 자동 탐색의 실제 실행, DAY2_M04_RUDE.mp4 분석, 실제 MP4 번인은 미검증이며 사용자 PC에서 확인이 필요하다.
+- 남은 확인: GitHub main에서 모든 변경 파일을 재조회하고 커밋 반영을 확인한다. 사용자는 동기화 후 분석기를 재실행해 DAY2_M04_RUDE.mp4 분석을 확인한다.
+- GitHub 커밋: 시작 기록 `81f9ddd582abeb144a9caf8cbc8a313c00f17793`; resolver `c12fde2299c05138b18d045274d26ab0a79194c1`; 테스트 `b5866822c0f59ee42999073c2eb5801aa5eddcf0`; analyzer `ec385189e9d19d8259cc9dad2a1e47eb0ac3291d`; subtitle burner `e20c55145c1fc91d674f7e22d77bc55df9d7d25a`.
+
 ## 2026-12-07 | 작업 시작 기록: FFmpeg/FFprobe 경로 자동 탐색 개선
 
 - 요청 및 목표: 회사 PC에서 AAC/동영상 분석이 FFmpeg 미탐지로 실패한 원인을 확인했다. FFmpeg/FFprobe 실행 파일은 OneDrive 문서의 MediaConverter 하위 폴더에 존재하고 두 실행 파일 모두 정상 실행되지만 PATH에는 등록되지 않았다. PATH 등록 여부에 관계없이 분석기에서 설치된 실행 파일을 탐색하도록 개선한다.
