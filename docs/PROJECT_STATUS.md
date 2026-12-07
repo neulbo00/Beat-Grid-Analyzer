@@ -129,3 +129,13 @@ Windows 데스크톱 분석기에서 음원/영상의 BPM과 실제 박 시점�
 - 범위 제한: 현재는 correction event 수집 기반만 반영. 자동 reference 승격/평가 연결/관리 UI/라이브 전체 파일 청크 분석/음악 구간 탐지/tempo map은 미구현.
 
 - beta.38 최종 코드/테스트/문서 커밋은 WORK_LOG의 2026-12-07 완료 기록에 파일별 SHA로 기록했다. 이번 재조회 시점의 main HEAD: 1557787f7aeca6a601ebee1defc6b6143f6764c3.
+
+
+## 2026-12-07 | FFmpeg/FFprobe 경로 자동 탐색 개선
+
+- 회사 PC에서 FFmpeg/FFprobe가 PATH에 없지만 OneDrive/Documents/MediaConverter의 버전 폴더 안에 존재하고 양쪽 실행 파일이 정상 실행됨을 사용자 PowerShell 결과로 확인했다.
+- 기존 구현은 analyzer.py와 subtitle_burner.py에서 `shutil.which`만 사용해 PATH 외부 설치본을 찾지 못했다.
+- 공통 resolver `beatgrid/ffmpeg_utils.py`를 추가했다. 명시 경로 환경 변수, PATH, 제한된 일반 설치 위치 및 OneDrive/Documents/MediaConverter의 버전 폴더 순으로 찾는다.
+- AAC/영상 오디오 추출, 영상 FFprobe 메타데이터 판독, 최종 MP4 번인에서 공통 resolver를 사용한다.
+- 테스트 코드 추가: 환경 변수의 파일/폴더 지정, PATH 우선, OneDrive 버전 폴더, 미발견, 미지원 실행 파일명을 다룬다.
+- 코드/테스트/문서의 GitHub 반영은 완료했으나 테스트 실행 및 Windows 실기동은 아직 하지 않았다. 사용자 PC의 실제 DAY2_M04_RUDE.mp4 분석과 번인 연동은 미검증이다.
