@@ -17,6 +17,7 @@ import numpy as np
 
 from .waveform import save_waveform_cache
 from .process_utils import no_console_kwargs
+from .ffmpeg_utils import resolve_ffmpeg_binary
 from .bpm_validation import BpmValidationCancelled, analyze_multiband_bpm_candidates
 
 SR = 22050
@@ -447,7 +448,7 @@ def _load_audio(path: Path, cancel_check=None) -> tuple[np.ndarray, int, Path | 
         _check_cancel(cancel_check)
         return y, sr, None
 
-    ffmpeg = shutil.which("ffmpeg")
+    ffmpeg = resolve_ffmpeg_binary("ffmpeg")
     if not ffmpeg:
         raise RuntimeError(
             "AAC 및 동영상 분석에는 FFmpeg가 필요합니다. README의 설치 방법을 확인하세요."
@@ -519,7 +520,7 @@ def probe_video_timing(path: Path, fallback_mode: str = "DF") -> dict:
     if path.suffix.lower() not in VIDEO_EXTS:
         return result
 
-    ffprobe = shutil.which("ffprobe")
+    ffprobe = resolve_ffmpeg_binary("ffprobe")
     if not ffprobe:
         result["timecode_source"] = "ffprobe 없음"
         if fallback_mode in {"DF", "NDF"}:
