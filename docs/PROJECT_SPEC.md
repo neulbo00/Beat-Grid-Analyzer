@@ -9,6 +9,7 @@
 - 운영체제: Windows 10/11 64-bit
 - 최소 Python 버전: **Python 3.13 64-bit 이상**
 - Python 3.14 등 상위 버전도 정책상 허용 대상으로 본다. 단, 버전별 의존성 설치, GUI 실행, FFmpeg 연동 및 실제 미디어 분석은 별도 호환성 검증이 필요하다.
+- FFmpeg/FFprobe 실행 파일은 `BGA_FFMPEG_PATH` / `BGA_FFPROBE_PATH`(실행 파일 또는 bin 폴더), 일반 `FFMPEG_BINARY` / `FFPROBE_BINARY`, PATH 순으로 탐색한다. 환경 변수와 PATH에서 찾지 못하면 사용자 OneDrive/Documents 또는 Documents의 `MediaConverter/ffmpeg*/bin` 및 제한된 일반 설치 경로를 탐색한다. 전체 디스크 검색은 하지 않는다. 분석/번인에서 공통 resolver를 사용하며 기존 무콘솔·취소·오류 처리 계약을 유지한다.
 - Windows 실행 스크립트(`run_windows.bat`)는 Python Launcher의 `py -3`으로 설치된 최신 Python 3 런타임을 선택한 뒤 Python 3.13 이상 및 64-bit 여부를 검사한다. 조건에 맞지 않으면 실행을 중단한다.
 - 기본 실행 진입점(`run_windows.vbs`)은 준비 과정과 GUI를 콘솔 없이 실행한다. GUI에서 분석/번인 작업을 위해 생성하는 FFmpeg/FFprobe 자식 프로세스에도 Windows `CREATE_NO_WINDOW` 옵션을 적용해 별도 콘솔 창이 나타나지 않게 한다. 이 옵션은 Windows에서만 적용하고 다른 운영체제에서는 기존 subprocess 동작을 유지한다. 표준 출력/오류 캡처, FFmpeg 진행률 전달, 취소/타임아웃 및 로그 기록은 유지한다.
 - 기존 프로젝트 가상환경(`.venv`)도 동일한 최소 버전 및 64-bit 조건을 검사하며, 조건에 맞지 않거나 손상된 경우 재생성한다. 새 가상환경 생성에도 `py -3`을 사용한다.
