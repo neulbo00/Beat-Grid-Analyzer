@@ -13,6 +13,7 @@ from .burn_control import BurnControl, BurnCancelled
 
 from .lyrics import LYRIC_FONT_FAMILY, lyrics_file_paths
 from .process_utils import no_console_kwargs
+from .ffmpeg_utils import resolve_ffmpeg_binary
 
 VIDEO_EXTS = {
     ".mp4", ".mov", ".mkv", ".avi", ".m4v", ".mxf",
@@ -156,12 +157,12 @@ def burn_subtitles(
             f"저장된 분석 프로젝트를 찾을 수 없습니다: {project_file}"
         )
 
-    ffmpeg = shutil.which("ffmpeg")
+    ffmpeg = resolve_ffmpeg_binary("ffmpeg")
     if not ffmpeg:
         raise RuntimeError(
             "FFmpeg를 찾을 수 없습니다. FFmpeg를 설치하고 PATH에 등록하세요."
         )
-    ffprobe = shutil.which("ffprobe")
+    ffprobe = resolve_ffmpeg_binary("ffprobe")
     duration = _probe_duration(ffprobe, source) if ffprobe else None
 
     output_dir = source.parent / "BURN"
