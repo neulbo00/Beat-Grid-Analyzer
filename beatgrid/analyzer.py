@@ -6,7 +6,6 @@ import math
 import os
 import re
 from fractions import Fraction
-import shutil
 import subprocess
 import tempfile
 from dataclasses import dataclass
@@ -451,7 +450,7 @@ def _load_audio(path: Path, cancel_check=None) -> tuple[np.ndarray, int, Path | 
     ffmpeg = resolve_ffmpeg_binary("ffmpeg")
     if not ffmpeg:
         raise RuntimeError(
-            "AAC 및 동영상 분석에는 FFmpeg가 필요합니다. README의 설치 방법을 확인하세요."
+            "AAC 및 동영상 분석에는 FFmpeg가 필요합니다. FFmpeg 설치 후 PATH 등록 또는 BGA_FFMPEG_PATH 환경 변수 지정을 확인하세요."
         )
 
     temporary = tempfile.NamedTemporaryFile(suffix=".wav", delete=False)
