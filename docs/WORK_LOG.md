@@ -1,3 +1,13 @@
+## 2026-12-07 | 작업 시작 기록: FFmpeg/FFprobe 경로 자동 탐색 개선
+
+- 요청 및 목표: 회사 PC에서 AAC/동영상 분석이 FFmpeg 미탐지로 실패한 원인을 확인했다. FFmpeg/FFprobe 실행 파일은 OneDrive 문서의 MediaConverter 하위 폴더에 존재하고 두 실행 파일 모두 정상 실행되지만 PATH에는 등록되지 않았다. PATH 등록 여부에 관계없이 분석기에서 설치된 실행 파일을 탐색하도록 개선한다.
+- 기준 브랜치: main. 사전 확인: `docs/WORK_LOG.md`, `docs/PROJECT_SPEC.md`, `docs/AI_WORK_PROTOCOL.md`, `docs/PROJECT_STATUS.md`, `README.md`, `beatgrid/analyzer.py`, `beatgrid/subtitle_burner.py`, `beatgrid/startup.py`, `beatgrid/process_utils.py`, `run_windows.bat`, `run_windows.vbs`, 관련 테스트.
+- 현행 구현: 분석기 AAC/영상 오디오 추출은 `shutil.which("ffmpeg")`, 영상 메타데이터 판독은 `shutil.which("ffprobe")`, 번인은 `shutil.which`로 두 실행 파일을 찾는다. PATH 외부 설치 위치를 탐색하지 않는다. README는 FFmpeg 설치 후 PATH 등록을 요구한다.
+- 설계 방향: 공통 실행 파일 resolver를 추가한다. 우선순위는 명시적 환경 변수 경로, PATH, 사용자 문서의 일반적인 MediaConverter/FFmpeg 배포 폴더 등 제한된 후보 탐색으로 한다. FFmpeg와 FFprobe를 동일한 bin 폴더에서 찾고, 사용자별 절대 경로를 코드에 고정하지 않는다. 기존 subprocess 명령, 취소/타임아웃, 무콘솔 실행 및 미디어 처리 로직은 유지한다.
+- 변경 예정: 신규 `beatgrid/ffmpeg_utils.py`, analyzer.py, subtitle_burner.py, 관련 단위 테스트, PROJECT_SPEC/PROJECT_STATUS/README/WORK_LOG. BAT/VBS 실행기 및 BPM/박자 분석 알고리즘, 출력 포맷, 타임코드 계산은 변경하지 않는다.
+- 위험 및 회귀 검토: 환경 변수에 디렉터리 또는 실행 파일 경로가 지정된 경우 처리, PATH 우선순위 유지, ffmpeg/ffprobe 버전 폴더 이름이 달라도 탐색, OneDrive가 없는 PC에서 예외 없이 동작, PATH에 한쪽만 있고 다른 한쪽은 같은 설치 폴더에 있는 경우를 테스트한다. 임의의 전체 디스크 검색은 성능/권한 문제로 수행하지 않는다.
+- 검증 계획: resolver의 PATH/환경변수/일반 폴더 탐색과 미발견 테스트를 추가하고 가능한 경우 자동 테스트를 실행한다. GitHub main에서 변경 파일을 다시 읽어 반영 여부를 확인한다. 이 실행 환경에서 Windows 미디어 디코딩/GUI 실기동은 사용자 PC에서 별도 확인이 필요하며 실제 실행 전까지 미검증으로 남긴다.
+
 ## 2026-12-06 | 작업 완료 기록: 전역 환경 설정 관리 및 파형 조작 UI
 
 - 완료 상태: beta.36 구현/문서/테스트 코드 GitHub 반영. 테스트 실행 및 Windows 실기동은 미검증.
