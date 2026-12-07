@@ -1,5 +1,11 @@
 # Beat Grid Analyzer
 
+## FFmpeg 경로 탐색 개선
+- PATH에 등록된 FFmpeg/FFprobe를 우선 사용하며, PATH에 없어도 사용자 OneDrive/Documents 또는 Documents 아래 `MediaConverter/ffmpeg*/bin` 등 제한된 설치 위치를 자동 탐색한다.
+- 사용자 지정 경로는 `BGA_FFMPEG_PATH`와 `BGA_FFPROBE_PATH` 환경 변수에 실행 파일 경로 또는 `bin` 폴더를 지정할 수 있다. 일반 `FFMPEG_BINARY` / `FFPROBE_BINARY`도 지원한다.
+- 자동 탐색은 제한된 후보 위치만 확인하며 PC 전체를 검색하지 않는다.
+
+
 ## 1.2.0-beta.38 변경 요약
 - 첫 박 재지정과 박별 보컬 수동 수정 이벤트를 사용자 PC의 로컬 검수 데이터셋에 자동 기록하는 1차 기반을 추가했다. 원본 미디어 경로/파일명과 미디어 자체는 기록하거나 업로드하지 않는다. 자동 테스트 실행 및 Windows 실기동은 미검증이다.
 - 분석 설정을 사용자별 환경값으로 자동 저장하고 다음 실행 시 복원. 한 줄 표시 칸 수, 묶음 크기, BPM/Offset, 분석 구간, 보컬 민감도, DF/NDF, SRT 기준 포함
