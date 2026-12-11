@@ -1,3 +1,33 @@
+## 2026-12-11 | 작업 완료 기록: 테스트 오류 수정, 클립 내 다중 구간 분석, 첫 박 검증 및 선택 파일 분석 UI 개선
+
+- 완료 상태: 로컬 작업 폴더(`Beat-Grid-Analyzer-main`)에 코드·테스트·문서 반영 완료. (`.git` 미포함 폴더이므로 데스크탑/GitHub 저장소 반영은 사용자 수동 동기화 필요)
+- 주요 작업 내용:
+  1. **기존 실패/에러 테스트 8건 및 버전 표기 수정**:
+     - `tests/test_timecode_defaults.py`: `beatgrid.analyzer.shutil.which` 대신 `beatgrid.analyzer.resolve_ffmpeg_binary`를 mock하도록 수정 (5건).
+     - `tests/test_burn_cancellation.py`: 이스케이프 오타(`\\n` → `\n`) 수정 (1건).
+     - `tests/test_waveform_controls.py`: `_amplitude_y` 클램프(`10`) 및 `_scrollbar_state` 중앙 스크롤(`375`) 기대값 정정 (2건).
+     - `README.md`: 본문·버전 정보의 `1.2.0-beta.36`을 `1.2.0-beta.38`로 통일.
+  2. **클립 내 다중 구간(다중 곡/템포 변화) 분석 기능 추가**:
+     - `beatgrid/segments.py` 신규: 구간 정규화(`normalize_segments`), 무음 구간 및 로컬 템포 변화 기반 자동 구간 후보 탐지(`detect_clip_segments`).
+     - `beatgrid/analyzer.py`: 단일 오디오 로딩·HPSS·STFT 공유 후 구간별 독립 BPM/첫 박/보컬 판정을 계산해 통합하는 `_analyze_segments_internal` 추가. 다중 구간 시 TXT 구간별 헤더 및 SRT 구간별 BPM 출력, `.bga.json` 저장/복원 지원(기존 단일 곡 스키마 하위 호환).
+  3. **첫 박 지정 검증 및 대안 후보 추천 추가**:
+     - `verify_first_beat_candidates`: 현재 1박 앞뒤 ±3박의 국소 타격 지지 및 4박 주기 강박 비율을 계산해 신뢰도(`높음`/`보통`/`낮음`)와 대안 후보를 산출.
+     - `beatgrid/gui.py` 및 `beatgrid/waveform_widget.py`: 검수 상단 첫 박 검증 바 및 `추천 대안 박으로 이동` 버튼, 파형 대안 후보선·구간 경계선/라벨 표시 추가.
+  4. **선택 파일 전용 분석 및 파일별 다중 구간 격리 UI 개선**:
+     - `beatgrid/gui.py`: 전체 목록 일괄 분석 대신 왼쪽 목록에서 **선택한 파일만** 분석하도록 변경(단일 파일 목록 시 자동 선택).
+     - 파일별 다중 구간 상태(`file_segments`)를 분리 저장해 다른 파일에 영향을 주지 않도록 격리.
+     - 파일명 중심 표시(`[다중구간 N개]` 배지, 전체 경로 툴팁), 고대비 선택 스타일, `전체 선택`/`선택 해제` 버튼, 하단 선택 상태 라벨 및 분석 버튼 실시간 대상 표기 추가.
+  5. **시간 표시 시:분:초(`HH:MM:SS.mmm`) 통일**:
+     - `beatgrid/segments.py`: `format_hms`, `parse_time_input` 추가 (`HH:MM:SS.mmm`, `MM:SS.mmm`, 일반 초 입력 모두 호환).
+     - `beatgrid/gui.py`: 박 단위 검수 표(`타임코드`), 다중 구간 표(`시작`/`끝`/`Offset`), 첫 박 검증 안내 및 로그의 시간 표시를 `HH:MM:SS.mmm` 형식으로 통일.
+- 변경/신규 파일:
+  - 신규: `beatgrid/segments.py`, `tests/test_segments_and_verification.py`
+  - 수정: `beatgrid/analyzer.py`, `beatgrid/waveform_widget.py`, `beatgrid/gui.py`, `README.md`, `tests/test_timecode_defaults.py`, `tests/test_burn_cancellation.py`, `tests/test_waveform_controls.py`, `docs/WORK_LOG.md`
+- 검증:
+  - `.\.venv\Scripts\python.exe -m unittest discover -s tests` → **90개 테스트 전체 통과 (`OK`)**
+  - `QT_QPA_PLATFORM=offscreen` 환경에서 `MainWindow` 생성, 선택 파일 라벨/버튼 갱신 및 파일별 다중 구간 격리 스모크 테스트 통과.
+  - 실제 Windows GUI 실기동, 장시간 라이브 실음원/영상 번인은 데스크탑 환경에서 확인 필요.
+
 ## 2026-12-07 | 작업 완료 기록: FFmpeg/FFprobe 경로 자동 탐색 개선
 
 - 완료 상태: 공통 실행 파일 탐색기와 분석/번인 연결, 테스트 코드 및 문서 반영을 GitHub main에 완료했다.

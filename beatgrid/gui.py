@@ -42,7 +42,7 @@ from .analyzer import (
     AnalysisCancelled, SUPPORTED_EXTS, VIDEO_EXTS, _load_audio, analyze, export_analysis, read_overrides,
     analysis_project_path, load_analysis_project, save_analysis_project,
 )
-from .segments import detect_clip_segments
+from .segments import detect_clip_segments, format_hms, parse_time_input
 from .subtitle_burner import burn_subtitles, matching_project_path
 from .burn_control import BurnControl, BurnCancelled
 from .lyrics import LyricsEditorDialog
@@ -125,6 +125,11 @@ class Worker(QThread):
                     override = {"bpm": override}
                 if not isinstance(override, dict):
                     override = {}
+                file_segments = (
+                    self.settings.get("segments_by_path", {}).get(path)
+                    if isinstance(self.settings.get("segments_by_path"), dict)
+                    else self.settings.get("segments")
+                )
                 analysis = analyze(
                     path,
                     bpm=override.get("bpm", self.settings["bpm"]),
@@ -139,7 +144,7 @@ class Worker(QThread):
                     min_run=self.settings["min_run"],
                     cancel_check=self.cancel_event.is_set,
                     tc_fallback_mode=self.settings.get("tc_fallback_mode", "DF"),
-                    segments=self.settings.get("segments"),
+                    segments=file_segments,
                 )
                 if self.cancel_event.is_set():
                     raise AnalysisCancelled("분석 중단 요청을 처리했습니다.")
@@ -563,6 +568,8 @@ class MainWindow(QMainWindow):
         self.waveform_worker_result = None
         self.segment_worker = None
         self._recommended_first_beat_row: int | None = None
+        self.file_segments: dict[str, dict] = {}
+        self._active_segment_path: str | None = None
 
         central = QWidget()
         self.setCentralWidget(central)
@@ -582,9 +589,26 @@ class MainWindow(QMainWindow):
 
         splitter = QSplitter(Qt.Horizontal)
         self.main_splitter = splitter
+
+        left_panel = QWidget()
+        left_layout = QVBoxLayout(left_panel)
+        left_layout.setContentsMargins(0, 0, 0, 0)
+        file_header = QHBoxLayout()
+        file_header.addWidget(QLabel("파일 목록 (선택한 파일만 분석)"))
+        self.select_all_btn = QPushButton("전체 선택")
+        self.deselect_all_btn = QPushButton("선택 해제")
+        file_header.addWidget(self.select_all_btn)
+        file_header.addWidget(self.deselect_all_btn)
+        left_layout.addLayout(file_header)
+
         self.file_list = QListWidget()
         self.file_list.setSelectionMode(QListWidget.ExtendedSelection)
-        splitter.addWidget(self.file_list)
+        left_layout.addWidget(self.file_list, 1)
+
+        self.file_selection_label = QLabel("선택된 파일 없음 (분석할 파일을 클릭하세요)")
+        self.file_selection_label.setWordWrap(True)
+        left_layout.addWidget(self.file_selection_label)
+        splitter.addWidget(left_panel)
 
         right = QWidget()
         right_layout = QVBoxLayout(right)
@@ -707,11 +731,13 @@ class MainWindow(QMainWindow):
         self.use_segments_cb = QCheckBox(
             "클립 내 다중 구간(곡별/템포 변화) 분석 사용"
         )
+        self.segments_target_label = QLabel("대상: 파일 선택 필요")
         self.auto_segments_btn = QPushButton("자동 구간 후보 찾기")
         self.split_cursor_btn = QPushButton("파형 커서로 분할")
         self.add_segment_btn = QPushButton("구간 추가")
         self.remove_segment_btn = QPushButton("선택 삭제")
         seg_top.addWidget(self.use_segments_cb, 1)
+        seg_top.addWidget(self.segments_target_label)
         for btn in (
             self.auto_segments_btn,
             self.split_cursor_btn,
@@ -723,7 +749,7 @@ class MainWindow(QMainWindow):
 
         self.segment_table = QTableWidget(0, 5)
         self.segment_table.setHorizontalHeaderLabels([
-            "구간명", "시작(초)", "끝(초, 0=파일 끝)", "BPM(0=자동)", "Offset(-1=자동)",
+            "구간명", "시작(시:분:초)", "끝(시:분:초, 0=끝)", "BPM(0=자동)", "Offset(시:분:초, 자동)",
         ])
         self.segment_table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
         self.segment_table.verticalHeader().setVisible(False)
@@ -839,7 +865,10 @@ class MainWindow(QMainWindow):
         splitter.setSizes([340, 900])
         root.addWidget(splitter, 1)
 
-        self.file_list.itemSelectionChanged.connect(self.update_burn_button)
+        self.file_list.itemSelectionChanged.connect(self._on_file_selection_changed)
+        self.select_all_btn.clicked.connect(self.file_list.selectAll)
+        self.deselect_all_btn.clicked.connect(self.file_list.clearSelection)
+        self.use_segments_cb.toggled.connect(self._sync_active_file_segments)
         self.preview_btn.clicked.connect(self.preview_selected_video)
         self.burn_btn.clicked.connect(self.burn_selected_video)
         self.add_files_btn.clicked.connect(self.add_files)
@@ -889,6 +918,13 @@ class MainWindow(QMainWindow):
                 padding: 5px;
             }
             QTableWidget::item:selected { background: #344f70; }
+            QListWidget::item { padding: 6px 8px; border-bottom: 1px solid #262c36; }
+            QListWidget::item:selected {
+                background: #2563eb;
+                color: #ffffff;
+                font-weight: bold;
+                border-left: 4px solid #93c5fd;
+            }
             QPushButton {
                 background: #344256;
                 border: 1px solid #53657d;
@@ -1104,7 +1140,7 @@ class MainWindow(QMainWindow):
             )
             return
 
-        selected_path = Path(selected[0].text()).expanduser().resolve()
+        selected_path = Path(self._item_path(selected[0])).expanduser().resolve()
         successful = self._successful()
         matching = [
             (index, item[0])
@@ -1146,7 +1182,7 @@ class MainWindow(QMainWindow):
         selected = self.file_list.selectedItems()
         selected_videos = [
             item for item in selected
-            if Path(item.text()).suffix.lower() in VIDEO_EXTS
+            if Path(self._item_path(item)).suffix.lower() in VIDEO_EXTS
         ]
         busy = (
             (self.worker is not None and self.worker.isRunning())
@@ -1206,7 +1242,7 @@ class MainWindow(QMainWindow):
                 self, "동영상 선택", "목록에서 미리보기할 동영상 하나를 선택하세요."
             )
             return
-        video_path = Path(selected[0].text())
+        video_path = Path(self._item_path(selected[0]))
         if video_path.suffix.lower() not in VIDEO_EXTS:
             QMessageBox.information(
                 self, "동영상 선택", "미리보기는 동영상 파일만 지원합니다."
@@ -1249,7 +1285,7 @@ class MainWindow(QMainWindow):
         videos = []
         seen = set()
         for item in selected:
-            video_path = Path(item.text()).expanduser().resolve()
+            video_path = Path(self._item_path(item)).expanduser().resolve()
             if video_path.suffix.lower() not in VIDEO_EXTS:
                 continue
             normalized = str(video_path).casefold()
@@ -1354,14 +1390,101 @@ class MainWindow(QMainWindow):
         self._save_window_state()
         super().closeEvent(event)
 
+    @staticmethod
+    def _item_path(item: QListWidgetItem) -> str:
+        stored = item.data(Qt.UserRole)
+        return str(stored) if stored else item.text()
+
+    def _format_file_item_text(self, path: str) -> str:
+        name = Path(path).name
+        seg_state = self.file_segments.get(path)
+        if seg_state and seg_state.get("enabled") and seg_state.get("segments"):
+            return f"{name}  [다중구간 {len(seg_state['segments'])}개]"
+        return name
+
+    def _refresh_file_list_labels(self):
+        for row in range(self.file_list.count()):
+            item = self.file_list.item(row)
+            path = self._item_path(item)
+            item.setText(self._format_file_item_text(path))
+
+    def _sync_active_file_segments(self):
+        if self._active_segment_path is None:
+            return
+        self.file_segments[self._active_segment_path] = {
+            "enabled": self.use_segments_cb.isChecked(),
+            "segments": self._collect_segments_from_table(),
+        }
+        self._refresh_file_list_labels()
+
+    def _load_active_file_segments(self, path: str | None):
+        self._active_segment_path = path
+        self.use_segments_cb.blockSignals(True)
+        try:
+            if path is None:
+                self.use_segments_cb.setChecked(False)
+                self.segments_target_label.setText("대상: 파일 선택 필요")
+                self.segment_table.setRowCount(0)
+                return
+            self.segments_target_label.setText(f"대상: {Path(path).name}")
+            state = self.file_segments.get(path)
+            if state:
+                self.use_segments_cb.setChecked(bool(state.get("enabled")))
+                self._populate_segment_table(state.get("segments", []))
+            else:
+                self.use_segments_cb.setChecked(False)
+                self.segment_table.setRowCount(0)
+        finally:
+            self.use_segments_cb.blockSignals(False)
+
+    def _on_file_selection_changed(self):
+        self._sync_active_file_segments()
+        selected = self.file_list.selectedItems()
+        selected_paths = [self._item_path(item) for item in selected]
+        total = len(self.paths)
+        count = len(selected_paths)
+
+        if count == 0:
+            self.file_selection_label.setText(
+                f"목록 {total}개 · 선택된 파일 없음 (분석할 파일을 클릭하세요)"
+            )
+            if total == 1:
+                self.analyze_btn.setText(f"분석 시작 ({Path(self.paths[0]).name})")
+            else:
+                self.analyze_btn.setText("선택 파일 분석 시작")
+            self._load_active_file_segments(None)
+        elif count == 1:
+            name = Path(selected_paths[0]).name
+            self.file_selection_label.setText(f"목록 {total}개 · 선택됨: {name}")
+            self.analyze_btn.setText(f"선택 파일 분석 시작 (1개: {name})")
+            self._load_active_file_segments(selected_paths[0])
+        else:
+            first_name = Path(selected_paths[0]).name
+            self.file_selection_label.setText(
+                f"목록 {total}개 · {count}개 선택됨 ({first_name} 외 {count - 1}개)"
+            )
+            self.analyze_btn.setText(f"선택 파일 분석 시작 ({count}개)")
+            self._load_active_file_segments(selected_paths[0])
+
+        self.update_burn_button()
+
     def add_paths(self, values: list[str]):
         known = set(self.paths)
+        first_added_row = None
         for value in values:
             path = str(Path(value).resolve())
             if Path(path).suffix.lower() in SUPPORTED_EXTS and path not in known:
                 self.paths.append(path)
-                self.file_list.addItem(QListWidgetItem(path))
+                item = QListWidgetItem(self._format_file_item_text(path))
+                item.setData(Qt.UserRole, path)
+                item.setToolTip(path)
+                self.file_list.addItem(item)
+                if first_added_row is None:
+                    first_added_row = self.file_list.count() - 1
                 known.add(path)
+        if first_added_row is not None and not self.file_list.selectedItems():
+            self.file_list.setCurrentRow(first_added_row)
+        self._on_file_selection_changed()
 
     def add_files(self):
         paths, _ = QFileDialog.getOpenFileNames(
@@ -1384,14 +1507,21 @@ class MainWindow(QMainWindow):
 
     def remove_selected(self):
         for item in self.file_list.selectedItems():
-            path = item.text()
+            path = self._item_path(item)
             if path in self.paths:
                 self.paths.remove(path)
+            self.file_segments.pop(path, None)
+            if self._active_segment_path == path:
+                self._active_segment_path = None
             self.file_list.takeItem(self.file_list.row(item))
+        self._on_file_selection_changed()
 
     def clear_files(self):
         self.paths.clear()
+        self.file_segments.clear()
+        self._active_segment_path = None
         self.file_list.clear()
+        self._on_file_selection_changed()
 
     def start_analysis(self):
         if not self.paths:
@@ -1400,7 +1530,29 @@ class MainWindow(QMainWindow):
             )
             return
 
+        self._sync_active_file_segments()
+        selected_items = self.file_list.selectedItems()
+        if selected_items:
+            target_paths = [self._item_path(item) for item in selected_items]
+        elif len(self.paths) == 1:
+            self.file_list.setCurrentRow(0)
+            target_paths = list(self.paths)
+        else:
+            QMessageBox.information(
+                self,
+                "파일 선택 필요",
+                "왼쪽 파일 목록에서 분석할 파일을 선택하세요.\n"
+                "(목록 전체를 분석하려면 '전체 선택' 버튼을 누르세요.)",
+            )
+            return
+
         self._save_environment_settings()
+        segments_by_path = {}
+        for target in target_paths:
+            seg_state = self.file_segments.get(target)
+            if seg_state and seg_state.get("enabled") and seg_state.get("segments"):
+                segments_by_path[target] = seg_state["segments"]
+
         settings = {
             "bpm": self.bpm.value() or None,
             "offset": (
@@ -1414,17 +1566,13 @@ class MainWindow(QMainWindow):
             "group_beats": int(self.group_beats.currentData()),
             "tc_fallback_mode": self.tc_fallback.currentData(),
             "srt_time_basis": self.srt_time_basis.currentData(),
-            "segments": (
-                self._collect_segments_from_table()
-                if self.use_segments_cb.isChecked()
-                else None
-            ),
+            "segments_by_path": segments_by_path,
         }
 
         if self.save_settings.isChecked():
-            for parent in {str(Path(path).parent) for path in self.paths}:
+            for parent in {str(Path(path).parent) for path in target_paths}:
                 config = {}
-                for path in self.paths:
+                for path in target_paths:
                     if str(Path(path).parent) == parent:
                         config[Path(path).name] = {
                             "bpm": settings["bpm"],
@@ -1451,7 +1599,11 @@ class MainWindow(QMainWindow):
         self.analysis_project_files.clear()
         self.analysis_output_settings.clear()
 
-        self.worker = Worker(self.paths, settings)
+        self.log.append(
+            f"선택 파일 {len(target_paths)}개 분석 시작: "
+            + ", ".join(Path(p).name for p in target_paths)
+        )
+        self.worker = Worker(target_paths, settings)
         self.worker.message.connect(self.log.append)
         self.worker.done.connect(self.finished)
         self.worker.start()
@@ -1644,7 +1796,7 @@ class MainWindow(QMainWindow):
                 beat_label = self._beat_row_label(analysis, row)
                 self.beat_table.setItem(row, 0, QTableWidgetItem(beat_label))
                 self.beat_table.setItem(
-                    row, 1, QTableWidgetItem(f"{time_sec:09.3f}s")
+                    row, 1, QTableWidgetItem(format_hms(time_sec))
                 )
                 self.beat_table.setItem(
                     row, 2,
@@ -1691,6 +1843,8 @@ class MainWindow(QMainWindow):
         self.waveform_worker_result = None
         self.segment_worker = None
         self._recommended_first_beat_row: int | None = None
+        self.file_segments: dict[str, dict] = {}
+        self._active_segment_path: str | None = None
 
         current = self._current_selected_analysis()
         if current is None:
@@ -1824,7 +1978,7 @@ class MainWindow(QMainWindow):
         self.show_selected_result(result_index)
         self.log.append(
             f"첫 박 재설정 완료: {analysis.path.name} / "
-            f"새 1박 {selected_beat_time:.3f}초 / "
+            f"새 1박 {format_hms(selected_beat_time)} / "
             f"전체 {len(analysis.beat_times)}박 보존"
         )
         if analysis.srt_export_warning:
@@ -1974,18 +2128,20 @@ class MainWindow(QMainWindow):
         if start is None:
             if row > 0:
                 prev_end_item = self.segment_table.item(row - 1, 2)
-                try:
-                    start = float(prev_end_item.text()) if prev_end_item else 0.0
-                except ValueError:
-                    start = 0.0
+                parsed_prev = parse_time_input(prev_end_item.text()) if prev_end_item else None
+                start = parsed_prev if parsed_prev is not None else 0.0
             else:
                 start = 0.0
         self.segment_table.insertRow(row)
         self.segment_table.setItem(row, 0, QTableWidgetItem(label or f"구간 {row + 1}"))
-        self.segment_table.setItem(row, 1, QTableWidgetItem(f"{start:.3f}"))
-        self.segment_table.setItem(row, 2, QTableWidgetItem(f"{end:.3f}"))
+        self.segment_table.setItem(row, 1, QTableWidgetItem(format_hms(start)))
+        self.segment_table.setItem(
+            row, 2, QTableWidgetItem(format_hms(end) if end > 0 else "00:00:00.000")
+        )
         self.segment_table.setItem(row, 3, QTableWidgetItem(f"{bpm:.2f}"))
-        self.segment_table.setItem(row, 4, QTableWidgetItem(f"{offset:.3f}"))
+        self.segment_table.setItem(
+            row, 4, QTableWidgetItem(format_hms(offset) if offset >= 0 else "자동")
+        )
 
     def remove_selected_segment(self):
         rows = sorted({item.row() for item in self.segment_table.selectedItems()}, reverse=True)
@@ -2034,12 +2190,16 @@ class MainWindow(QMainWindow):
 
     def auto_detect_segments(self):
         selected_items = self.file_list.selectedItems()
-        target_path = (
-            selected_items[0].text()
-            if selected_items else (self.paths[0] if self.paths else None)
-        )
-        if not target_path:
-            QMessageBox.information(self, "자동 구간 탐지", "먼저 왼쪽 목록에 분석할 파일을 추가하세요.")
+        if selected_items:
+            target_path = self._item_path(selected_items[0])
+        elif len(self.paths) == 1:
+            target_path = self.paths[0]
+        else:
+            QMessageBox.information(
+                self,
+                "자동 구간 탐지",
+                "왼쪽 목록에서 구간을 찾을 파일 하나를 선택하세요.",
+            )
             return
         if self.segment_worker is not None and self.segment_worker.isRunning():
             return
@@ -2058,9 +2218,14 @@ class MainWindow(QMainWindow):
         if error or not segments:
             self.log.append(f"구간 후보 탐색 실패: {error or '결과 없음'}")
             return
-        self.use_segments_cb.setChecked(True)
+        self.file_segments[path] = {
+            "enabled": True,
+            "segments": segments,
+        }
+        if self._active_segment_path is None or self._active_segment_path == path:
+            self._load_active_file_segments(path)
+        self._refresh_file_list_labels()
         self.segments_toggle.setChecked(True)
-        self._populate_segment_table(segments)
         self.log.append(
             f"구간 후보 {len(segments)}개 탐지 완료 ({Path(path).name}) - 필요 시 표에서 시작/끝 시간을 조정하세요."
         )
@@ -2073,19 +2238,24 @@ class MainWindow(QMainWindow):
             end_item = self.segment_table.item(row, 2)
             bpm_item = self.segment_table.item(row, 3)
             offset_item = self.segment_table.item(row, 4)
+            start = parse_time_input(start_item.text()) if start_item else 0.0
+            end = parse_time_input(end_item.text()) if end_item else 0.0
+            offset = (
+                parse_time_input(offset_item.text(), allow_negative=True)
+                if offset_item else -1.0
+            )
             try:
-                start = max(0.0, float(start_item.text())) if start_item else 0.0
-                end = max(0.0, float(end_item.text())) if end_item else 0.0
                 bpm = float(bpm_item.text()) if bpm_item else 0.0
-                offset = float(offset_item.text()) if offset_item else -1.0
             except ValueError:
+                bpm = 0.0
+            if start is None or end is None:
                 continue
             segments.append({
                 "label": (label_item.text().strip() if label_item else "") or f"구간 {row + 1}",
-                "start": start,
+                "start": max(0.0, start),
                 "end": end if end > 0 else None,
                 "bpm": bpm if bpm > 0 else None,
-                "offset": offset if offset >= 0 else None,
+                "offset": offset if (offset is not None and offset >= 0) else None,
             })
         return segments
 

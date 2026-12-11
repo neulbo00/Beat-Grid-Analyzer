@@ -13,7 +13,9 @@ from beatgrid.analyzer import (
 )
 from beatgrid.segments import (
     detect_clip_segments,
+    format_hms,
     normalize_segments,
+    parse_time_input,
     verify_first_beat_candidates,
 )
 
@@ -124,6 +126,16 @@ class SegmentAndVerificationTests(unittest.TestCase):
             self.assertEqual(len(loaded.segments), 2)
             self.assertAlmostEqual(loaded.segments[1]["bpm"], 150.0, places=2)
             self.assertIsNotNone(loaded.first_beat_verification)
+
+    def test_format_hms_and_parse_time_input(self):
+        self.assertEqual(format_hms(0.0), "00:00:00.000")
+        self.assertEqual(format_hms(83.45), "00:01:23.450")
+        self.assertEqual(format_hms(3661.2), "01:01:01.200")
+        self.assertAlmostEqual(parse_time_input("00:01:23.450"), 83.45, places=3)
+        self.assertAlmostEqual(parse_time_input("03:45.2"), 225.2, places=3)
+        self.assertAlmostEqual(parse_time_input("12.5"), 12.5, places=3)
+        self.assertEqual(parse_time_input("자동", allow_negative=True), -1.0)
+        self.assertIsNone(parse_time_input("잘못된값"))
 
 
 if __name__ == "__main__":

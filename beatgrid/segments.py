@@ -2,9 +2,58 @@
 from __future__ import annotations
 
 import math
+import re
 
 import librosa
 import numpy as np
+
+
+def format_hms(seconds: float) -> str:
+    """Format non-negative seconds as HH:MM:SS.mmm."""
+    if not math.isfinite(seconds):
+        return "00:00:00.000"
+    total_ms = int(round(max(0.0, float(seconds)) * 1000.0))
+    hours, rem = divmod(total_ms, 3_600_000)
+    minutes, rem = divmod(rem, 60_000)
+    secs, ms = divmod(rem, 1000)
+    return f"{hours:02d}:{minutes:02d}:{secs:02d}.{ms:03d}"
+
+
+def parse_time_input(text: str, allow_negative: bool = False) -> float | None:
+    """Parse HH:MM:SS(.mmm), MM:SS(.mmm), or plain seconds into float seconds."""
+    raw = str(text or "").strip()
+    if not raw:
+        return None
+    if raw in {"자동", "auto"}:
+        return -1.0 if allow_negative else None
+    if raw in {"끝", "파일 끝", "end"}:
+        return 0.0
+    if raw.endswith(("초", "s", "S")):
+        raw = raw[:-1].strip()
+    if ":" in raw:
+        parts = raw.split(":")
+        if len(parts) not in {2, 3}:
+            return None
+        try:
+            nums = [float(p) for p in parts]
+        except ValueError:
+            return None
+        if any(not math.isfinite(v) or v < 0 for v in nums):
+            return None
+        if len(nums) == 2:
+            total = nums[0] * 60.0 + nums[1]
+        else:
+            total = nums[0] * 3600.0 + nums[1] * 60.0 + nums[2]
+        return total
+    match = re.fullmatch(r"[-+]?\d+(?:\.\d+)?", raw)
+    if not match:
+        return None
+    val = float(raw)
+    if not math.isfinite(val):
+        return None
+    if not allow_negative and val < 0:
+        return None
+    return val
 
 
 def normalize_segments(
@@ -311,20 +360,20 @@ def verify_first_beat_candidates(
     margin = (best["score"] - second["score"]) / max(best["score"], 1e-6) if second else 1.0
     if best["beat_index"] == first_beat_index and margin >= 0.12 and current["local_onset"] >= 0.25:
         confidence = "높음"
-        reason = f"현재 1박({current['time_seconds']:.3f}초)의 강박 및 어택 지지가 뚜렷합니다."
+        reason = f"현재 1박({format_hms(current['time_seconds'])})의 강박 및 어택 지지가 뚜렷합니다."
     elif best["beat_index"] == first_beat_index and margin >= 0.04:
         confidence = "보통"
         reason = (
-            f"현재 1박({current['time_seconds']:.3f}초)이 가장 유력하지만 "
-            f"인접 박({second['time_seconds']:.3f}초)과 차이가 크지 않습니다."
+            f"현재 1박({format_hms(current['time_seconds'])})이 가장 유력하지만 "
+            f"인접 박({format_hms(second['time_seconds'])})과 차이가 크지 않습니다."
             if second else "현재 1박이 무난합니다."
         )
     else:
         confidence = "낮음"
         if best["beat_index"] != first_beat_index:
             reason = (
-                f"현재 1박({current['time_seconds']:.3f}초)보다 "
-                f"{best['time_seconds']:.3f}초(강박비 {best['downbeat_accent_ratio']:.2f}x)가 "
+                f"현재 1박({format_hms(current['time_seconds'])})보다 "
+                f"{format_hms(best['time_seconds'])}(강박비 {best['downbeat_accent_ratio']:.2f}x)가 "
                 "첫 박 후보로 더 강하게 나타납니다. 수동 확인을 권장합니다."
             )
         else:
