@@ -9,7 +9,7 @@ from beatgrid.analyzer import probe_video_timing
 
 class TimecodeDefaultTests(unittest.TestCase):
     def test_missing_ffprobe_uses_df_fallback_by_default(self):
-        with patch("beatgrid.analyzer.shutil.which", return_value=None):
+        with patch("beatgrid.analyzer.resolve_ffmpeg_binary", return_value=None):
             result = probe_video_timing(Path("sample.mp4"))
         self.assertEqual(result["timecode_mode"], "DF")
         self.assertEqual(result["timecode_source"], "사용자 선택")
@@ -25,7 +25,7 @@ class TimecodeDefaultTests(unittest.TestCase):
             "format": {"tags": {}},
         }
         completed = SimpleNamespace(stdout=json.dumps(metadata))
-        with patch("beatgrid.analyzer.shutil.which", return_value="ffprobe"), \
+        with patch("beatgrid.analyzer.resolve_ffmpeg_binary", return_value="ffprobe"), \
              patch("beatgrid.analyzer.subprocess.run", return_value=completed):
             result = probe_video_timing(Path("sample.mp4"))
         self.assertAlmostEqual(result["fps"], 30000 / 1001)
@@ -44,7 +44,7 @@ class TimecodeDefaultTests(unittest.TestCase):
             "format": {"tags": {}},
         }
         completed = SimpleNamespace(stdout=json.dumps(metadata))
-        with patch("beatgrid.analyzer.shutil.which", return_value="ffprobe"), \
+        with patch("beatgrid.analyzer.resolve_ffmpeg_binary", return_value="ffprobe"), \
              patch("beatgrid.analyzer.subprocess.run", return_value=completed):
             result = probe_video_timing(Path("sample.mp4"))
         self.assertEqual(result["timecode_mode"], "NDF")
@@ -62,14 +62,14 @@ class TimecodeDefaultTests(unittest.TestCase):
             "format": {"tags": {}},
         }
         completed = SimpleNamespace(stdout=json.dumps(metadata))
-        with patch("beatgrid.analyzer.shutil.which", return_value="ffprobe"), \
+        with patch("beatgrid.analyzer.resolve_ffmpeg_binary", return_value="ffprobe"), \
              patch("beatgrid.analyzer.subprocess.run", return_value=completed):
             result = probe_video_timing(Path("sample.mp4"), "NDF")
         self.assertEqual(result["timecode_mode"], "DF")
         self.assertEqual(result["timecode_source"], "임베디드 타임코드: 01:00:00;00")
 
     def test_explicit_user_ndf_fallback_is_preserved(self):
-        with patch("beatgrid.analyzer.shutil.which", return_value=None):
+        with patch("beatgrid.analyzer.resolve_ffmpeg_binary", return_value=None):
             result = probe_video_timing(Path("sample.mp4"), "NDF")
         self.assertEqual(result["timecode_mode"], "NDF")
 

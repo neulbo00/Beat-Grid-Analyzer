@@ -39,9 +39,10 @@ from PySide6.QtWidgets import (
 )
 
 from .analyzer import (
-    AnalysisCancelled, SUPPORTED_EXTS, VIDEO_EXTS, analyze, export_analysis, read_overrides,
+    AnalysisCancelled, SUPPORTED_EXTS, VIDEO_EXTS, _load_audio, analyze, export_analysis, read_overrides,
     analysis_project_path, load_analysis_project, save_analysis_project,
 )
+from .segments import detect_clip_segments
 from .subtitle_burner import burn_subtitles, matching_project_path
 from .burn_control import BurnControl, BurnCancelled
 from .lyrics import LyricsEditorDialog
@@ -62,6 +63,32 @@ class PersistentLogTextEdit(QTextEdit):
     def append(self, text: str):
         super().append(text)
         logging.getLogger("beatgrid.gui").info("%s", text)
+
+
+class SegmentDetectWorker(QThread):
+    completed = Signal(str, object, str)
+
+    def __init__(self, path: str, parent=None):
+        super().__init__(parent)
+        self.path = path
+        self.cancel_event = Event()
+
+    def request_cancel(self):
+        self.cancel_event.set()
+
+    def run(self):
+        temporary_path = None
+        try:
+            y, sr, temporary_path = _load_audio(Path(self.path), self.cancel_event.is_set)
+            segments = detect_clip_segments(
+                y, sr, cancel_check=self.cancel_event.is_set
+            )
+            self.completed.emit(self.path, segments, "")
+        except Exception as error:
+            self.completed.emit(self.path, None, str(error))
+        finally:
+            if temporary_path is not None:
+                temporary_path.unlink(missing_ok=True)
 
 
 class Worker(QThread):
@@ -112,6 +139,7 @@ class Worker(QThread):
                     min_run=self.settings["min_run"],
                     cancel_check=self.cancel_event.is_set,
                     tc_fallback_mode=self.settings.get("tc_fallback_mode", "DF"),
+                    segments=self.settings.get("segments"),
                 )
                 if self.cancel_event.is_set():
                     raise AnalysisCancelled("분석 중단 요청을 처리했습니다.")
@@ -141,10 +169,24 @@ class Worker(QThread):
                         f"경고: 분석 결과 출력은 완료했지만 프로젝트 저장 실패: {project_error}"
                     )
                 results.append((analysis, outputs, None))
-                self.message.emit(
-                    f"완료: {Path(path).name} / BPM {analysis.bpm:.2f}"
-                    f" / {len(analysis.vocal_flags)}박"
-                )
+                if analysis.segments and len(analysis.segments) > 1:
+                    seg_desc = ", ".join(
+                        f"{s['label']}({s['bpm']:.1f} BPM)" for s in analysis.segments
+                    )
+                    self.message.emit(
+                        f"완료(다중 구간 {len(analysis.segments)}개): {Path(path).name} / "
+                        f"{seg_desc} / 총 {len(analysis.vocal_flags)}박"
+                    )
+                else:
+                    self.message.emit(
+                        f"완료: {Path(path).name} / BPM {analysis.bpm:.2f}"
+                        f" / {len(analysis.vocal_flags)}박"
+                    )
+                verif = analysis.first_beat_verification or {}
+                if verif.get("status") == "ok":
+                    self.message.emit(
+                        f"첫 박 검증[{verif.get('confidence', '?')}]: {verif.get('reason', '')}"
+                    )
                 diagnostics = analysis.bpm_diagnostics or {}
                 if diagnostics.get("status") == "ok":
                     summaries = []
@@ -519,6 +561,8 @@ class MainWindow(QMainWindow):
         self.waveform_worker = None
         self.waveform_worker_path = None
         self.waveform_worker_result = None
+        self.segment_worker = None
+        self._recommended_first_beat_row: int | None = None
 
         central = QWidget()
         self.setCentralWidget(central)
@@ -647,6 +691,56 @@ class MainWindow(QMainWindow):
         right_layout.addWidget(self.settings_toggle)
         right_layout.addWidget(self.settings_container)
 
+        self.segments_toggle = QToolButton()
+        self.segments_toggle.setText("다중 구간(곡/템포 변화) 설정")
+        self.segments_toggle.setCheckable(True)
+        self.segments_toggle.setChecked(False)
+        self.segments_toggle.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
+        self.segments_toggle.setArrowType(Qt.RightArrow)
+
+        self.segments_container = QWidget()
+        self.segments_container.setVisible(False)
+        seg_layout = QVBoxLayout(self.segments_container)
+        seg_layout.setContentsMargins(0, 0, 0, 0)
+
+        seg_top = QHBoxLayout()
+        self.use_segments_cb = QCheckBox(
+            "클립 내 다중 구간(곡별/템포 변화) 분석 사용"
+        )
+        self.auto_segments_btn = QPushButton("자동 구간 후보 찾기")
+        self.split_cursor_btn = QPushButton("파형 커서로 분할")
+        self.add_segment_btn = QPushButton("구간 추가")
+        self.remove_segment_btn = QPushButton("선택 삭제")
+        seg_top.addWidget(self.use_segments_cb, 1)
+        for btn in (
+            self.auto_segments_btn,
+            self.split_cursor_btn,
+            self.add_segment_btn,
+            self.remove_segment_btn,
+        ):
+            seg_top.addWidget(btn)
+        seg_layout.addLayout(seg_top)
+
+        self.segment_table = QTableWidget(0, 5)
+        self.segment_table.setHorizontalHeaderLabels([
+            "구간명", "시작(초)", "끝(초, 0=파일 끝)", "BPM(0=자동)", "Offset(-1=자동)",
+        ])
+        self.segment_table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
+        self.segment_table.verticalHeader().setVisible(False)
+        self.segment_table.setMaximumHeight(130)
+        seg_layout.addWidget(self.segment_table)
+
+        right_layout.addWidget(self.segments_toggle)
+        right_layout.addWidget(self.segments_container)
+
+        def set_segments_expanded(expanded: bool):
+            self.segments_container.setVisible(expanded)
+            self.segments_toggle.setArrowType(
+                Qt.DownArrow if expanded else Qt.RightArrow
+            )
+
+        self.segments_toggle.toggled.connect(set_segments_expanded)
+
         def set_settings_expanded(expanded: bool):
             self.settings_container.setVisible(expanded)
             self.settings_toggle.setArrowType(
@@ -697,6 +791,18 @@ class MainWindow(QMainWindow):
         self.result_select.setMinimumWidth(250)
         edit_header.addWidget(self.result_select, 1)
         right_layout.addLayout(edit_header)
+
+        verify_row = QHBoxLayout()
+        self.first_beat_verify_label = QLabel(
+            "첫 박 검증: 분석 결과를 선택하면 신뢰도와 대안 후보를 표시합니다."
+        )
+        self.first_beat_verify_label.setWordWrap(True)
+        self.jump_recommended_beat_btn = QPushButton("추천 대안 박으로 이동")
+        self.jump_recommended_beat_btn.setEnabled(False)
+        self.jump_recommended_beat_btn.setVisible(False)
+        verify_row.addWidget(self.first_beat_verify_label, 1)
+        verify_row.addWidget(self.jump_recommended_beat_btn)
+        right_layout.addLayout(verify_row)
 
         self.beat_table = QTableWidget(0, 4)
         self.beat_table.setHorizontalHeaderLabels([
@@ -756,6 +862,11 @@ class MainWindow(QMainWindow):
             self.select_beat_from_waveform
         )
         self.set_first_beat_btn.clicked.connect(self.set_selected_as_first_beat)
+        self.auto_segments_btn.clicked.connect(self.auto_detect_segments)
+        self.split_cursor_btn.clicked.connect(self.split_segment_at_cursor)
+        self.add_segment_btn.clicked.connect(self.add_segment_row)
+        self.remove_segment_btn.clicked.connect(self.remove_selected_segment)
+        self.jump_recommended_beat_btn.clicked.connect(self.jump_to_recommended_first_beat)
 
         self.setStyleSheet("""
             QMainWindow { background: #20242b; }
@@ -1303,6 +1414,11 @@ class MainWindow(QMainWindow):
             "group_beats": int(self.group_beats.currentData()),
             "tc_fallback_mode": self.tc_fallback.currentData(),
             "srt_time_basis": self.srt_time_basis.currentData(),
+            "segments": (
+                self._collect_segments_from_table()
+                if self.use_segments_cb.isChecked()
+                else None
+            ),
         }
 
         if self.save_settings.isChecked():
@@ -1501,37 +1617,45 @@ class MainWindow(QMainWindow):
         self.lyrics_btn.setEnabled(0 <= index < len(successful))
         if index < 0 or index >= len(successful):
             self.waveform_panel.clear("분석 결과를 선택하면 파형을 표시합니다.")
+            self._update_first_beat_verification_ui(None)
             return
 
         analysis = successful[index][0]
+        segment_markers, extra_anchors = self._waveform_segment_overlays(analysis)
         self.waveform_panel.set_beat_data(
-            analysis.beat_times, analysis.first_beat_index
+            analysis.beat_times,
+            analysis.first_beat_index,
+            segment_markers=segment_markers,
+            extra_first_beat_indices=extra_anchors,
         )
+        self._update_first_beat_verification_ui(analysis)
         self._load_waveform_for_analysis(analysis)
         saved_settings = self.analysis_output_settings.get(id(analysis))
         if saved_settings is not None:
             self._apply_project_output_settings(saved_settings)
-        self.beat_table.setRowCount(len(analysis.vocal_flags))
-
-        for row, (time_sec, auto_flag, current_flag) in enumerate(zip(
-            analysis.beat_times,
-            analysis.auto_vocal_flags,
-            analysis.vocal_flags,
-        )):
-            self.beat_table.setItem(
-                row, 0, QTableWidgetItem(str(row - analysis.first_beat_index + 1))
-            )
-            self.beat_table.setItem(
-                row, 1, QTableWidgetItem(f"{time_sec:09.3f}s")
-            )
-            self.beat_table.setItem(
-                row, 2,
-                QTableWidgetItem("● 보컬" if auto_flag else "○ 반주"),
-            )
-            choice = QComboBox()
-            choice.addItems(["○ 반주", "● 보컬"])
-            choice.setCurrentIndex(1 if current_flag else 0)
-            self.beat_table.setCellWidget(row, 3, choice)
+        self.beat_table.setUpdatesEnabled(False)
+        try:
+            self.beat_table.setRowCount(len(analysis.vocal_flags))
+            for row, (time_sec, auto_flag, current_flag) in enumerate(zip(
+                analysis.beat_times,
+                analysis.auto_vocal_flags,
+                analysis.vocal_flags,
+            )):
+                beat_label = self._beat_row_label(analysis, row)
+                self.beat_table.setItem(row, 0, QTableWidgetItem(beat_label))
+                self.beat_table.setItem(
+                    row, 1, QTableWidgetItem(f"{time_sec:09.3f}s")
+                )
+                self.beat_table.setItem(
+                    row, 2,
+                    QTableWidgetItem("● 보컬" if auto_flag else "○ 반주"),
+                )
+                choice = QComboBox()
+                choice.addItems(["○ 반주", "● 보컬"])
+                choice.setCurrentIndex(1 if current_flag else 0)
+                self.beat_table.setCellWidget(row, 3, choice)
+        finally:
+            self.beat_table.setUpdatesEnabled(True)
 
     def _current_selected_analysis(self):
         successful = self._successful()
@@ -1565,6 +1689,8 @@ class MainWindow(QMainWindow):
         self.waveform_worker = None
         self.waveform_worker_path = None
         self.waveform_worker_result = None
+        self.segment_worker = None
+        self._recommended_first_beat_row: int | None = None
 
         current = self._current_selected_analysis()
         if current is None:
@@ -1584,9 +1710,15 @@ class MainWindow(QMainWindow):
             )
             self.log.append(f"파형 준비 실패: {current.path.name}: {error}")
             return
+        segment_markers, extra_anchors = self._waveform_segment_overlays(current)
         self.waveform_panel.set_waveform(
-            cache, current.beat_times, current.first_beat_index
+            cache,
+            current.beat_times,
+            current.first_beat_index,
+            segment_markers=segment_markers,
+            extra_first_beat_indices=extra_anchors,
         )
+        self.waveform_panel.set_recommended_beat(self._recommended_first_beat_row)
         self.waveform_panel.set_selected_beat(self.selected_first_beat_row)
 
     def generate_waveform_for_selected(self):
@@ -1658,6 +1790,14 @@ class MainWindow(QMainWindow):
         except Exception as error:
             self.log.append(f"검수 데이터 기록 경고(보컬): {error}")
         analysis.first_beat_index = row
+        if analysis.segments:
+            for seg in analysis.segments:
+                if int(seg["beat_start_index"]) <= row < int(seg["beat_end_index"]):
+                    seg["first_beat_index"] = row
+                    seg["offset"] = selected_beat_time
+                    if seg is analysis.segments[0]:
+                        analysis.offset = selected_beat_time
+                    break
 
         output_dir = self._output_dir_for(analysis)
         output_settings = self._current_output_settings()
@@ -1743,6 +1883,211 @@ class MainWindow(QMainWindow):
             + (analysis.srt_export_warning if analysis.srt_export_warning else "SRT 시간 기준: " + str(self.srt_time_basis.currentText()))
             + ("\n" + project_warning if project_warning else ""),
         )
+
+
+    def _beat_row_label(self, analysis, row: int) -> str:
+        if analysis.segments and len(analysis.segments) > 1:
+            for seg in analysis.segments:
+                if int(seg["beat_start_index"]) <= row < int(seg["beat_end_index"]):
+                    beat_num = row - int(seg["first_beat_index"]) + 1
+                    return f"[{seg['label']}] {beat_num}"
+        return str(row - analysis.first_beat_index + 1)
+
+    def _waveform_segment_overlays(self, analysis):
+        if not analysis.segments or len(analysis.segments) <= 1:
+            return [], set()
+        markers = [
+            (float(seg["start"]), f"{seg['label']} ({float(seg['bpm']):.0f} BPM)")
+            for seg in analysis.segments
+        ]
+        anchors = {int(seg["first_beat_index"]) for seg in analysis.segments}
+        return markers, anchors
+
+    def _update_first_beat_verification_ui(self, analysis):
+        self._recommended_first_beat_row = None
+        self.waveform_panel.set_recommended_beat(None)
+        if analysis is None:
+            self.first_beat_verify_label.setText(
+                "첫 박 검증: 분석 결과를 선택하면 신뢰도와 대안 후보를 표시합니다."
+            )
+            self.jump_recommended_beat_btn.setEnabled(False)
+            self.jump_recommended_beat_btn.setVisible(False)
+            return
+
+        verif = analysis.first_beat_verification or {}
+        if verif.get("status") != "ok":
+            self.first_beat_verify_label.setText(
+                "첫 박 검증: 정보 없음 (기존 프로젝트이거나 검증 데이터가 없습니다.)"
+            )
+            self.jump_recommended_beat_btn.setEnabled(False)
+            self.jump_recommended_beat_btn.setVisible(False)
+            return
+
+        confidence = verif.get("confidence", "보통")
+        reason = verif.get("reason", "")
+        rec_idx = verif.get("recommended_beat_index")
+        cur_idx = verif.get("current_beat_index", analysis.first_beat_index)
+        color = {"높음": "#6ee7b7", "보통": "#fcd34d", "낮음": "#fca5a5"}.get(confidence, "#e8eaf0")
+        self.first_beat_verify_label.setText(
+            f"첫 박 검증 [<span style='color:{color}; font-weight:bold;'>신뢰도 {confidence}</span>]: {reason}"
+        )
+        if isinstance(rec_idx, int) and rec_idx != cur_idx and 0 <= rec_idx < len(analysis.beat_times):
+            self._recommended_first_beat_row = rec_idx
+            self.waveform_panel.set_recommended_beat(rec_idx)
+            self.jump_recommended_beat_btn.setEnabled(True)
+            self.jump_recommended_beat_btn.setVisible(True)
+        else:
+            self.jump_recommended_beat_btn.setEnabled(False)
+            self.jump_recommended_beat_btn.setVisible(False)
+
+    def jump_to_recommended_first_beat(self):
+        row = self._recommended_first_beat_row
+        analysis = self._current_selected_analysis()
+        if row is None or analysis is None or not (0 <= row < self.beat_table.rowCount()):
+            return
+        self.beat_table.selectRow(row)
+        self.beat_table.scrollToItem(self.beat_table.item(row, 0))
+        self.select_first_beat_row(row, 0)
+        self.waveform_panel.focus_time(analysis.beat_times[row])
+
+    def _populate_segment_table(self, segments: list[dict]):
+        self.segment_table.setRowCount(0)
+        for seg in segments:
+            self.add_segment_row(
+                label=str(seg.get("label", "")),
+                start=float(seg.get("start", 0.0)),
+                end=float(seg.get("end", 0.0) or 0.0),
+                bpm=float(seg.get("bpm") or 0.0),
+                offset=float(seg.get("offset") if seg.get("offset") is not None else -1.0),
+            )
+
+    def add_segment_row(
+        self,
+        _checked: bool = False,
+        label: str | None = None,
+        start: float | None = None,
+        end: float = 0.0,
+        bpm: float = 0.0,
+        offset: float = -1.0,
+    ):
+        row = self.segment_table.rowCount()
+        if start is None:
+            if row > 0:
+                prev_end_item = self.segment_table.item(row - 1, 2)
+                try:
+                    start = float(prev_end_item.text()) if prev_end_item else 0.0
+                except ValueError:
+                    start = 0.0
+            else:
+                start = 0.0
+        self.segment_table.insertRow(row)
+        self.segment_table.setItem(row, 0, QTableWidgetItem(label or f"구간 {row + 1}"))
+        self.segment_table.setItem(row, 1, QTableWidgetItem(f"{start:.3f}"))
+        self.segment_table.setItem(row, 2, QTableWidgetItem(f"{end:.3f}"))
+        self.segment_table.setItem(row, 3, QTableWidgetItem(f"{bpm:.2f}"))
+        self.segment_table.setItem(row, 4, QTableWidgetItem(f"{offset:.3f}"))
+
+    def remove_selected_segment(self):
+        rows = sorted({item.row() for item in self.segment_table.selectedItems()}, reverse=True)
+        for row in rows:
+            self.segment_table.removeRow(row)
+
+    def split_segment_at_cursor(self):
+        cursor = float(self.waveform_panel.canvas.cursor_seconds)
+        if cursor <= 2.0:
+            QMessageBox.information(
+                self, "파형 분할",
+                "먼저 파형에서 2초 이후의 분할 지점을 클릭한 뒤 다시 눌러주세요."
+            )
+            return
+        self.use_segments_cb.setChecked(True)
+        self.segments_toggle.setChecked(True)
+        current_segments = self._collect_segments_from_table()
+        if not current_segments:
+            duration = float(self.waveform_panel.canvas.duration or 0.0)
+            self._populate_segment_table([
+                {"label": "구간 1", "start": 0.0, "end": cursor, "bpm": 0.0, "offset": -1.0},
+                {"label": "구간 2", "start": cursor, "end": duration, "bpm": 0.0, "offset": -1.0},
+            ])
+            return
+        updated = []
+        split_done = False
+        for seg in current_segments:
+            s_start = float(seg["start"])
+            s_end = float(seg["end"] or 0.0)
+            if not split_done and s_start + 2.0 <= cursor and (s_end <= 0.0 or cursor + 2.0 <= s_end):
+                updated.append({**seg, "end": cursor})
+                updated.append({
+                    "label": f"구간 {len(updated) + 1}",
+                    "start": cursor,
+                    "end": s_end,
+                    "bpm": 0.0,
+                    "offset": -1.0,
+                })
+                split_done = True
+            else:
+                updated.append(seg)
+        if split_done:
+            self._populate_segment_table(updated)
+        else:
+            self.add_segment_row(start=cursor)
+
+    def auto_detect_segments(self):
+        selected_items = self.file_list.selectedItems()
+        target_path = (
+            selected_items[0].text()
+            if selected_items else (self.paths[0] if self.paths else None)
+        )
+        if not target_path:
+            QMessageBox.information(self, "자동 구간 탐지", "먼저 왼쪽 목록에 분석할 파일을 추가하세요.")
+            return
+        if self.segment_worker is not None and self.segment_worker.isRunning():
+            return
+        self.auto_segments_btn.setEnabled(False)
+        self.auto_segments_btn.setText("구간 탐색 중...")
+        self.log.append(f"다중 구간 후보 탐색 시작: {Path(target_path).name}")
+        worker = SegmentDetectWorker(target_path, self)
+        worker.completed.connect(self._segment_detect_completed)
+        self.segment_worker = worker
+        worker.start()
+
+    def _segment_detect_completed(self, path: str, segments, error: str):
+        self.auto_segments_btn.setEnabled(True)
+        self.auto_segments_btn.setText("자동 구간 후보 찾기")
+        self.segment_worker = None
+        if error or not segments:
+            self.log.append(f"구간 후보 탐색 실패: {error or '결과 없음'}")
+            return
+        self.use_segments_cb.setChecked(True)
+        self.segments_toggle.setChecked(True)
+        self._populate_segment_table(segments)
+        self.log.append(
+            f"구간 후보 {len(segments)}개 탐지 완료 ({Path(path).name}) - 필요 시 표에서 시작/끝 시간을 조정하세요."
+        )
+
+    def _collect_segments_from_table(self) -> list[dict]:
+        segments = []
+        for row in range(self.segment_table.rowCount()):
+            label_item = self.segment_table.item(row, 0)
+            start_item = self.segment_table.item(row, 1)
+            end_item = self.segment_table.item(row, 2)
+            bpm_item = self.segment_table.item(row, 3)
+            offset_item = self.segment_table.item(row, 4)
+            try:
+                start = max(0.0, float(start_item.text())) if start_item else 0.0
+                end = max(0.0, float(end_item.text())) if end_item else 0.0
+                bpm = float(bpm_item.text()) if bpm_item else 0.0
+                offset = float(offset_item.text()) if offset_item else -1.0
+            except ValueError:
+                continue
+            segments.append({
+                "label": (label_item.text().strip() if label_item else "") or f"구간 {row + 1}",
+                "start": start,
+                "end": end if end > 0 else None,
+                "bpm": bpm if bpm > 0 else None,
+                "offset": offset if offset >= 0 else None,
+            })
+        return segments
 
 
 def main():

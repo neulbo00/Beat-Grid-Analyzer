@@ -18,6 +18,7 @@ from .waveform import save_waveform_cache
 from .process_utils import no_console_kwargs
 from .ffmpeg_utils import resolve_ffmpeg_binary
 from .bpm_validation import BpmValidationCancelled, analyze_multiband_bpm_candidates
+from .segments import normalize_segments, verify_first_beat_candidates
 
 SR = 22050
 HOP = 512
@@ -63,6 +64,8 @@ class Analysis:
     min_run: int = 2
     bpm_range_start: float = 0.0
     bpm_range_duration: float = 0.0
+    segments: list[dict] | None = None
+    first_beat_verification: dict | None = None
 
 
 PROJECT_FORMAT = "beat-grid-analyzer-project"
@@ -121,6 +124,8 @@ def save_analysis_project(
             "min_run": result.min_run,
             "bpm_range_start": result.bpm_range_start,
             "bpm_range_duration": result.bpm_range_duration,
+            "segments": result.segments,
+            "first_beat_verification": result.first_beat_verification,
         },
         "output_settings": {
             "beats_per_line": int((output_settings or {}).get("beats_per_line", 8)),
@@ -280,6 +285,12 @@ def load_analysis_project(
         min_run=min_run_value,
         bpm_range_start=bpm_range_start_value,
         bpm_range_duration=bpm_range_duration_value,
+        segments=(data.get("segments") if isinstance(data.get("segments"), list) else None),
+        first_beat_verification=(
+            data.get("first_beat_verification")
+            if isinstance(data.get("first_beat_verification"), dict)
+            else None
+        ),
     )
 
     settings = payload.get("output_settings", {})
@@ -1143,6 +1154,187 @@ def validate_first_beat_phase(
     }
 
 
+def _compute_beat_energies(
+    frame_energy: np.ndarray,
+    beat_times: list[float],
+    beat_length: float,
+    sr: int,
+) -> list[float]:
+    energies = []
+    for beat_time in beat_times:
+        frame_start = int(librosa.time_to_frames(beat_time, sr=sr, hop_length=HOP))
+        frame_end = int(librosa.time_to_frames(beat_time + beat_length, sr=sr, hop_length=HOP))
+        frame_start = min(max(frame_start, 0), len(frame_energy))
+        frame_end = min(max(frame_end, frame_start + 1), len(frame_energy))
+        value = (
+            float(frame_energy[frame_start:frame_end].mean())
+            if frame_end > frame_start else 0.0
+        )
+        energies.append(value)
+    return energies
+
+
+def _analyze_segments_internal(
+    path: Path,
+    y: np.ndarray,
+    sr: int,
+    duration: float,
+    video_timing: dict,
+    segments: list[dict],
+    default_bpm: float | None,
+    sensitivity: float,
+    min_run: int,
+    cancel_check=None,
+) -> Analysis:
+    normalized = normalize_segments(segments, duration)
+    if not normalized:
+        raise ValueError("유효한 분석 구간이 없습니다. 각 구간은 최소 2초 이상이어야 합니다.")
+
+    _check_cancel(cancel_check)
+    harmonic, percussive = librosa.effects.hpss(y)
+    _check_cancel(cancel_check)
+    spectrum = np.abs(librosa.stft(harmonic, hop_length=HOP))
+    _check_cancel(cancel_check)
+    frequencies = librosa.fft_frequencies(sr=sr)
+    vocal_band = (frequencies >= 300) & (frequencies <= 3400)
+    frame_energy = spectrum[vocal_band].mean(axis=0)
+
+    all_beat_times: list[float] = []
+    all_energies: list[float] = []
+    all_vocal_flags: list[bool] = []
+    all_auto_flags: list[bool] = []
+    segment_results: list[dict] = []
+
+    for seg in normalized:
+        _check_cancel(cancel_check)
+        seg_start = float(seg["start"])
+        seg_end = float(seg["end"])
+        start_sample = max(0, int(round(seg_start * sr)))
+        end_sample = min(len(y), int(round(seg_end * sr)))
+        if end_sample - start_sample < sr * 2:
+            continue
+
+        seg_y = y[start_sample:end_sample]
+        seg_perc = percussive[start_sample:end_sample]
+        tempo, beat_frames = librosa.beat.beat_track(
+            y=seg_perc, sr=sr, hop_length=HOP, start_bpm=120
+        )
+        _check_cancel(cancel_check)
+        raw_bpm = float(np.atleast_1d(tempo)[0])
+        detected_bpm = fold_bpm(raw_bpm)
+        seg_bpm = (
+            float(seg["bpm"]) if seg.get("bpm") is not None
+            else (float(default_bpm) if default_bpm is not None else detected_bpm)
+        )
+        if not 30 <= seg_bpm <= 300:
+            raise ValueError(f"{seg['label']} BPM은 30~300 사이여야 합니다.")
+
+        seg_music_start, _ = detect_music_start(seg_y, sr)
+        detected_offset: float | None = None
+        if seg_music_start is not None:
+            ms_sample = min(max(int(round(seg_music_start * sr)), 0), len(seg_perc) - 1)
+            ms_seg = seg_perc[ms_sample:]
+            if len(ms_seg) >= sr * 2:
+                local_fb = _detect_first_beat_at_bpm(ms_seg, sr, seg_bpm, cancel_check)
+                if local_fb is not None:
+                    detected_offset = seg_start + seg_music_start + local_fb
+        if detected_offset is None:
+            fallback_fb = _detect_first_beat_at_bpm(seg_perc, sr, seg_bpm, cancel_check)
+            if fallback_fb is not None:
+                detected_offset = seg_start + fallback_fb
+            else:
+                detected_times = librosa.frames_to_time(beat_frames, sr=sr, hop_length=HOP)
+                detected_offset = seg_start + (float(detected_times[0]) if len(detected_times) else 0.0)
+
+        manual_offset = seg.get("offset")
+        first_beat = (
+            float(manual_offset)
+            if manual_offset is not None and seg_start <= float(manual_offset) < seg_end
+            else min(max(detected_offset, seg_start), seg_end - 0.05)
+        )
+
+        beat_length = 60.0 / seg_bpm
+        beat_count = max(1, int(math.floor((seg_end - first_beat) / beat_length)))
+        forward_times = (first_beat + beat_length * np.arange(beat_count)).tolist()
+        # Prebeats strictly within [seg_start, first_beat)
+        pre_count = int(math.floor((first_beat - seg_start + 1e-9) / beat_length))
+        pre_times = [
+            first_beat - beat_length * idx
+            for idx in range(pre_count, 0, -1)
+            if first_beat - beat_length * idx >= seg_start - 1e-9
+        ]
+        seg_beat_times = pre_times + forward_times
+        local_first_idx = len(pre_times)
+
+        seg_energies = _compute_beat_energies(frame_energy, seg_beat_times, beat_length, sr)
+        positive = [v for v in seg_energies if v > 0]
+        threshold = float(np.median(positive) * sensitivity) if positive else 0.0
+        seg_flags = smooth_flags([v >= threshold for v in seg_energies], min_run)
+
+        beat_start_idx = len(all_beat_times)
+        global_first_idx = beat_start_idx + local_first_idx
+
+        local_rel_times = [t - seg_start for t in seg_beat_times]
+        verif = verify_first_beat_candidates(
+            seg_y, sr, local_rel_times, local_first_idx, seg_bpm
+        )
+        if verif.get("status") == "ok":
+            verif["current_beat_index"] = global_first_idx
+            verif["current_time_seconds"] = float(seg_beat_times[local_first_idx])
+            verif["recommended_beat_index"] = beat_start_idx + int(verif["recommended_beat_index"])
+            verif["recommended_time_seconds"] = float(seg_start + verif["recommended_time_seconds"])
+            for cand in verif.get("candidates", []):
+                cand["beat_index"] = beat_start_idx + int(cand["beat_index"])
+                cand["time_seconds"] = float(seg_start + cand["time_seconds"])
+
+        all_beat_times.extend(seg_beat_times)
+        all_energies.extend(seg_energies)
+        all_vocal_flags.extend(seg_flags)
+        all_auto_flags.extend(seg_flags)
+        beat_end_idx = len(all_beat_times)
+
+        segment_results.append({
+            "label": seg["label"],
+            "start": seg_start,
+            "end": seg_end,
+            "bpm": seg_bpm,
+            "raw_bpm": raw_bpm,
+            "offset": first_beat,
+            "first_beat_index": global_first_idx,
+            "beat_start_index": beat_start_idx,
+            "beat_end_index": beat_end_idx,
+            "first_beat_verification": verif,
+        })
+
+    if not segment_results or not all_beat_times:
+        raise ValueError("분석 가능한 구간에서 박자를 추출하지 못했습니다.")
+
+    first_seg = segment_results[0]
+    return Analysis(
+        path=path,
+        bpm=first_seg["bpm"],
+        raw_bpm=first_seg["raw_bpm"],
+        offset=first_seg["offset"],
+        duration=duration,
+        beat_times=all_beat_times,
+        vocal_flags=list(all_vocal_flags),
+        energies=all_energies,
+        auto_vocal_flags=list(all_auto_flags),
+        first_beat_index=first_seg["first_beat_index"],
+        video_fps=video_timing["fps"],
+        timecode_mode=video_timing["timecode_mode"],
+        timecode_source=video_timing["timecode_source"],
+        source_start_timecode=video_timing["source_start_timecode"],
+        source_start_seconds=video_timing["source_start_seconds"],
+        music_start=first_seg["offset"],
+        detected_first_beat=first_seg["offset"],
+        sensitivity=float(sensitivity),
+        min_run=int(min_run),
+        segments=segment_results,
+        first_beat_verification=first_seg["first_beat_verification"],
+    )
+
+
 def analyze(
     path: str | Path,
     bpm: float | None = None,
@@ -1153,6 +1345,7 @@ def analyze(
     bpm_range_duration: float = 0.0,
     cancel_check=None,
     tc_fallback_mode: str = "DF",
+    segments: list[dict] | None = None,
 ) -> Analysis:
     path = Path(path)
     video_timing = probe_video_timing(path, tc_fallback_mode)
@@ -1164,6 +1357,27 @@ def analyze(
             raise ValueError("파일이 너무 짧습니다. 2초 이상의 음원을 사용하세요.")
 
         duration = len(y) / sr
+        if segments:
+            analysis = _analyze_segments_internal(
+                path=path,
+                y=y,
+                sr=sr,
+                duration=duration,
+                video_timing=video_timing,
+                segments=segments,
+                default_bpm=bpm,
+                sensitivity=sensitivity,
+                min_run=min_run,
+                cancel_check=cancel_check,
+            )
+            try:
+                save_waveform_cache(path, y, sr, cancel_check)
+            except RuntimeError:
+                if cancel_check is not None and cancel_check():
+                    raise AnalysisCancelled("파형 캐시 생성 중 분석이 취소되었습니다.")
+            except Exception:
+                pass
+            return analysis
         range_start = float(bpm_range_start)
         range_duration = float(bpm_range_duration)
         if not math.isfinite(range_start) or range_start < 0 or range_start >= duration:
@@ -1372,6 +1586,14 @@ def analyze(
         all_energies = prebeat_energies + energies
         all_automatic_flags = prebeat_flags + automatic_flags
 
+        first_beat_verification = None
+        try:
+            first_beat_verification = verify_first_beat_candidates(
+                y, sr, all_beat_times, first_beat_index, final_bpm
+            )
+        except Exception:
+            first_beat_verification = None
+
         analysis = Analysis(
             path=path,
             bpm=final_bpm,
@@ -1397,6 +1619,7 @@ def analyze(
             min_run=int(min_run),
             bpm_range_start=range_start,
             bpm_range_duration=range_duration,
+            first_beat_verification=first_beat_verification,
         )
         # The compact waveform is derived from the PCM already loaded for
         # analysis. Cache failures must never invalidate the beat analysis.
@@ -1475,91 +1698,142 @@ def export_analysis(
     if not 1 <= group_beats <= 16:
         raise ValueError("표시 그룹당 원본 박 수는 1~16 사이여야 합니다.")
     anchor = min(max(int(result.first_beat_index), 0), beat_count)
-    display_groups = build_display_groups(beat_count, anchor, group_beats)
 
-    group_count = len(display_groups)
-    line_count = math.ceil(group_count / beats_per_line)
-    beat_length = 60.0 / result.bpm
+    # Build per-segment export descriptors when multi-segment metadata is present.
+    has_segments = bool(result.segments and len(result.segments) > 1)
+    if has_segments:
+        export_sections = []
+        for seg in result.segments:
+            b_start = max(0, int(seg["beat_start_index"]))
+            b_end = min(beat_count, int(seg["beat_end_index"]))
+            if b_end <= b_start:
+                continue
+            seg_len = b_end - b_start
+            seg_anchor = min(max(int(seg["first_beat_index"]) - b_start, 0), seg_len)
+            seg_groups = [
+                (b_start + gs, b_start + ge)
+                for gs, ge in build_display_groups(seg_len, seg_anchor, group_beats)
+            ]
+            export_sections.append({
+                "label": seg.get("label", "구간"),
+                "bpm": float(seg.get("bpm", result.bpm)),
+                "raw_bpm": float(seg.get("raw_bpm", result.raw_bpm)),
+                "anchor": b_start + seg_anchor,
+                "groups": seg_groups,
+                "start": float(seg.get("start", result.beat_times[b_start])),
+                "end": float(seg.get("end", result.duration)),
+            })
+    else:
+        display_groups = build_display_groups(beat_count, anchor, group_beats)
+        export_sections = [{
+            "label": None,
+            "bpm": float(result.bpm),
+            "raw_bpm": float(result.raw_bpm),
+            "anchor": anchor,
+            "groups": display_groups,
+            "start": 0.0,
+            "end": float(result.duration),
+        }]
+
+    total_groups = sum(len(sec["groups"]) for sec in export_sections)
+    total_lines = sum(math.ceil(len(sec["groups"]) / beats_per_line) for sec in export_sections)
 
     with text_path.open("w", encoding="utf-8") as handle:
+        bpm_summary = (
+            f"다중 구간 {len(export_sections)}개 (대표 {result.bpm:.2f} BPM)"
+            if has_segments
+            else f"BPM: {result.bpm:.2f} (자동 원값 {result.raw_bpm:.2f})"
+        )
         handle.write(
             f"파일명: {result.path.name}\n"
-            f"BPM: {result.bpm:.2f} (자동 원값 {result.raw_bpm:.2f})"
-            f" | 기준 1박: {format_tc(result.beat_times[result.first_beat_index])}"
-            f" | 원본 {beat_count}박 / 묶음 {group_count}개 / {line_count}줄\n"
+            f"{bpm_summary}"
+            f" | 기준 1박: {format_tc(result.beat_times[anchor])}"
+            f" | 원본 {beat_count}박 / 묶음 {total_groups}개 / {total_lines}줄\n"
         )
         handle.write(
             "● 보컬  ○ 반주  · 빈 그룹  |  묶음 1개 = 원본 "
             f"{group_beats}박 | 한 줄 {beats_per_line}개\n" + "=" * 65 + "\n"
         )
-        for line in range(line_count):
-            group_start = line * beats_per_line
-            group_end = min(group_start + beats_per_line, group_count)
-            line_groups = display_groups[group_start:group_end]
-            first_beat_index = line_groups[0][0]
-            beat_end = line_groups[-1][1]
-            cells = [
-                "●" if any(result.vocal_flags[start:end]) else "○"
-                for start, end in line_groups
-            ]
-            cells.extend(["·"] * (beats_per_line - len(cells)))
-            first_beat_number = first_beat_index - anchor + 1
-            last_beat_number = beat_end - anchor
-            handle.write(
-                f"[{line + 1:03d}줄 | 박 {first_beat_number}~{last_beat_number}] "
-                f"{format_tc(result.beat_times[first_beat_index])}"
-                f" | {' '.join(cells)}\n"
-            )
+        global_line = 0
+        for sec in export_sections:
+            sec_groups = sec["groups"]
+            sec_anchor = sec["anchor"]
+            if sec["label"] is not None:
+                handle.write(
+                    f"\n--- [{sec['label']}] {format_tc(sec['start'])}~{format_tc(sec['end'])}"
+                    f" | BPM {sec['bpm']:.2f} (원값 {sec['raw_bpm']:.2f})"
+                    f" | 기준 1박: {format_tc(result.beat_times[sec_anchor])} ---\n"
+                )
+            sec_line_count = math.ceil(len(sec_groups) / beats_per_line)
+            for line in range(sec_line_count):
+                global_line += 1
+                group_start = line * beats_per_line
+                group_end = min(group_start + beats_per_line, len(sec_groups))
+                line_groups = sec_groups[group_start:group_end]
+                first_beat_index = line_groups[0][0]
+                beat_end = line_groups[-1][1]
+                cells = [
+                    "●" if any(result.vocal_flags[start:end]) else "○"
+                    for start, end in line_groups
+                ]
+                cells.extend(["·"] * (beats_per_line - len(cells)))
+                first_beat_number = first_beat_index - sec_anchor + 1
+                last_beat_number = beat_end - sec_anchor
+                handle.write(
+                    f"[{global_line:03d}줄 | 박 {first_beat_number}~{last_beat_number}] "
+                    f"{format_tc(result.beat_times[first_beat_index])}"
+                    f" | {' '.join(cells)}\n"
+                )
 
     # SRT progress display uses the same original-beat group size as TXT.
     # Each cue follows the same anchor-aligned groups as the TXT export.
     srt_circles_per_line = 8
 
-    # SRT playback markers begin at the selected first beat. Earlier beat
-    # data remains intact for TXT/CSV and analysis; only its SRT cues are hidden.
-    srt_groups = [
-        (start, end) for start, end in display_groups if start >= anchor
-    ]
-
     if not skip_srt:
         with srt_path.open("w", encoding="utf-8") as handle:
             cue_number = 1
-            for group_index, (first_beat_index, end_beat_index) in enumerate(
-                srt_groups
-            ):
-                line_index = group_index // srt_circles_per_line
-                circle_index = group_index % srt_circles_per_line
-                start_elapsed = align_to_video_frame(
-                    result.beat_times[first_beat_index], result.video_fps
-                )
-                end_elapsed = min(
-                    align_to_video_frame(
-                        result.beat_times[first_beat_index]
-                        + (end_beat_index - first_beat_index) * beat_length,
-                        result.video_fps,
-                    ),
-                    result.duration,
-                )
-                start_time = source_base + start_elapsed
-                end_time = source_base + end_elapsed
-                if end_time <= start_time:
-                    continue
-                # Use plain text rather than font colors: subtitle players may
-                # ignore or override inline SRT color tags. The arrow advances
-                # once per display group; circles show the eight display slots.
-                slots = [
-                    "▶" if index == circle_index else "○"
-                    for index in range(srt_circles_per_line)
+            global_bar_offset = 0
+            for sec in export_sections:
+                sec_anchor = sec["anchor"]
+                sec_bpm = sec["bpm"]
+                sec_beat_length = 60.0 / sec_bpm
+                srt_groups = [
+                    (start, end) for start, end in sec["groups"] if start >= sec_anchor
                 ]
-    
-                handle.write(
-                    f"{cue_number}\n"
-                    f"{format_tc(start_time, True)} --> "
-                    f"{format_tc(end_time, True)}\n"
-                    f"BAR {line_index + 1:03d} / BPM {result.bpm:.0f}\n"
-                    f"{'  '.join(slots)}\n\n"
-                )
-                cue_number += 1
+                for group_index, (first_beat_index, end_beat_index) in enumerate(
+                    srt_groups
+                ):
+                    line_index = global_bar_offset + (group_index // srt_circles_per_line)
+                    circle_index = group_index % srt_circles_per_line
+                    start_elapsed = align_to_video_frame(
+                        result.beat_times[first_beat_index], result.video_fps
+                    )
+                    end_elapsed = min(
+                        align_to_video_frame(
+                            result.beat_times[first_beat_index]
+                            + (end_beat_index - first_beat_index) * sec_beat_length,
+                            result.video_fps,
+                        ),
+                        result.duration,
+                    )
+                    start_time = source_base + start_elapsed
+                    end_time = source_base + end_elapsed
+                    if end_time <= start_time:
+                        continue
+                    slots = [
+                        "▶" if index == circle_index else "○"
+                        for index in range(srt_circles_per_line)
+                    ]
+                    handle.write(
+                        f"{cue_number}\n"
+                        f"{format_tc(start_time, True)} --> "
+                        f"{format_tc(end_time, True)}\n"
+                        f"BAR {line_index + 1:03d} / BPM {sec_bpm:.0f}\n"
+                        f"{'  '.join(slots)}\n\n"
+                    )
+                    cue_number += 1
+                if srt_groups:
+                    global_bar_offset += math.ceil(len(srt_groups) / srt_circles_per_line)
 
     # CSV intentionally retains every original beat and its exact timecode.
     with csv_path.open("w", newline="", encoding="utf-8-sig") as handle:

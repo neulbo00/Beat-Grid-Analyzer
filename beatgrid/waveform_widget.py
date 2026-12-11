@@ -91,7 +91,10 @@ class WaveformCanvas(QWidget):
         self.duration = 0.0
         self.beat_times: list[float] = []
         self.first_beat_index = 0
+        self.extra_first_beat_indices: set[int] = set()
         self.selected_beat_index = None
+        self.recommended_beat_index: int | None = None
+        self.segment_markers: list[tuple[float, str]] = []
         self.cursor_seconds = 0.0
         self.view_start = 0.0
         self.view_span = 1.0
@@ -131,9 +134,21 @@ class WaveformCanvas(QWidget):
         self.amplitude_gain = min(4.0, max(0.25, float(gain)))
         self.update()
 
-    def set_beats(self, beat_times: list[float], first_beat_index: int):
+    def set_beats(
+        self,
+        beat_times: list[float],
+        first_beat_index: int,
+        segment_markers: list[tuple[float, str]] | None = None,
+        extra_first_beat_indices: set[int] | None = None,
+    ):
         self.beat_times = list(beat_times)
         self.first_beat_index = int(first_beat_index)
+        self.segment_markers = list(segment_markers or [])
+        self.extra_first_beat_indices = set(extra_first_beat_indices or set())
+        self.update()
+
+    def set_recommended_beat(self, index: int | None):
+        self.recommended_beat_index = index
         self.update()
 
     def set_selected_beat(self, index: int | None):
@@ -238,16 +253,35 @@ class WaveformCanvas(QWidget):
         )
         stride = max(1, int(np.ceil(3.0 / max(beat_pixel_gap, 0.01))))
         for index, beat_time in visible_beats:
-            if index not in {self.first_beat_index, self.selected_beat_index} and index % stride:
+            is_anchor = (
+                index == self.first_beat_index
+                or index in self.extra_first_beat_indices
+            )
+            if (
+                not is_anchor
+                and index not in {self.selected_beat_index, self.recommended_beat_index}
+                and index % stride
+            ):
                 continue
             x = int(round((beat_time - start) * pixels_per_second))
-            if index == self.first_beat_index:
+            if is_anchor:
                 painter.setPen(QPen(QColor("#ed7777"), 2))
             elif index == self.selected_beat_index:
                 painter.setPen(QPen(QColor("#64c7d8"), 2))
+            elif index == self.recommended_beat_index:
+                painter.setPen(QPen(QColor("#f6c244"), 2, Qt.PenStyle.DashLine))
             else:
                 painter.setPen(QPen(QColor("#c18b42"), 1))
             painter.drawLine(x, top, x, bottom)
+
+        for seg_time, seg_label in self.segment_markers:
+            if start <= seg_time <= end:
+                sx = int(round((seg_time - start) * pixels_per_second))
+                painter.setPen(QPen(QColor("#7dd3fc"), 2, Qt.PenStyle.DotLine))
+                painter.drawLine(sx, top, sx, bottom)
+                if seg_label:
+                    painter.setPen(QColor("#bae6fd"))
+                    painter.drawText(sx + 4, top + 14, seg_label)
 
         if start <= self.cursor_seconds <= end:
             x = int(round((self.cursor_seconds - start) * pixels_per_second))
@@ -409,10 +443,23 @@ class WaveformPanel(QWidget):
         self.status.setText(message)
         self.generate_button.setEnabled(can_generate)
 
-    def set_waveform(self, cache: dict, beat_times: list[float], first_beat_index: int):
+    def set_waveform(
+        self,
+        cache: dict,
+        beat_times: list[float],
+        first_beat_index: int,
+        segment_markers: list[tuple[float, str]] | None = None,
+        extra_first_beat_indices: set[int] | None = None,
+    ):
         self.canvas.set_waveform(cache)
-        self.canvas.set_beats(beat_times, first_beat_index)
+        self.canvas.set_beats(
+            beat_times,
+            first_beat_index,
+            segment_markers=segment_markers,
+            extra_first_beat_indices=extra_first_beat_indices,
+        )
         self.canvas.set_selected_beat(None)
+        self.canvas.set_recommended_beat(None)
         self.status.setText(
             f"파형 준비 완료 · {_time_label(cache['duration_seconds'])} · "
             f"{len(beat_times)}박"
@@ -420,8 +467,29 @@ class WaveformPanel(QWidget):
         self.generate_button.setEnabled(False)
         self._sync_scrollbar()
 
-    def set_beat_data(self, beat_times: list[float], first_beat_index: int):
-        self.canvas.set_beats(beat_times, first_beat_index)
+    def set_beat_data(
+        self,
+        beat_times: list[float],
+        first_beat_index: int,
+        segment_markers: list[tuple[float, str]] | None = None,
+        extra_first_beat_indices: set[int] | None = None,
+    ):
+        self.canvas.set_beats(
+            beat_times,
+            first_beat_index,
+            segment_markers=segment_markers,
+            extra_first_beat_indices=extra_first_beat_indices,
+        )
+
+    def set_recommended_beat(self, index: int | None):
+        self.canvas.set_recommended_beat(index)
+
+    def focus_time(self, seconds: float):
+        if self.canvas.duration <= 0:
+            return
+        span = min(self.canvas.view_span, self.canvas.duration)
+        self.canvas.set_view(seconds - span * 0.5, span)
+        self._sync_scrollbar()
 
     def set_selected_beat(self, index: int | None):
         self.canvas.set_selected_beat(index)
