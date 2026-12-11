@@ -1,3 +1,19 @@
+## 2026-12-11 | 작업 시작 기록: 두 영상 창의 오디오 볼륨 조절 창 추가
+
+- 요청: 영상 분석기의 별도 미리보기 창과 가사 편집창에서 사용할 오디오 볼륨 조절 창을 만든다.
+- 사전 확인: GitHub `docs/WORK_LOG.md`, `docs/PROJECT_SPEC.md`, `docs/PROJECT_STATUS.md`, `docs/AI_WORK_PROTOCOL.md`, `README.md` 및 `beatgrid/preview.py`, `beatgrid/lyrics.py`, 관련 테스트를 확인했다. Notion 검색에서는 이 저장소에 직접 연결되는 설계 자료를 찾지 못했다.
+- 현재 동작: 두 창 모두 자체 `QMediaPlayer`/`QAudioOutput`를 사용하나 음량 조절 UI가 없다.
+- 변경 범위: 공유 재사용 `AudioVolumeDialog`를 추가하고 각 영상 창에서 비모달로 열 수 있게 연결한다. 0~100%를 Qt 출력 범위에 매핑하는 테스트를 추가하고 PROJECT_SPEC, PROJECT_STATUS, README, 버전 및 작업 기록을 갱신한다.
+- 영향/검증: 각 볼륨 창은 자신이 속한 영상 창의 오디오 출력만 조절한다. 분석 데이터, 영상 프레임, 싱크/내보내기에는 영향을 주지 않는다. 자동 테스트와 Windows GUI 실기동은 실행 여부를 완료 기록에 정확히 남긴다.
+
+## 2026-12-11 | 작업 완료 기록: 두 영상 창의 오디오 볼륨 조절 창 추가
+
+- 완료 상태: beta.39. 별도 미리보기와 가사 편집창에 `오디오 볼륨` 버튼을 추가하고, 재생 중에도 조작 가능한 비모달 볼륨 창을 공통 구현으로 연결했다.
+- 코드/테스트: `beatgrid/audio_volume.py`에 0~100% 슬라이더와 QAudioOutput 실시간 제어를 추가했다. `beatgrid/preview.py` 및 `beatgrid/lyrics.py`에서 해당 창을 열도록 연결했다. `tests/test_audio_volume.py`에 퍼센트 변환과 범위 제한 테스트를 추가했다.
+- 문서/버전: PROJECT_SPEC, PROJECT_STATUS, README 및 버전을 1.2.0-beta.39로 갱신했다.
+- 검증: 자동 테스트를 실행하지 않았다. 따라서 추가 테스트는 미검증이다. Windows에서 두 영상 창의 실제 재생 음량, 비모달 창 표시, GUI 종료 동작도 미검증이다.
+- 영향 범위: 각 볼륨 창은 그 창의 영상 재생에 연결된 QAudioOutput만 제어한다. 분석 데이터와 저장 파일 형식은 변경하지 않았다.
+
 ## 2026-12-11 | 작업 완료 기록: 테스트 오류 수정, 클립 내 다중 구간 분석, 첫 박 검증 및 선택 파일 분석 UI 개선
 
 - 완료 상태: 로컬 작업 폴더(`Beat-Grid-Analyzer-main`)에 코드·테스트·문서 반영 완료. (`.git` 미포함 폴더이므로 데스크탑/GitHub 저장소 반영은 사용자 수동 동기화 필요)

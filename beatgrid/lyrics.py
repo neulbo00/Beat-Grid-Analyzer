@@ -11,6 +11,7 @@ from PySide6.QtCore import QEvent, Qt, QUrl
 from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
 from PySide6.QtMultimediaWidgets import QVideoWidget
 from .analyzer import export_analysis
+from .audio_volume import AudioVolumeDialog
 from .transport_shortcuts import handle_transport_shortcut
 
 from PySide6.QtWidgets import (
@@ -394,6 +395,10 @@ class LyricsEditorDialog(QDialog):
         top.setSizes([680, 440])
         root.addWidget(top, 3)
 
+        self.volume_button = QPushButton("오디오 볼륨")
+        self.volume_button.setToolTip("가사 편집 영상의 재생 음량을 조절합니다.")
+        root.addWidget(self.volume_button, 0, Qt.AlignLeft)
+
         root.addWidget(QLabel("가사별 시작 / 종료 싱크"))
         self.table = QTableWidget(0, 3)
         self.table.setHorizontalHeaderLabels(["가사", "시작(초)", "종료(초)"])
@@ -432,6 +437,7 @@ class LyricsEditorDialog(QDialog):
         root.addWidget(buttons)
 
         self.audio_output = QAudioOutput(self)
+        self.audio_volume_dialog = AudioVolumeDialog(self.audio_output, self)
         self.player = QMediaPlayer(self)
         self.player.setAudioOutput(self.audio_output)
         self.player.setVideoOutput(self.video_widget)
@@ -442,6 +448,7 @@ class LyricsEditorDialog(QDialog):
             self.video_status.setText(f"원본 영상을 찾을 수 없습니다: {media_path}")
 
         self.play_button.clicked.connect(self.toggle_playback)
+        self.volume_button.clicked.connect(self.open_audio_volume)
         self.player.playbackStateChanged.connect(self.update_play_button)
         self.player.positionChanged.connect(self.update_position)
         self.player.durationChanged.connect(self.update_duration)
@@ -494,6 +501,11 @@ class LyricsEditorDialog(QDialog):
             return True
 
         return super().eventFilter(watched, event)
+
+    def open_audio_volume(self):
+        self.audio_volume_dialog.show()
+        self.audio_volume_dialog.raise_()
+        self.audio_volume_dialog.activateWindow()
 
     @staticmethod
     def _read_lyrics_json(path: str | Path):
