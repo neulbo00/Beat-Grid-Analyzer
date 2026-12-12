@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
 )
 
 from .analyzer import export_analysis, load_analysis_project
+from .audio_volume import AudioVolumeDialog
 from .lyrics import LYRIC_FONT_FAMILY, lyrics_file_paths
 from .transport_shortcuts import handle_transport_shortcut
 from .waveform import load_waveform_cache
@@ -381,6 +382,9 @@ class PreviewDialog(QDialog):
         self.time_label = QLabel("00:00:00.000 / 00:00:00.000")
         self.time_label.setMinimumWidth(205)
         controls.addWidget(self.play_button)
+        self.volume_button = QPushButton("오디오 볼륨")
+        self.volume_button.setToolTip("미리보기 영상의 재생 음량을 조절합니다.")
+        controls.addWidget(self.volume_button)
         controls.addWidget(self.seek_slider, 1)
         controls.addWidget(self.time_label)
         root.addLayout(controls)
@@ -399,6 +403,7 @@ class PreviewDialog(QDialog):
         root.addWidget(self.status_label)
 
         self.audio_output = QAudioOutput(self)
+        self.audio_volume_dialog = AudioVolumeDialog(self.audio_output, self)
         self.player = QMediaPlayer(self)
         self.player.setAudioOutput(self.audio_output)
         self.video_sink = QVideoSink(self.player)
@@ -407,6 +412,7 @@ class PreviewDialog(QDialog):
         self.player.setSource(QUrl.fromLocalFile(str(self.video_path)))
 
         self.play_button.clicked.connect(self.toggle_playback)
+        self.volume_button.clicked.connect(self.open_audio_volume)
         self.player.playbackStateChanged.connect(self.update_play_button)
         self.player.positionChanged.connect(self.update_position)
         self.player.durationChanged.connect(self.update_duration)
@@ -458,6 +464,11 @@ class PreviewDialog(QDialog):
             self.player.pause()
         else:
             self.player.play()
+
+    def open_audio_volume(self):
+        self.audio_volume_dialog.show()
+        self.audio_volume_dialog.raise_()
+        self.audio_volume_dialog.activateWindow()
 
     def update_play_button(self, state):
         self.play_button.setText(
