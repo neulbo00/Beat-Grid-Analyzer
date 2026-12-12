@@ -1,6 +1,30 @@
 import unittest
+import subprocess
 
-from beatgrid.waveform_widget import _amplitude_y, _scrollbar_state
+from beatgrid.waveform_widget import (
+    _amplitude_y, _format_waveform_error, _scrollbar_state,
+)
+
+
+class WaveformErrorFormattingTests(unittest.TestCase):
+    def test_ffmpeg_error_shows_signed_windows_code_and_stderr(self):
+        error = subprocess.CalledProcessError(
+            4294967294,
+            [r"C:\private\ffmpeg.exe", "-i", r"D:\private\video.mp4"],
+            stderr="ffmpeg header\n[error] invalid media stream\n",
+        )
+
+        message = _format_waveform_error(error)
+
+        self.assertIn("종료 코드 -2", message)
+        self.assertIn("invalid media stream", message)
+        self.assertNotIn("C:\\private", message)
+
+    def test_non_subprocess_error_keeps_its_message(self):
+        self.assertEqual(
+            _format_waveform_error(RuntimeError("cache unavailable")),
+            "cache unavailable",
+        )
 
 
 class WaveformAmplitudeControlTests(unittest.TestCase):
