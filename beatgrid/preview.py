@@ -371,7 +371,9 @@ class PreviewDialog(QDialog):
         root.addWidget(self.video_widget, 1)
 
         controls = QHBoxLayout()
-        self.play_button = QPushButton("재생")
+        self.play_button = QPushButton()
+        self.play_button.setToolTip("재생")
+        self.play_button.setAccessibleName("재생")
         self.seek_slider = WaveformSeekSlider(Qt.Horizontal)
         self.seek_slider.setRange(0, 0)
         # Reuse only a valid existing cache. Preview must never trigger audio decoding.
@@ -382,8 +384,10 @@ class PreviewDialog(QDialog):
         self.time_label = QLabel("00:00:00.000 / 00:00:00.000")
         self.time_label.setMinimumWidth(205)
         controls.addWidget(self.play_button)
-        self.volume_button = QPushButton("오디오 볼륨")
+        self.volume_button = QPushButton()
+        self.volume_button.setIcon(self.style().standardIcon(QStyle.StandardPixmap.SP_MediaVolume))
         self.volume_button.setToolTip("미리보기 영상의 재생 음량을 조절합니다.")
+        self.volume_button.setAccessibleName("오디오 볼륨")
         controls.addWidget(self.volume_button)
         controls.addWidget(self.seek_slider, 1)
         controls.addWidget(self.time_label)
@@ -471,9 +475,13 @@ class PreviewDialog(QDialog):
         self.audio_volume_dialog.activateWindow()
 
     def update_play_button(self, state):
-        self.play_button.setText(
-            "일시정지" if state == QMediaPlayer.PlaybackState.PlayingState else "재생"
-        )
+        playing = state == QMediaPlayer.PlaybackState.PlayingState
+        icon = QStyle.StandardPixmap.SP_MediaPause if playing else QStyle.StandardPixmap.SP_MediaPlay
+        label = "일시정지" if playing else "재생"
+        self.play_button.setText("")
+        self.play_button.setIcon(self.style().standardIcon(icon))
+        self.play_button.setToolTip(label)
+        self.play_button.setAccessibleName(label)
 
     def begin_seek(self):
         self._seeking = True

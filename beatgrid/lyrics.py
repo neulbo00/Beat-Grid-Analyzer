@@ -17,7 +17,7 @@ from .transport_shortcuts import handle_transport_shortcut
 from PySide6.QtWidgets import (
     QDialog, QDialogButtonBox, QHBoxLayout, QLabel, QMessageBox,
     QCheckBox, QFileDialog, QPushButton, QSlider, QSplitter, QTableWidget,
-    QTableWidgetItem, QTextEdit, QVBoxLayout, QWidget,
+    QTableWidgetItem, QTextEdit, QVBoxLayout, QWidget, QStyle,
 )
 
 from .theme import CONTEXT_MENU_STYLESHEET
@@ -360,7 +360,9 @@ class LyricsEditorDialog(QDialog):
         video_layout.addWidget(self.video_widget, 1)
 
         transport = QHBoxLayout()
-        self.play_button = QPushButton("재생")
+        self.play_button = QPushButton()
+        self.play_button.setToolTip("재생")
+        self.play_button.setAccessibleName("재생")
         self.seek_slider = QSlider(Qt.Horizontal)
         self.seek_slider.setRange(0, self._duration_ms)
         self.time_label = QLabel("00:00:00.000 / 00:00:00.000")
@@ -395,8 +397,10 @@ class LyricsEditorDialog(QDialog):
         top.setSizes([680, 440])
         root.addWidget(top, 3)
 
-        self.volume_button = QPushButton("오디오 볼륨")
+        self.volume_button = QPushButton()
+        self.volume_button.setIcon(self.style().standardIcon(QStyle.StandardPixmap.SP_MediaVolume))
         self.volume_button.setToolTip("가사 편집 영상의 재생 음량을 조절합니다.")
+        self.volume_button.setAccessibleName("오디오 볼륨")
         root.addWidget(self.volume_button, 0, Qt.AlignLeft)
 
         root.addWidget(QLabel("가사별 시작 / 종료 싱크"))
@@ -821,9 +825,13 @@ class LyricsEditorDialog(QDialog):
             self.player.play()
 
     def update_play_button(self, state):
-        self.play_button.setText(
-            "일시정지" if state == QMediaPlayer.PlaybackState.PlayingState else "재생"
-        )
+        playing = state == QMediaPlayer.PlaybackState.PlayingState
+        icon = QStyle.StandardPixmap.SP_MediaPause if playing else QStyle.StandardPixmap.SP_MediaPlay
+        label = "일시정지" if playing else "재생"
+        self.play_button.setText("")
+        self.play_button.setIcon(self.style().standardIcon(icon))
+        self.play_button.setToolTip(label)
+        self.play_button.setAccessibleName(label)
 
     def begin_seek(self):
         self._seeking = True

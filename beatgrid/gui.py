@@ -48,7 +48,7 @@ from .burn_control import BurnControl, BurnCancelled
 from .lyrics import LyricsEditorDialog
 from .preview import PreviewDialog
 from .version import VERSION
-from .theme import BURN_DIALOG_STYLESHEET
+from .theme import BURN_DIALOG_STYLESHEET, SEGMENT_TABLE_EDIT_STYLESHEET
 from .waveform_widget import WaveformCacheWorker, WaveformPanel
 from .user_settings import (
     DEFAULT_USER_SETTINGS, SETTINGS_ORGANIZATION, SETTINGS_APPLICATION,
@@ -754,6 +754,7 @@ class MainWindow(QMainWindow):
         seg_layout.addLayout(seg_top)
 
         self.segment_table = QTableWidget(0, 5)
+        self.segment_table.setStyleSheet(SEGMENT_TABLE_EDIT_STYLESHEET)
         self.segment_table.setHorizontalHeaderLabels([
             "구간명", "시작(시:분:초)", "끝(시:분:초, 0=끝)", "BPM(0=자동)", "Offset(시:분:초, 자동)",
         ])
@@ -1011,6 +1012,11 @@ class MainWindow(QMainWindow):
         self.window_size_lock_btn.setChecked(
             self._settings_store.value("ui/window_size_locked", False, type=bool)
         )
+        if not self.window_size_lock_btn.isChecked():
+            # Content changes (for example long log/error text) must not
+            # enlarge the window behind the user's back. Manual shrinking is
+            # still available; the resulting size becomes the new upper bound.
+            self.setMaximumSize(self.size())
         splitter_state = self._settings_store.value("ui/main_splitter")
         if splitter_state:
             self.main_splitter.restoreState(splitter_state)
@@ -1151,7 +1157,7 @@ class MainWindow(QMainWindow):
             self.window_size_lock_btn.setText("크기 고정 해제")
         else:
             self.setMinimumSize(0, 0)
-            self.setMaximumSize(16777215, 16777215)
+            self.setMaximumSize(self.size())
             self.window_size_lock_btn.setText("창 크기 고정")
         if hasattr(self, "_settings_store"):
             self._settings_store.setValue("ui/window_size_locked", bool(locked))
