@@ -108,3 +108,20 @@ CONTEXT_MENU_STYLESHEET = """
         margin: 4px 6px;
     }
 """
+
+
+SEGMENT_TABLE_EDIT_STYLESHEET = """
+    QTableWidget { color: #f4f6fb; }
+    QTableWidget::item:selected {
+        background-color: #34577d;
+        color: #ffffff;
+    }
+    QTableWidget QLineEdit {
+        background-color: #15191f;
+        color: #f4f6fb;
+        selection-background-color: #34577d;
+        selection-color: #ffffff;
+        border: 1px solid #718096;
+        padding: 2px;
+    }
+"""
