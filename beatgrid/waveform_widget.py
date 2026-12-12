@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import subprocess
 from bisect import bisect_left
 from pathlib import Path
 
@@ -18,6 +19,26 @@ from PySide6.QtWidgets import (
 
 from .analyzer import _load_audio
 from .waveform import load_waveform_cache, save_waveform_cache
+
+
+def _format_waveform_error(error: Exception) -> str:
+    """Show FFmpeg's useful diagnostic without dumping its long command line."""
+    if not isinstance(error, subprocess.CalledProcessError):
+        return str(error)
+
+    return_code = int(error.returncode)
+    if 0x80000000 <= return_code <= 0xFFFFFFFF:
+        return_code -= 0x100000000
+    message = f"FFmpeg 오디오 추출 실패 (종료 코드 {return_code})"
+
+    details = error.stderr
+    if isinstance(details, bytes):
+        details = details.decode("utf-8", errors="replace")
+    if details:
+        lines = [line.strip() for line in str(details).splitlines() if line.strip()]
+        if lines:
+            message += "\n" + "\n".join(lines[-8:])
+    return message
 
 
 def _time_label(seconds: float) -> str:
@@ -72,7 +93,9 @@ class WaveformCacheWorker(QThread):
                 raise RuntimeError("파형 캐시를 생성하거나 읽지 못했습니다.")
             self.completed.emit(self.media_path, cache, "")
         except Exception as error:
-            self.completed.emit(self.media_path, None, str(error))
+            self.completed.emit(
+                self.media_path, None, _format_waveform_error(error)
+            )
         finally:
             if temporary_path is not None:
                 temporary_path.unlink(missing_ok=True)

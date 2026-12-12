@@ -1,3 +1,19 @@
+## 2026-12-12 | 작업 시작 기록: 파형 FFmpeg 오류 표시 및 분석기 창 크기 고정
+
+- 요청: 동영상 파형 준비 실패 때 FFmpeg 종료 코드만 보여 원인을 알 수 없는 문제를 개선하고, 사용자가 정한 분석기 창 크기보다 가로/세로로 더 커지지 않도록 하는 기능을 추가한다.
+- 사전 확인: 기본 브랜치의 WORK_LOG, PROJECT_SPEC, AI_WORK_PROTOCOL, README와 `beatgrid/analyzer.py`, `beatgrid/waveform_widget.py`, `beatgrid/gui.py`, 관련 테스트를 확인했다.
+- 현재 동작: `_load_audio`는 FFmpeg stderr를 `CalledProcessError.stderr`에 담지만 파형 작업자는 `str(error)`만 전달해 긴 명령과 종료 코드만 표시한다. 분석기 창은 `QSettings`에서 geometry를 복원하지만 사용자 크기 고정 기능은 없다.
+- 변경 범위: 파형 오류를 간결하게 표시하면서 FFmpeg stderr의 마지막 진단 행을 보여준다. 툴바에 현재 크기를 잠그고 풀 수 있는 버튼을 추가하며 잠금 상태를 설정에 저장한다. 관련 테스트, 명세, README, 상태, 버전, WORK_LOG를 갱신한다.
+- 영향/검증: 분석기 창 크기 잠금은 화면 배치/UI만 변경하며 분석 데이터·미디어·출력은 건드리지 않는다. 파형 실패 원인의 확정은 로그의 stderr를 통해 가능해지며, 개별 파일의 실제 FFmpeg 재생 가능 여부는 사용자 PC에서 재확인한다. 자동 테스트는 변경 뒤 실행 여부를 정확히 기록한다.
+
+## 2026-12-12 | 작업 완료 기록: 파형 오류 진단 및 창 크기 고정
+
+- 완료 상태: beta.40 변경을 반영했다. 파형 FFmpeg 실패 메시지는 긴 전체 명령줄을 제외하고 부호가 복원된 종료 코드 및 stderr 마지막 8개 진단 행을 표시한다.
+- GUI 변경: 메인 툴바의 `창 크기 고정` 토글은 현재 창 너비와 높이를 잠그거나 다시 조절할 수 있게 한다. 잠금 여부는 QSettings에 저장하고 재실행 때 geometry 복원 후 적용한다.
+- 테스트/문서: `tests/test_waveform_controls.py`에 stderr 표시, Windows 종료 코드 변환, 긴 경로 생략 테스트를 추가했다. PROJECT_SPEC, PROJECT_STATUS, README 및 버전을 beta.40으로 갱신했다.
+- 검증: Python 구문 컴파일 및 `git diff --check`를 수행한다. 자동 테스트는 실행하지 않았으며 Windows GUI 실기동과 DAY1_M12.mp4 FFmpeg stderr 원인 확인은 미검증이다.
+- 영향/남은 확인: 진단을 표시하면 FFmpeg 실패가 난 정확한 원인을 사용자 로그에서 확인할 수 있다. 특정 MP4의 디코딩 실패를 이 변경만으로 해결했다고 단정하지 않는다.
+
 ## 2026-12-11 | 작업 시작 기록: 두 영상 창의 오디오 볼륨 조절 창 추가
 
 - 요청: 영상 분석기의 별도 미리보기 창과 가사 편집창에서 사용할 오디오 볼륨 조절 창을 만든다.

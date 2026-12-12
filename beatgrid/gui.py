@@ -585,6 +585,12 @@ class MainWindow(QMainWindow):
             self.remove_btn, self.clear_btn,
         ):
             toolbar.addWidget(button)
+        self.window_size_lock_btn = QPushButton("창 크기 고정")
+        self.window_size_lock_btn.setCheckable(True)
+        self.window_size_lock_btn.setToolTip(
+            "현재 분석기 창의 가로·세로 크기를 고정하거나 다시 조절할 수 있게 합니다."
+        )
+        toolbar.addWidget(self.window_size_lock_btn)
         root.addLayout(toolbar)
 
         splitter = QSplitter(Qt.Horizontal)
@@ -957,6 +963,7 @@ class MainWindow(QMainWindow):
         self._settings_store = QSettings(
             SETTINGS_ORGANIZATION, SETTINGS_APPLICATION
         )
+        self.window_size_lock_btn.toggled.connect(self._set_window_size_locked)
         self._restore_environment_settings()
         self._connect_environment_autosave()
         self.reset_environment_btn.clicked.connect(
@@ -1001,6 +1008,9 @@ class MainWindow(QMainWindow):
         geometry = self._settings_store.value("ui/window_geometry")
         if geometry:
             self.restoreGeometry(geometry)
+        self.window_size_lock_btn.setChecked(
+            self._settings_store.value("ui/window_size_locked", False, type=bool)
+        )
         splitter_state = self._settings_store.value("ui/main_splitter")
         if splitter_state:
             self.main_splitter.restoreState(splitter_state)
@@ -1125,12 +1135,26 @@ class MainWindow(QMainWindow):
     def _save_window_state(self):
         self._settings_store.setValue("ui/window_geometry", self.saveGeometry())
         self._settings_store.setValue(
+            "ui/window_size_locked", self.window_size_lock_btn.isChecked()
+        )
+        self._settings_store.setValue(
             "ui/main_splitter", self.main_splitter.saveState()
         )
         self._settings_store.setValue(
             "ui/review_splitter", self.review_splitter.saveState()
         )
         self._settings_store.sync()
+
+    def _set_window_size_locked(self, locked: bool):
+        if locked:
+            self.setFixedSize(self.size())
+            self.window_size_lock_btn.setText("크기 고정 해제")
+        else:
+            self.setMinimumSize(0, 0)
+            self.setMaximumSize(16777215, 16777215)
+            self.window_size_lock_btn.setText("창 크기 고정")
+        if hasattr(self, "_settings_store"):
+            self._settings_store.setValue("ui/window_size_locked", bool(locked))
 
     def edit_selected_lyrics(self):
         selected = self.file_list.selectedItems()
