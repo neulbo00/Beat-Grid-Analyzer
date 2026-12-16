@@ -22,6 +22,32 @@ class WindowsLauncherSourceTests(unittest.TestCase):
         self.assertIn('scriptDir & "\\run_windows.bat"', source)
         self.assertIn("WScript.Quit exitCode", source)
 
+    def test_bat_skips_pip_when_packages_are_available(self):
+        path = Path(__file__).resolve().parents[1] / "run_windows.bat"
+        source = path.read_text(encoding="utf-8")
+
+        # A working environment must launch without network/pip, and pip
+        # itself is no longer upgraded on every start.
+        self.assertIn(
+            '"import PySide6, librosa, numpy, soundfile, psutil"', source
+        )
+        self.assertIn("Skipping pip install", source)
+        self.assertIn("BGA_FORCE_INSTALL", source)
+        self.assertNotIn("pip install --upgrade pip", source)
+        self.assertIn("pip install -r requirements.txt", source)
+
+    def test_requirements_have_upper_bounds(self):
+        path = Path(__file__).resolve().parents[1] / "requirements.txt"
+        lines = [
+            line.strip()
+            for line in path.read_text(encoding="utf-8").splitlines()
+            if line.strip()
+        ]
+        self.assertTrue(lines)
+        for line in lines:
+            self.assertIn(">=", line)
+            self.assertIn(",<", line)
+
 
 if __name__ == "__main__":
     unittest.main()

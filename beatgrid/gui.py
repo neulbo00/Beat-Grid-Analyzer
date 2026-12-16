@@ -1012,11 +1012,10 @@ class MainWindow(QMainWindow):
         self.window_size_lock_btn.setChecked(
             self._settings_store.value("ui/window_size_locked", False, type=bool)
         )
-        if not self.window_size_lock_btn.isChecked():
-            # Content changes (for example long log/error text) must not
-            # enlarge the window behind the user's back. Manual shrinking is
-            # still available; the resulting size becomes the new upper bound.
-            self.setMaximumSize(self.size())
+        # Apply the restored lock state explicitly. An unlocked window must
+        # stay freely resizable in both directions; capping the maximum at
+        # the startup size (beta.41) made the window only ever shrink.
+        self._set_window_size_locked(self.window_size_lock_btn.isChecked())
         splitter_state = self._settings_store.value("ui/main_splitter")
         if splitter_state:
             self.main_splitter.restoreState(splitter_state)
@@ -1157,7 +1156,9 @@ class MainWindow(QMainWindow):
             self.window_size_lock_btn.setText("크기 고정 해제")
         else:
             self.setMinimumSize(0, 0)
-            self.setMaximumSize(self.size())
+            # QWIDGETSIZE_MAX: no maximum, so the user can enlarge the
+            # window again after shrinking it or on a larger display.
+            self.setMaximumSize(16777215, 16777215)
             self.window_size_lock_btn.setText("창 크기 고정")
         if hasattr(self, "_settings_store"):
             self._settings_store.setValue("ui/window_size_locked", bool(locked))

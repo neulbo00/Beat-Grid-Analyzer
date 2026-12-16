@@ -86,13 +86,17 @@ if errorlevel 1 (
   exit /b 1
 )
 echo.
-echo [INFO] Updating pip...
-".venv\Scripts\python.exe" -m pip install --upgrade pip
-if errorlevel 1 exit /b 1
-echo.
+if "%BGA_FORCE_INSTALL%"=="1" goto install_requirements
+".venv\Scripts\python.exe" -c "import PySide6, librosa, numpy, soundfile, psutil" >nul 2>nul
+if not errorlevel 1 (
+  echo [INFO] Required packages are already available. Skipping pip install.
+  goto requirements_ready
+)
+:install_requirements
 echo [INFO] Installing project requirements...
 ".venv\Scripts\python.exe" -m pip install -r requirements.txt
 if errorlevel 1 exit /b 1
+:requirements_ready
 echo.
 echo [INFO] Starting Beat Grid Analyzer without a console...
 ".venv\Scripts\pythonw.exe" main.py

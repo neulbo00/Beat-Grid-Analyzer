@@ -365,6 +365,107 @@ def fold_bpm(bpm: float) -> float:
     return bpm
 
 
+def refine_bpm(
+    percussive_segment: np.ndarray,
+    sr: int,
+    detected_bpm: float,
+    cancel_check=None,
+) -> float:
+    """Refine librosa's quantized tempo estimate by onset-grid alignment.
+
+    ``beat_track`` can only report tempos whose period is a whole number of
+    analysis frames, so at hop 512 a true 120 BPM track is reported as
+    117.45 BPM and a uniform grid built from that value drifts.  This search
+    keeps the detected metrical level (it only looks within +/-4% of the
+    folded estimate, which covers the widest half-bin spacing) and picks the
+    BPM whose beat grid best aligns with the percussive onset envelope.
+    The phase that maximises the score is used only for scoring; the first
+    beat is still estimated separately at the refined BPM.  Any failure, a
+    silent/too-short segment, or a score improvement too small to trust a
+    large move falls back to the detected value unchanged.
+    """
+    if (
+        sr <= 0
+        or not math.isfinite(detected_bpm)
+        or detected_bpm <= 0
+        or percussive_segment is None
+        or len(percussive_segment) < sr * 4
+    ):
+        return float(detected_bpm)
+    try:
+        _check_cancel(cancel_check)
+        envelope = librosa.onset.onset_strength(
+            y=np.asarray(percussive_segment, dtype=np.float32),
+            sr=sr,
+            hop_length=HOP,
+        ).astype(np.float64)
+    except AnalysisCancelled:
+        raise
+    except Exception:
+        return float(detected_bpm)
+    if len(envelope) < 16 or not np.isfinite(envelope).all():
+        return float(detected_bpm)
+    if float(envelope.max()) <= 0:
+        return float(detected_bpm)
+
+    frame_rate = sr / HOP
+    frame_index = np.arange(len(envelope), dtype=np.float64)
+
+    def grid_score(bpm: float) -> float:
+        period_frames = 60.0 * frame_rate / bpm
+        beat_count = int(len(envelope) / period_frames)
+        if beat_count < 4:
+            return 0.0
+        beats = period_frames * np.arange(beat_count, dtype=np.float64)
+        best = 0.0
+        for step in range(24):
+            phase = period_frames * step / 24.0
+            score = float(np.interp(beats + phase, frame_index, envelope).mean())
+            if score > best:
+                best = score
+        return best
+
+    base_score = grid_score(float(detected_bpm))
+    if base_score <= 0:
+        return float(detected_bpm)
+    best_bpm = float(detected_bpm)
+    best_score = base_score
+    # Coarse search across the neighbouring tempo bins, then a fine pass.
+    for candidates in (
+        np.arange(detected_bpm * 0.96, detected_bpm * 1.04 + 1e-9, 0.1),
+        None,
+    ):
+        if candidates is None:
+            candidates = np.arange(best_bpm - 0.1, best_bpm + 0.1 + 1e-9, 0.02)
+        for candidate in candidates:
+            _check_cancel(cancel_check)
+            candidate = float(candidate)
+            if not BPM_MIN * 0.9 <= candidate <= BPM_MAX * 1.1:
+                continue
+            score = grid_score(candidate)
+            if score > best_score:
+                best_score = score
+                best_bpm = candidate
+    move_ratio = abs(best_bpm - detected_bpm) / detected_bpm
+    if move_ratio > 0.005 and best_score < base_score * 1.02:
+        # A large move without a clear alignment gain is not trustworthy
+        # (for example speech or noise without a stable beat).
+        return float(detected_bpm)
+    return float(best_bpm)
+
+
+def _vocal_frame_energy(harmonic: np.ndarray, sr: int) -> np.ndarray:
+    """Mean harmonic magnitude in the vocal band, one value per STFT frame.
+
+    The vocal-band rows are selected before taking magnitudes so a full
+    magnitude spectrogram copy is never materialised; the result is the
+    same mean the previous full-spectrum calculation produced.
+    """
+    spectrum = librosa.stft(harmonic, hop_length=HOP)
+    frequencies = librosa.fft_frequencies(sr=sr)
+    vocal_band = (frequencies >= 300) & (frequencies <= 3400)
+    return np.abs(spectrum[vocal_band]).mean(axis=0)
+
 def _build_prebeat_times(first_beat: float, bpm: float) -> list[float]:
     """Build phase-aligned review candidates from media time zero to the anchor.
 
@@ -1193,11 +1294,9 @@ def _analyze_segments_internal(
     _check_cancel(cancel_check)
     harmonic, percussive = librosa.effects.hpss(y)
     _check_cancel(cancel_check)
-    spectrum = np.abs(librosa.stft(harmonic, hop_length=HOP))
+    frame_energy = _vocal_frame_energy(harmonic, sr)
+    del harmonic
     _check_cancel(cancel_check)
-    frequencies = librosa.fft_frequencies(sr=sr)
-    vocal_band = (frequencies >= 300) & (frequencies <= 3400)
-    frame_energy = spectrum[vocal_band].mean(axis=0)
 
     all_beat_times: list[float] = []
     all_energies: list[float] = []
@@ -1222,6 +1321,8 @@ def _analyze_segments_internal(
         _check_cancel(cancel_check)
         raw_bpm = float(np.atleast_1d(tempo)[0])
         detected_bpm = fold_bpm(raw_bpm)
+        if seg.get("bpm") is None and default_bpm is None:
+            detected_bpm = refine_bpm(seg_perc, sr, detected_bpm, cancel_check)
         seg_bpm = (
             float(seg["bpm"]) if seg.get("bpm") is not None
             else (float(default_bpm) if default_bpm is not None else detected_bpm)
@@ -1402,6 +1503,10 @@ def analyze(
         _check_cancel(cancel_check)
         raw_bpm = float(np.atleast_1d(tempo)[0])
         detected_bpm = fold_bpm(raw_bpm)
+        if bpm is None:
+            # raw_bpm keeps the original librosa value; only the automatic
+            # final BPM is refined. A manual BPM is never overridden.
+            detected_bpm = refine_bpm(bpm_segment, sr, detected_bpm, cancel_check)
         final_bpm = float(bpm) if bpm is not None else detected_bpm
 
         if not 30 <= final_bpm <= 300:
@@ -1414,6 +1519,7 @@ def analyze(
         music_start, music_start_score = detect_music_start(y, sr)
         _check_cancel(cancel_check)
         music_segment_is_usable = False
+        music_segment = None
         if music_start is not None:
             music_start_sample = min(
                 max(int(round(music_start * sr)), 0), len(percussive) - 1
@@ -1521,11 +1627,9 @@ def analyze(
 
         # Keep the original detected anchor and its forward grid unchanged.
         grid = first_beat + beat_length * np.arange(beat_count + 1)
-        spectrum = np.abs(librosa.stft(harmonic, hop_length=HOP))
+        frame_energy = _vocal_frame_energy(harmonic, sr)
+        del harmonic, percussive, bpm_segment, music_segment
         _check_cancel(cancel_check)
-        frequencies = librosa.fft_frequencies(sr=sr)
-        vocal_band = (frequencies >= 300) & (frequencies <= 3400)
-        frame_energy = spectrum[vocal_band].mean(axis=0)
 
         energies = []
         for index in range(beat_count):
